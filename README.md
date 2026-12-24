@@ -47,6 +47,8 @@ WEB_PORT=9090 docker compose up --build
 
 也可將 `.env.example` 複製為 `.env` 後修改其中的值。
 
+`data/ground_truth/` 會掛載至 `api` 容器，模擬器寫出的對帳檔可直接在本機查看。容器預設以 UID/GID `1000` 執行；若 `id -u` 的結果不是 1000，請在 `.env` 設定 `APP_UID` 與 `APP_GID`。
+
 ## 不使用 Docker 執行測試
 
 需要 [uv](https://docs.astral.sh/uv/)（Python 3.12）與 Node.js（`^20.19.0` 或 `>=22.12.0`；容器與 CI 使用 24）。

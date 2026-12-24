@@ -21,6 +21,11 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    # 以本機使用者的 UID/GID 執行（仍非 root），才能寫入掛載目錄，產出檔案也歸本機使用者所有
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    volumes:
+      # run --rm 的容器結束即丟棄檔案系統，對帳檔需保存在本機
+      - ./data/ground_truth:/app/data/ground_truth
     depends_on:
       db:
         condition: service_healthy
