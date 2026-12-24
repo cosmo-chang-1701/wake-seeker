@@ -1,0 +1,105 @@
+from pathlib import Path
+
+import pytest
+
+from api.db import Database
+from api.pipeline import dedupe_validate, normalize
+from api.pipeline.config import load_pipeline_config
+from api.pipeline.messages import RawBatch
+from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
+from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
+
+CONFIG = load_pipeline_config()
+_RECEIVED = "2026-01-01T00:00:05.000Z"
+
+
+def _batch(tmp_path: Path) -> RawBatch:
+    return make_batch(
+        tmp_path,
+        [
+            message("heartbeat", heartbeat(), _RECEIVED),
+            message("ais", ais(), _RECEIVED),
+            message("ais", ais(), _RECEIVED),
+            message("ais", ais(sog=None), _RECEIVED),
+            message("rf", rf(), _RECEIVED),
+        ],
+    )
+
+
+def _runs(database: Database) -> list[tuple[str, str, int]]:
+    rows = database.fetch_all("SELECT stage, status, run_seq FROM pipeline_runs ORDER BY run_seq")
+    return [(row["stage"], row["status"], row["run_seq"]) for row in rows]
+
+
+def test_reruns_leave_row_counts_unchanged(database: Database, tmp_path: Path) -> None:
+    batch = _batch(tmp_path)
+    first = run_pipeline(database, batch, CONFIG)
+    expected = table_counts(database)
+
+    second = run_pipeline(database, batch, CONFIG)
+    run_landing(database, batch)
+    run_single_stage(database, "normalize", batch.batch_id, CONFIG)
+    run_single_stage(database, "dedupe_validate", batch.batch_id, CONFIG)
+
+    assert table_counts(database) == expected
+    assert first.run_id != second.run_id
+    assert [stage.counts.new_count for stage in first.stages] == [5, 5, 4]
+    assert [stage.counts.new_count for stage in second.stages] == [0, 0, 0]
+    assert [run[2] for run in _runs(database)] == list(range(1, 10))
+
+
+@pytest.mark.parametrize(
+    ("stage", "module", "function"),
+    [
+        # 兩者皆在該階段已寫入部分資料後才中斷
+        ("normalize", normalize, "count_rows"),
+        ("dedupe_validate", dedupe_validate, "_write_quarantine"),
+    ],
+)
+def test_failed_stage_rolls_back_and_can_rerun(
+    database: Database,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    module: object,
+    function: str,
+) -> None:
+    batch = _batch(tmp_path)
+    original = getattr(module, function)
+    calls: list[None] = []
+
+    def explode(*args: object) -> object:
+        calls.append(None)
+        # normalize 的第一次計數發生在寫入前
+        if function == "count_rows" and len(calls) == 1:
+            return original(*args)
+        raise RuntimeError("中途失敗")
+
+    monkeypatch.setattr(module, function, explode)
+    with pytest.raises(RuntimeError, match="中途失敗"):
+        run_pipeline(database, batch, CONFIG)
+
+    counts = table_counts(database)
+    failed_table = "normalized_messages" if stage == "normalize" else "deduped_messages"
+    assert counts[failed_table] == 0
+    assert counts["ais_positions"] == 0
+    assert _runs(database)[-1][:2] == (stage, "failed")
+    error = database.fetch_all("SELECT error FROM pipeline_runs WHERE status = 'failed'")
+    assert error == [{"error": "RuntimeError: 中途失敗"}]
+
+    monkeypatch.setattr(module, function, original)
+    if stage == "normalize":
+        run_single_stage(database, "normalize", batch.batch_id, CONFIG)
+        run_single_stage(database, "dedupe_validate", batch.batch_id, CONFIG)
+    else:
+        run_single_stage(database, "dedupe_validate", batch.batch_id, CONFIG)
+    counts = table_counts(database)
+    assert (counts["normalized_messages"], counts["deduped_messages"]) == (5, 4)
+    assert (counts["ais_positions"], counts["quarantine"]) == (1, 1)
+
+
+def test_unknown_batch_is_recorded_as_failed(database: Database) -> None:
+    with pytest.raises(LookupError):
+        run_single_stage(database, "normalize", "batch-missing", CONFIG)
+
+    assert _runs(database) == [("normalize", "failed", 1)]
