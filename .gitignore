@@ -1,6 +1,10 @@
 # 環境變數（範本 .env.example 需納入版控）
 .env
 
+# 模擬器產出的對帳檔（可由相同種子重新產生）
+data/ground_truth/*
+!data/ground_truth/.gitkeep
+
 # 資料庫檔
 *.db
 *.sqlite
