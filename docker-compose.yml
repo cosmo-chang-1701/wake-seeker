@@ -24,8 +24,18 @@ services:
     # 以本機使用者的 UID/GID 執行（仍非 root），才能寫入掛載目錄，產出檔案也歸本機使用者所有
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     volumes:
-      # run --rm 的容器結束即丟棄檔案系統，對帳檔需保存在本機
+      # run --rm 的容器結束即丟棄檔案系統，原始批次與對帳檔需保存在本機
+      - ./data/raw:/app/data/raw
       - ./data/ground_truth:/app/data/ground_truth
+    environment:
+      # 連線資訊以 PG* 變數個別傳入，密碼含特殊字元時不需做網址跳脫
+      DATABASE_URL: postgresql://
+      # 測試僅使用臨時 schema，結束即刪除，不會動到正式資料表
+      TEST_DATABASE_URL: postgresql://
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-harbor}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      PGDATABASE: ${POSTGRES_DB:-harbor_signal}
     depends_on:
       db:
         condition: service_healthy
