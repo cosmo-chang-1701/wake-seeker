@@ -11,6 +11,25 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          # 僅供 CI 臨時容器使用的佔位帳密
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-placeholder-only
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://ci:ci-placeholder-only@localhost:5432/ci
+      # 缺少 PostgreSQL 時讓測試失敗，避免兩種方言的驗證被默默略過
+      REQUIRE_POSTGRES_TESTS: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
