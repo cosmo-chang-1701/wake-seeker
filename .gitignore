@@ -1,0 +1,22 @@
+# 環境變數（範本 .env.example 需納入版控）
+.env
+
+# 資料庫檔
+*.db
+*.sqlite
+*.sqlite3
+
+# 前端相依與建置產物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# 個人本機設定與下載附帶檔
+.claude/settings.local.json
+*:Zone.Identifier

@@ -1,0 +1,48 @@
+# 不設定 name 與 container_name，讓不同工作目錄的堆疊彼此隔離
+# 預設值僅供本機開發，使未建立 .env 時也能啟動
+services:
+  db:
+    image: postgres:17-alpine
+    user: postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-harbor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      POSTGRES_DB: ${POSTGRES_DB:-harbor_signal}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # 指定 TCP 連線：初始化期間的暫時伺服器只聽 socket，避免過早判定為健康
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # slim 映像沒有 curl，改用 Python 標準函式庫
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: ./apps/web
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:

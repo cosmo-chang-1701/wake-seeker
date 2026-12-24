@@ -1,0 +1,26 @@
+[project]
+name = "harbor-signal-platform"
+version = "0.1.0"
+description = "海事感測資料平台（全合成資料）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.168.4",
+    "uvicorn>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.2",
+    "pytest>=9.2.0",
+]
+
+[tool.uv]
+# 各應用以原始碼路徑匯入，不需建置成套件
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = [".", "apps"]
+testpaths = ["apps", "eval"]
+norecursedirs = [".*", "node_modules", "dist"]
+# 容器內的非 root 使用者無法寫入 /app，故停用 pytest 快取
+addopts = "--import-mode=importlib -p no:cacheprovider"

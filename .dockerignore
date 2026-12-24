@@ -1,0 +1,12 @@
+# api 映像以 repo 根目錄為 build context，排除不需要或不該進入映像的內容
+.git
+.env
+.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+apps/web
+*:Zone.Identifier
+**/*:Zone.Identifier
