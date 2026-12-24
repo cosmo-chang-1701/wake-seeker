@@ -5,6 +5,10 @@
 data/ground_truth/*
 !data/ground_truth/.gitkeep
 
+# 模擬器產出的合成原始批次（可由相同種子重新產生）
+data/raw/*
+!data/raw/.gitkeep
+
 # 資料庫檔
 *.db
 *.sqlite

@@ -10,3 +10,11 @@
 apps/web
 *:Zone.Identifier
 **/*:Zone.Identifier
+# 模擬器產出檔與本機資料庫不進入映像；保留 .gitkeep 讓目錄仍存在
+data/raw/*
+!data/raw/.gitkeep
+data/ground_truth/*
+!data/ground_truth/.gitkeep
+**/*.db
+**/*.sqlite
+**/*.sqlite3
