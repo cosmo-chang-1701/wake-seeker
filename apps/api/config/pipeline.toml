@@ -1,0 +1,25 @@
+# 資料管線設定。每個數值皆註明來源：SPEC 明定，或經驗值。
+
+[normalize]
+# 經驗值：小數 5 位約 1 公尺，遠小於 RF 定位誤差
+coordinate_decimals = 5
+# SPEC：補傳延遲注入為 10–60 分鐘，取下限 10 分鐘
+late_arrival_threshold_s = 600
+# 經驗值：以秒表示的 1e11 遠在數千年後、以毫秒表示僅為 1973 年，可明確區分兩種單位
+epoch_milliseconds_threshold = 100_000_000_000
+
+[validation]
+# SPEC 要求驗證座標範圍；上下限為經緯度定義值
+latitude_min = -90.0
+latitude_max = 90.0
+longitude_min = -180.0
+longitude_max = 180.0
+# SPEC 要求航速合理性；102.2 節為 AIS 航速欄位可表示的上限（經驗值）
+sog_min = 0.0
+sog_max = 102.2
+# SPEC 要求航向合理性；範圍為 [min, max)，360 度視為不合理
+cog_min = 0.0
+cog_max_exclusive = 360.0
+# 經驗值：頻率與定位不確定度必須大於此值（物理上需為正數）
+freq_mhz_min_exclusive = 0.0
+position_uncertainty_m_min_exclusive = 0.0

@@ -5,6 +5,7 @@ description = "海事感測資料平台（全合成資料）"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.168.4",
+    "psycopg[binary]>=3.3.11",
     "uvicorn>=0.58.0",
 ]
 
