@@ -20,6 +20,15 @@ def _rng(seed: int, purpose: str) -> random.Random:
     return random.Random(f"{seed}:{purpose}")
 
 
+def _draw_fingerprints(rng: random.Random) -> list[str]:
+    """船舶與無 AIS 目標自同一池抽不重複編號，避免由指紋辨識出注入。"""
+    numbers = rng.sample(
+        range(1, settings.FINGERPRINT_POOL_SIZE + 1),
+        settings.VESSEL_COUNT + settings.DARK_TARGET_COUNT,
+    )
+    return [f"FP-{number:04d}" for number in numbers]
+
+
 def _generate_ais(
     vessels: list[Vessel],
     gaps: dict[str, injections.Gap],
@@ -56,7 +65,10 @@ def _protected_reports(
 
 
 def build_scenario(seed: int) -> Scenario:
-    vessels = create_vessels(_rng(seed, "vessels"))
+    fingerprints = _draw_fingerprints(_rng(seed, "fingerprints"))
+    vessels = create_vessels(
+        _rng(seed, "vessels"), fingerprints[: settings.VESSEL_COUNT]
+    )
     anomaly_rng = _rng(seed, "anomaly")
     # 一次抽出不重複的船，確保消失與跳變發生在不同船舶
     chosen = anomaly_rng.sample(
@@ -76,8 +88,12 @@ def build_scenario(seed: int) -> Scenario:
     rf = generate_vessel_rf(rf_rng, vessels)
     for vessel, gap in zip(gap_vessels, gaps):
         rf += injections.top_up_gap_rf(rf_rng, vessel, gap, rf)
-    rf += injections.generate_dark_targets(_rng(seed, "dark"))
+    rf += injections.generate_dark_targets(
+        _rng(seed, "dark"), fingerprints[settings.VESSEL_COUNT :]
+    )
     assign_event_ids(rf)
+    # 延遲等亂數流依清單順序抽樣；固定此順序，心跳的補傳筆數才不會隨編號規則改變
+    rf.sort(key=lambda m: (m.true_s, m.emitter))
 
     latency_rng = _rng(seed, "latency")
     for message in ais + rf:
