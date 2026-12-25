@@ -1,0 +1,256 @@
+"""候選事件規則：純函式、不存取資料庫。系統只提出候選，處置由操作員決定。"""
+
+import hashlib
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from api.pipeline.classifier import Prediction
+from api.pipeline.config import EnrichmentConfig, EventConfig
+from api.pipeline.enrich import speed_limit_kn
+from api.pipeline.geo import haversine_m
+
+EventType = Literal["dark_target", "ais_gap", "implausible_jump"]
+Role = Literal["subject", "evidence"]
+EVENT_TYPES: tuple[EventType, ...] = ("ais_gap", "dark_target", "implausible_jump")
+
+
+@dataclass(frozen=True)
+class TrackFix:
+    raw_id: str
+    mmsi: str
+    event_time: str
+    event_time_ms: int
+    lat: float
+    lon: float
+    ship_type: str
+
+
+@dataclass(frozen=True)
+class TrackBreak:
+    """AIS 軌跡中斷或跳變的關聯：before 為前一筆，after 為本筆。"""
+
+    correlation_id: str
+    before: TrackFix
+    after: TrackFix
+    is_gap: bool
+    is_jump: bool
+    elapsed_ms: int
+    distance_m: float
+    implied_speed_kn: float | None
+
+
+@dataclass(frozen=True)
+class RfObservation:
+    """RF 偵測與其現行 rf_ais 關聯結果。"""
+
+    correlation_id: str
+    raw_id: str
+    detection_id: str
+    event_time: str
+    event_time_ms: int
+    lat: float
+    lon: float
+    position_uncertainty_m: float
+    signal_strength_dbm: float
+    fingerprint_id: str | None
+    status: str
+    fingerprint_mmsi: str | None
+    gate_m: float
+    candidate_count: int
+
+
+@dataclass(frozen=True)
+class Link:
+    correlation_id: str
+    role: Role
+
+
+@dataclass(frozen=True)
+class EventDraft:
+    event_type: EventType
+    anchor_raw_id: str
+    mmsi: str | None
+    started_at: str
+    started_at_ms: int
+    ended_at: str
+    ended_at_ms: int
+    lat: float
+    lon: float
+    position_uncertainty_m: float | None
+    confidence: float | None
+    details: dict[str, Any]
+    links: tuple[Link, ...]
+
+    @property
+    def event_id(self) -> str:
+        """只由類型與錨點決定，重跑才會落在同一列並保留處置狀態。"""
+        key = f"{self.event_type}|{self.anchor_raw_id}"
+        return "evt-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def _interpolated_position(before: TrackFix, after: TrackFix, time_ms: int) -> tuple[float, float]:
+    ratio = (time_ms - before.event_time_ms) / (after.event_time_ms - before.event_time_ms)
+    # 經度差收斂到 [-180, 180)，跨換日線時才不會內插到地球另一側
+    delta_lon = (after.lon - before.lon + 180.0) % 360.0 - 180.0
+    lon = (before.lon + delta_lon * ratio + 180.0) % 360.0 - 180.0
+    return before.lat + (after.lat - before.lat) * ratio, lon
+
+
+def _evidence_basis(gap: TrackBreak, detection: RfObservation, config: EventConfig) -> str | None:
+    if not gap.before.event_time_ms < detection.event_time_ms < gap.after.event_time_ms:
+        return None
+    if detection.fingerprint_mmsi == gap.after.mmsi:
+        return "fingerprint"
+    # 有指紋或已關聯他船的偵測另有歸屬，不能僅憑距離當作佐證
+    if detection.fingerprint_id is not None or detection.status != "unmatched":
+        return None
+    lat, lon = _interpolated_position(gap.before, gap.after, detection.event_time_ms)
+    near = haversine_m(lat, lon, detection.lat, detection.lon) <= config.gap_nearby_m
+    return "nearby" if near else None
+
+
+def detect_ais_gaps(
+    breaks: Sequence[TrackBreak],
+    detections: Sequence[RfObservation],
+    tracks: Mapping[str, Sequence[TrackFix]],
+    config: EventConfig,
+    enrichment: EnrichmentConfig,
+) -> list[EventDraft]:
+    """tracks 為各 MMSI 依 (event_time_ms, raw_id) 遞增的定位。"""
+    ordered = sorted(detections, key=lambda d: (d.event_time_ms, d.raw_id))
+    drafts: list[EventDraft] = []
+    for gap in breaks:
+        if not gap.is_gap:
+            continue
+        evidence = [(d, basis) for d in ordered if (basis := _evidence_basis(gap, d, config))]
+        if len(evidence) >= config.gap_min_rf:
+            drafts.append(_gap_draft(gap, evidence, tracks[gap.after.mmsi], config, enrichment))
+    return drafts
+
+
+def _gap_draft(
+    gap: TrackBreak,
+    evidence: Sequence[tuple[RfObservation, str]],
+    track: Sequence[TrackFix],
+    config: EventConfig,
+    enrichment: EnrichmentConfig,
+) -> EventDraft:
+    before, after = gap.before, gap.after
+    points = config.gap_track_points
+    earlier = [
+        f.raw_id
+        for f in track
+        if (f.event_time_ms, f.raw_id) <= (before.event_time_ms, before.raw_id)
+    ]
+    later = [
+        f.raw_id
+        for f in track
+        if (f.event_time_ms, f.raw_id) >= (after.event_time_ms, after.raw_id)
+    ]
+    return EventDraft(
+        event_type="ais_gap",
+        anchor_raw_id=after.raw_id,
+        mmsi=after.mmsi,
+        started_at=before.event_time,
+        started_at_ms=before.event_time_ms,
+        ended_at=after.event_time,
+        ended_at_ms=after.event_time_ms,
+        lat=before.lat,
+        lon=before.lon,
+        position_uncertainty_m=None,
+        confidence=None,
+        details={
+            "duration_s": gap.elapsed_ms / 1000,
+            "threshold_s": enrichment.ais_gap_threshold_s,
+            "evidence": [
+                {"raw_id": d.raw_id, "detection_id": d.detection_id, "basis": basis}
+                for d, basis in evidence
+            ],
+            "track_before": earlier[-points:] if points > 0 else [],
+            "track_after": later[:points],
+        },
+        links=(
+            Link(gap.correlation_id, "subject"),
+            *(Link(d.correlation_id, "evidence") for d, _ in evidence),
+        ),
+    )
+
+
+def detect_dark_targets(
+    detections: Sequence[RfObservation],
+    predictions: Mapping[str, Prediction],
+    model: tuple[str, str],
+    gap_evidence: Collection[str],
+    config: EventConfig,
+) -> list[EventDraft]:
+    """gap_evidence 為已作為 ais_gap 佐證的關聯代號；分類結果只提供信心值，不決定事件是否成立。"""
+    return [
+        _dark_draft(d, predictions[d.raw_id], model, config)
+        for d in detections
+        if d.status == "unmatched"
+        and d.signal_strength_dbm > config.dark_signal_threshold_dbm
+        and d.correlation_id not in gap_evidence
+    ]
+
+
+def _dark_draft(
+    detection: RfObservation,
+    prediction: Prediction,
+    model: tuple[str, str],
+    config: EventConfig,
+) -> EventDraft:
+    model_name, model_version = model
+    return EventDraft(
+        event_type="dark_target",
+        anchor_raw_id=detection.raw_id,
+        mmsi=None,
+        started_at=detection.event_time,
+        started_at_ms=detection.event_time_ms,
+        ended_at=detection.event_time,
+        ended_at_ms=detection.event_time_ms,
+        lat=detection.lat,
+        lon=detection.lon,
+        position_uncertainty_m=detection.position_uncertainty_m,
+        confidence=prediction.probabilities["unknown_target"],
+        details={
+            "signal_strength_dbm": detection.signal_strength_dbm,
+            "threshold_dbm": config.dark_signal_threshold_dbm,
+            "gate_m": detection.gate_m,
+            "candidate_count": detection.candidate_count,
+            "label": prediction.label,
+            "probabilities": prediction.probabilities,
+            "model_name": model_name,
+            "model_version": model_version,
+        },
+        links=(Link(detection.correlation_id, "subject"),),
+    )
+
+
+def detect_jumps(breaks: Sequence[TrackBreak], enrichment: EnrichmentConfig) -> list[EventDraft]:
+    return [_jump_draft(b, enrichment) for b in breaks if b.is_jump]
+
+
+def _jump_draft(jump: TrackBreak, enrichment: EnrichmentConfig) -> EventDraft:
+    fix = jump.after
+    return EventDraft(
+        event_type="implausible_jump",
+        anchor_raw_id=fix.raw_id,
+        mmsi=fix.mmsi,
+        started_at=fix.event_time,
+        started_at_ms=fix.event_time_ms,
+        ended_at=fix.event_time,
+        ended_at_ms=fix.event_time_ms,
+        lat=fix.lat,
+        lon=fix.lon,
+        position_uncertainty_m=None,
+        confidence=None,
+        details={
+            "implied_speed_kn": jump.implied_speed_kn,
+            "speed_limit_kn": speed_limit_kn(fix.ship_type, enrichment),
+            "distance_m": jump.distance_m,
+            "elapsed_s": jump.elapsed_ms / 1000,
+            "previous_raw_id": jump.before.raw_id,
+        },
+        links=(Link(jump.correlation_id, "subject"),),
+    )

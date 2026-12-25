@@ -14,9 +14,10 @@ from api.pipeline.enrich_correlate import enrich_correlate_batch
 from api.pipeline.landing import land_batch
 from api.pipeline.messages import RawBatch, StageCounts
 from api.pipeline.normalize import normalize_batch
+from api.pipeline.serve import serve_batch
 from api.pipeline.timeutil import now_text
 
-StageName = Literal["landing", "normalize", "dedupe_validate", "enrich_correlate"]
+StageName = Literal["landing", "normalize", "dedupe_validate", "enrich_correlate", "serve"]
 _Stage = tuple[StageName, Callable[[], StageCounts]]
 
 
@@ -49,6 +50,7 @@ def run_pipeline(database: Database, batch: RawBatch, config: PipelineConfig) ->
                 "enrich_correlate",
                 partial(enrich_correlate_batch, database, batch.batch_id, config),
             ),
+            ("serve", partial(serve_batch, database, batch.batch_id, config)),
         ],
     )
 
@@ -59,7 +61,7 @@ def run_landing(database: Database, batch: RawBatch) -> PipelineRunResult:
 
 def run_single_stage(
     database: Database,
-    stage: Literal["normalize", "dedupe_validate", "enrich_correlate"],
+    stage: Literal["normalize", "dedupe_validate", "enrich_correlate", "serve"],
     batch_id: str,
     config: PipelineConfig,
 ) -> PipelineRunResult:
@@ -67,6 +69,7 @@ def run_single_stage(
         "normalize": normalize_batch,
         "dedupe_validate": dedupe_and_validate_batch,
         "enrich_correlate": enrich_correlate_batch,
+        "serve": serve_batch,
     }
     if stage not in functions:
         raise ValueError(f"不支援單獨執行的階段：{stage}")

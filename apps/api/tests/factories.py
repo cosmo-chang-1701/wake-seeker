@@ -21,6 +21,10 @@ DATA_TABLES = (
     "rf_enrichments",
     "correlations",
     "features",
+    "vessels",
+    "inference_records",
+    "events",
+    "event_correlations",
 )
 
 
