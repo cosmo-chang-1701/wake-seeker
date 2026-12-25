@@ -123,9 +123,16 @@ def generate_vessel_rf(rng: random.Random, vessels: list[Vessel]) -> list[Messag
 
 
 def assign_event_ids(detections: list[Message]) -> None:
-    """依真實時間統一編號，避免編號洩漏哪些偵測屬於注入。"""
-    detections.sort(key=lambda m: (m.true_s, m.emitter))
-    for number, message in enumerate(detections, start=1):
+    """依真實時間統一編號；同秒以估計位置排序，避免編號洩漏哪些偵測屬於注入。"""
+    ordered = sorted(
+        detections,
+        key=lambda m: (
+            m.true_s,
+            m.payload["estimated_lat"],
+            m.payload["estimated_lon"],
+        ),
+    )
+    for number, message in enumerate(ordered, start=1):
         message.payload["event_id"] = f"RF-{number:06d}"
 
 

@@ -86,10 +86,12 @@ def top_up_gap_rf(
 # --- 注入 7：無 AIS 目標 ---
 
 
-def generate_dark_targets(rng: random.Random) -> list[Message]:
+def generate_dark_targets(
+    rng: random.Random, fingerprints: list[str]
+) -> list[Message]:
     detections: list[Message] = []
     longest = settings.DARK_DETECTION_RANGE[1] * settings.DARK_INTERVAL_RANGE_S[1]
-    for number in range(1, settings.DARK_TARGET_COUNT + 1):
+    for number, fingerprint_id in enumerate(fingerprints, start=1):
         lat = rng.uniform(*settings.DARK_LAT_RANGE)
         lon = rng.uniform(*settings.DARK_LON_RANGE)
         freq = rng.uniform(*settings.RF_FREQ_RANGE_MHZ)
@@ -106,8 +108,7 @@ def generate_dark_targets(rng: random.Random) -> list[Message]:
                     lat,
                     lon,
                     freq,
-                    # 指紋格式與一般船舶相同，避免由原始資料辨識出注入
-                    f"FP-{settings.VESSEL_COUNT + number:04d}",
+                    fingerprint_id,
                     settings.DARK_SIGNAL_RANGE_DBM,
                 )
             )

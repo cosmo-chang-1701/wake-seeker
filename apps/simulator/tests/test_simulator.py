@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from simulator.messages import Message, assign_event_ids
 from simulator.output import write_batch
+from simulator.scenario import build_scenario
 
 SOURCES = ("ais", "rf", "heartbeat")
 METRICS = (
@@ -42,6 +44,15 @@ PAYLOAD_KEYS = {
 TYPE_SEEDS = range(1, 11)
 MAIN_SEEDS = (1, 7, 42)
 ALL_SEEDS = (*TYPE_SEEDS, 42)
+# 指紋與訊號調整前的基準輸出摘要：payload 排序後以換行串接
+BASE_DIGESTS = {
+    (1, "ais"): "e64b3a577f27ee33f167244db450faad6b54d95bb61e30e3a3c16f5c9750fbf9",
+    (1, "heartbeat"): "c2b2be1ea73d131ecac536a1f798e46fa84a02070fa955c0a2406aabc770dc2c",
+    (7, "ais"): "4700eb429eff88d2c71a8d75c6349785199b186909f1f0bae6b88749944ac3ea",
+    (7, "heartbeat"): "5a21ed76ddb3bdb97d8b060ac92d5518580f4f39c2f1588c5f6af9643be206fb",
+    (42, "ais"): "9ccf820a677055e00b17d8abec0e6290da8d023d379bef57f37f03acaa34bb47",
+    (42, "heartbeat"): "1fc5ae60831e32b8a8357e6b7e5fc07d6d13c456e64c913522a1f433badc2f81",
+}
 
 
 @dataclass
@@ -381,3 +392,85 @@ def test_raw_file_reveals_no_labels(load) -> None:
     batch = load(42)
     keys = {key for r in batch.records for key in r.payload}
     assert keys == {key for names in PAYLOAD_KEYS.values() for key in names}
+
+
+def rf_by_emitter(seed: int) -> dict[str, list[Message]]:
+    # 原始檔不含發射源，需由場景取得注入標籤
+    grouped: dict[str, list[Message]] = {}
+    for message in build_scenario(seed).messages:
+        if message.source == "rf":
+            grouped.setdefault(message.emitter, []).append(message)
+    return grouped
+
+
+def fingerprints_by_emitter(seed: int) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for emitter, messages in rf_by_emitter(seed).items():
+        values = {m.payload["fingerprint_id"] for m in messages} - {None}
+        assert len(values) == 1, emitter
+        result[emitter] = str(values.pop())
+    return result
+
+
+def signals(seed: int, dark: bool) -> list[float]:
+    return [
+        float(m.payload["signal_strength_dbm"])
+        for emitter, messages in rf_by_emitter(seed).items()
+        if emitter.startswith("DT") == dark
+        for m in messages
+    ]
+
+
+@pytest.mark.parametrize("seed", MAIN_SEEDS)
+def test_fingerprints_do_not_follow_mmsi(seed: int) -> None:
+    fingerprints = fingerprints_by_emitter(seed)
+    assert len(set(fingerprints.values())) == len(fingerprints) == 44
+    vessels = [fingerprints[e] for e in sorted(fingerprints) if not e.startswith("DT")]
+    assert vessels != sorted(vessels)
+
+
+def test_dark_fingerprints_are_not_the_highest() -> None:
+    def mixed(seed: int) -> bool:
+        fingerprints = fingerprints_by_emitter(seed)
+        dark = [v for e, v in fingerprints.items() if e.startswith("DT")]
+        vessels = [v for e, v in fingerprints.items() if not e.startswith("DT")]
+        return min(dark) < max(vessels)
+
+    assert any(mixed(seed) for seed in TYPE_SEEDS)
+
+
+@pytest.mark.parametrize("seed", MAIN_SEEDS)
+def test_signal_ranges_overlap(seed: int) -> None:
+    assert max(signals(seed, dark=False)) > min(signals(seed, dark=True))
+
+
+def test_some_dark_detections_are_weak() -> None:
+    dark = [value for seed in TYPE_SEEDS for value in signals(seed, dark=True)]
+    weak = sum(1 for value in dark if value < -80.0)
+    assert 0 < weak / len(dark) < 0.15
+
+
+@pytest.mark.parametrize("seed", MAIN_SEEDS)
+@pytest.mark.parametrize("source", ("ais", "heartbeat"))
+def test_ais_and_heartbeat_match_base(load, seed: int, source: str) -> None:
+    text = "\n".join(sorted(r.text for r in load(seed).of(source)))
+    assert hashlib.sha256(text.encode()).hexdigest() == BASE_DIGESTS[seed, source]
+
+
+def test_event_ids_ignore_emitter_names() -> None:
+    def numbering(emitters: tuple[str, str]) -> list[str]:
+        detections = [
+            Message(
+                source="rf",
+                station_id="ST-01",
+                true_s=100,
+                emitter=emitter,
+                payload={"event_id": None, "estimated_lat": lat, "estimated_lon": 122.5},
+            )
+            for emitter, lat in zip(emitters, (24.8, 24.6))
+        ]
+        originals = list(detections)
+        assign_event_ids(detections)
+        return [str(m.payload["event_id"]) for m in originals]
+
+    assert numbering(("999000001", "DT-01")) == numbering(("DT-01", "999000001"))

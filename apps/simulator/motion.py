@@ -67,10 +67,10 @@ def turns_between(vessel: Vessel, start_s: int, end_s: int) -> bool:
     return False
 
 
-def create_vessels(rng: random.Random) -> list[Vessel]:
+def create_vessels(rng: random.Random, fingerprints: list[str]) -> list[Vessel]:
     mid_lat = sum(settings.VESSEL_LAT_RANGE) / 2
     vessels: list[Vessel] = []
-    for number in range(1, settings.VESSEL_COUNT + 1):
+    for number, fingerprint_id in enumerate(fingerprints, start=1):
         ship_type, slowest, fastest = settings.SHIP_SPEED_KNOTS[
             (number - 1) % len(settings.SHIP_SPEED_KNOTS)
         ]
@@ -81,7 +81,7 @@ def create_vessels(rng: random.Random) -> list[Vessel]:
             Vessel(
                 mmsi=str(settings.MMSI_BASE + number),
                 ship_type=ship_type,
-                fingerprint_id=f"FP-{number:04d}",
+                fingerprint_id=fingerprint_id,
                 speed_knots=speed,
                 lat0=rng.uniform(*settings.VESSEL_LAT_RANGE),
                 lon0=rng.uniform(*settings.VESSEL_LON_RANGE),
