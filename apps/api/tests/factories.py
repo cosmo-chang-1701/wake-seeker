@@ -17,6 +17,10 @@ DATA_TABLES = (
     "station_heartbeats",
     "quarantine",
     "quarantine_reasons",
+    "ais_enrichments",
+    "rf_enrichments",
+    "correlations",
+    "features",
 )
 
 

@@ -1,10 +1,50 @@
 """管線設定載入：門檻一律由設定檔提供。"""
 
+import math
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "pipeline.toml"
+
+
+@dataclass(frozen=True)
+class EnrichmentConfig:
+    ais_gap_threshold_s: int
+    jump_speed_factor: float
+    default_max_speed_kn: float
+    jump_return_window_s: int
+    coastline: tuple[tuple[float, float], ...]
+    max_speed_kn: dict[str, float]
+
+
+@dataclass(frozen=True)
+class CorrelationConfig:
+    time_window_s: int
+    gate_base_m: float
+    gate_uncertainty_factor: float
+    weight_spatial: float
+    weight_temporal: float
+    weight_fingerprint: float
+    weight_course: float
+    neutral_score: float
+    high_threshold: float
+    medium_threshold: float
+    fingerprint_min_support: int
+    fingerprint_min_share: float
+    course_lookback_s: int
+
+    def __post_init__(self) -> None:
+        total = (
+            self.weight_spatial
+            + self.weight_temporal
+            + self.weight_fingerprint
+            + self.weight_course
+        )
+        # 權重合計不為 1 時信心值會超出 0–1，等級門檻即失去意義
+        if not math.isclose(total, 1.0, rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError(f"關聯權重合計必須為 1，實際為 {total}")
 
 
 @dataclass(frozen=True)
@@ -22,10 +62,25 @@ class PipelineConfig:
     cog_max_exclusive: float
     freq_mhz_min_exclusive: float
     position_uncertainty_m_min_exclusive: float
+    enrichment: EnrichmentConfig
+    correlation: CorrelationConfig
 
 
 def load_pipeline_config(path: Path = DEFAULT_CONFIG_PATH) -> PipelineConfig:
     with path.open("rb") as handle:
         document = tomllib.load(handle)
     # 缺鍵或多鍵都會由 dataclass 建構子報錯，避免設定被默默忽略
-    return PipelineConfig(**document["normalize"], **document["validation"])
+    return PipelineConfig(
+        **document["normalize"],
+        **document["validation"],
+        enrichment=_enrichment(document["enrichment"]),
+        correlation=CorrelationConfig(**document["correlation"]),
+    )
+
+
+def _enrichment(section: dict[str, Any]) -> EnrichmentConfig:
+    values = dict(section)
+    # TOML 陣列轉為 tuple，讓設定物件維持不可變
+    if "coastline" in values:
+        values["coastline"] = tuple((float(lat), float(lon)) for lat, lon in values["coastline"])
+    return EnrichmentConfig(**values)

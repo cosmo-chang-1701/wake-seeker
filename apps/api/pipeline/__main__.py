@@ -23,6 +23,8 @@ DEFAULT_RAW_DIR = REPO_ROOT / "data" / "raw"
 DEFAULT_GROUND_TRUTH_DIR = REPO_ROOT / "data" / "ground_truth"
 # 與模擬器的預設種子一致
 DEFAULT_SEED = 42
+# 依管線順序排列：重跑某階段後，其後各階段的結果即過期
+_RERUNNABLE_STAGES = ("normalize", "dedupe_validate", "enrich_correlate")
 
 EXIT_OK = 0
 EXIT_ERROR = 2
@@ -71,7 +73,7 @@ def _build_parser() -> argparse.ArgumentParser:
     landing = stages.add_parser("landing", help="將批次檔原文落地")
     _add_batch_source(landing)
     landing.set_defaults(handler=_landing_command)
-    for name in ("normalize", "dedupe_validate"):
+    for name in _RERUNNABLE_STAGES:
         single = stages.add_parser(name, help=f"重跑 {name} 階段")
         single.add_argument("--batch-id", required=True)
         single.set_defaults(handler=_stage_command)
@@ -162,11 +164,12 @@ def _stage_command(args: argparse.Namespace) -> int:
     finally:
         database.close()
     _print_stages(result, sys.stdout)
-    if args.stage == "normalize":
-        print(
-            "提醒：normalize 已更新，請接著重跑 "
-            f"python -m api.pipeline stage dedupe_validate --batch-id {args.batch_id}"
+    later = _RERUNNABLE_STAGES[_RERUNNABLE_STAGES.index(args.stage) + 1 :]
+    if later:
+        commands = "、".join(
+            f"python -m api.pipeline stage {name} --batch-id {args.batch_id}" for name in later
         )
+        print(f"提醒：{args.stage} 已更新，請接著依序重跑 {commands}")
     return EXIT_OK
 
 

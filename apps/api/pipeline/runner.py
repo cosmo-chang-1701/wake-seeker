@@ -10,12 +10,13 @@ from typing import Literal
 from api.db import Database
 from api.pipeline.config import PipelineConfig
 from api.pipeline.dedupe_validate import dedupe_and_validate_batch
+from api.pipeline.enrich_correlate import enrich_correlate_batch
 from api.pipeline.landing import land_batch
 from api.pipeline.messages import RawBatch, StageCounts
 from api.pipeline.normalize import normalize_batch
 from api.pipeline.timeutil import now_text
 
-StageName = Literal["landing", "normalize", "dedupe_validate"]
+StageName = Literal["landing", "normalize", "dedupe_validate", "enrich_correlate"]
 _Stage = tuple[StageName, Callable[[], StageCounts]]
 
 
@@ -44,6 +45,10 @@ def run_pipeline(database: Database, batch: RawBatch, config: PipelineConfig) ->
                 "dedupe_validate",
                 partial(dedupe_and_validate_batch, database, batch.batch_id, config),
             ),
+            (
+                "enrich_correlate",
+                partial(enrich_correlate_batch, database, batch.batch_id, config),
+            ),
         ],
     )
 
@@ -54,11 +59,15 @@ def run_landing(database: Database, batch: RawBatch) -> PipelineRunResult:
 
 def run_single_stage(
     database: Database,
-    stage: Literal["normalize", "dedupe_validate"],
+    stage: Literal["normalize", "dedupe_validate", "enrich_correlate"],
     batch_id: str,
     config: PipelineConfig,
 ) -> PipelineRunResult:
-    functions = {"normalize": normalize_batch, "dedupe_validate": dedupe_and_validate_batch}
+    functions = {
+        "normalize": normalize_batch,
+        "dedupe_validate": dedupe_and_validate_batch,
+        "enrich_correlate": enrich_correlate_batch,
+    }
     if stage not in functions:
         raise ValueError(f"不支援單獨執行的階段：{stage}")
     return _run(database, batch_id, [(stage, partial(functions[stage], database, batch_id, config))])

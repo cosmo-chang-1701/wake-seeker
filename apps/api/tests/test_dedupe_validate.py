@@ -46,7 +46,7 @@ def test_same_message_in_second_batch_adds_nothing(database: Database, tmp_path:
     )
     result = run_pipeline(database, second, CONFIG)
 
-    dedupe = result.stages[-1].counts
+    dedupe = next(s.counts for s in result.stages if s.stage == "dedupe_validate")
     assert (dedupe.input_count, dedupe.output_count, dedupe.new_count) == (1, 0, 0)
     assert table_counts(database)["ais_positions"] == 1
     assert database.fetch_all("SELECT batch_id FROM deduped_messages") == [

@@ -59,6 +59,7 @@ def test_run_prints_stages_and_a_matched_report(
         "landing",
         "normalize",
         "dedupe_validate",
+        "enrich_correlate",
         "耗時",
         "預期",
         "差異 +0",
@@ -139,12 +140,20 @@ def test_report_requires_dedupe_after_normalize(
     capsys.readouterr()
 
     assert main(["stage", "normalize", "--batch-id", batch_id]) == 0
-    assert "stage dedupe_validate" in capsys.readouterr().out
+    reminder = capsys.readouterr().out
+    assert reminder.index("stage dedupe_validate") < reminder.index("stage enrich_correlate")
     assert main(_report_args(simulated)) == 2
     assert "dedupe_validate" in capsys.readouterr().err
 
     assert main(["stage", "dedupe_validate", "--batch-id", batch_id]) == 0
+    reminder = capsys.readouterr().out
+    assert "stage enrich_correlate" in reminder
+    assert "stage dedupe_validate" not in reminder
     assert main(_report_args(simulated)) == 0
+    capsys.readouterr()
+
+    assert main(["stage", "enrich_correlate", "--batch-id", batch_id]) == 0
+    assert "提醒" not in capsys.readouterr().out
 
 
 def test_stage_landing_writes_a_pipeline_run(database_url: str, simulated: Path) -> None:

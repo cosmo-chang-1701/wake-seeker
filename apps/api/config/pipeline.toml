@@ -23,3 +23,48 @@ cog_max_exclusive = 360.0
 # 經驗值：頻率與定位不確定度必須大於此值（物理上需為正數）
 freq_mhz_min_exclusive = 0.0
 position_uncertainty_m_min_exclusive = 0.0
+
+[enrichment]
+# SPEC：30 分鐘
+ais_gap_threshold_s = 1800
+# SPEC：船型上限 3 倍
+jump_speed_factor = 3.0
+# 經驗值：未知船型的航速上限（節）
+default_max_speed_kn = 30.0
+# 經驗值：跳變後此時間內回到原軌跡視為返回，不另計一次跳變
+jump_return_window_s = 3600
+# 經驗值：通過各岸基站的簡化合成參考線（[緯度, 經度]），並非真實海岸線
+coastline = [[25.10, 121.95], [24.95, 121.92], [24.70, 121.83], [24.45, 121.80], [24.30, 121.78]]
+
+# 經驗值：各船型航速上限（節）
+[enrichment.max_speed_kn]
+cargo = 25.0
+tanker = 20.0
+fishing = 20.0
+passenger = 40.0
+tug = 20.0
+
+[correlation]
+# SPEC：關聯時間窗 ±120 秒
+time_window_s = 120
+# 經驗值：距離門檻的基本值，吸收 AIS 推算誤差
+gate_base_m = 150.0
+# 經驗值：距離門檻隨 position_uncertainty_m 放大的倍率
+gate_uncertainty_factor = 1.5
+# 經驗值：四項權重合計必須為 1
+weight_spatial = 0.40
+weight_temporal = 0.15
+weight_fingerprint = 0.30
+weight_course = 0.15
+# 經驗值：缺乏指紋歷史或航向資訊時的中性分數
+neutral_score = 0.5
+# SPEC：信心等級高
+high_threshold = 0.8
+# SPEC：信心等級中
+medium_threshold = 0.5
+# 經驗值：指紋歷史至少需要的票數
+fingerprint_min_support = 2
+# 經驗值：指紋歷史中最多票 MMSI 至少需要的占比
+fingerprint_min_share = 0.5
+# 經驗值：航向一致性僅參考此時間內的同指紋前次偵測
+course_lookback_s = 3600

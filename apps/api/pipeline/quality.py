@@ -11,6 +11,7 @@ from typing import Any
 
 from api.db import Database
 from api.pipeline.messages import SOURCES
+from api.pipeline.queries import require_stages_current
 
 METRICS = (
     "received",
@@ -92,7 +93,7 @@ def measure_batch(database: Database, batch_id: str) -> BatchQuality:
     # 同一交易內讀取，避免統計到一半時資料被重跑改寫
     with database.transaction():
         content_sha256 = _require_batch(database, batch_id)
-        _require_complete_runs(database, batch_id)
+        require_stages_current(database, batch_id, _STAGES)
         sources = {source: _measure_source(database, batch_id, source) for source in SOURCES}
     return BatchQuality(batch_id=batch_id, content_sha256=content_sha256, sources=sources)
 
@@ -104,27 +105,6 @@ def _require_batch(database: Database, batch_id: str) -> str:
     if not rows:
         raise LookupError(f"找不到批次 {batch_id}，請確認批次代號或先執行管線")
     return str(rows[0]["content_sha256"])
-
-
-def _require_complete_runs(database: Database, batch_id: str) -> None:
-    """階段未成功或下游尚未跟上時，資料表內容不代表一次完整處理的結果。"""
-    rows = database.fetch_all(
-        "SELECT stage, run_seq, status FROM pipeline_runs WHERE batch_id = ? ORDER BY run_seq",
-        (batch_id,),
-    )
-    latest = {row["stage"]: row for row in rows}
-    for stage in _STAGES:
-        if stage not in latest:
-            raise RuntimeError(f"批次 {batch_id} 尚未執行 {stage} 階段，無法產生品質報告")
-        if latest[stage]["status"] != "success":
-            raise RuntimeError(
-                f"批次 {batch_id} 最近一次 {stage} 階段失敗，請重跑成功後再產生品質報告"
-            )
-    if latest["normalize"]["run_seq"] > latest["dedupe_validate"]["run_seq"]:
-        raise RuntimeError(
-            f"批次 {batch_id} 在最近一次 dedupe_validate 之後重跑過 normalize，"
-            "請先重跑 dedupe_validate"
-        )
 
 
 def _measure_source(database: Database, batch_id: str, source: str) -> SourceQuality:
