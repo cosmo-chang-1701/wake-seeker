@@ -11,7 +11,8 @@ from typing import Any
 
 from api.db import Database
 from api.pipeline.messages import SOURCES
-from api.pipeline.queries import require_stages_current
+from api.pipeline.events import EVENT_TYPES
+from api.pipeline.queries import in_batch_content, require_stages_current
 
 METRICS = (
     "received",
@@ -26,6 +27,8 @@ METRICS = (
 )
 
 _STAGES = ("landing", "normalize", "dedupe_validate")
+_CORRELATION_STAGES = ("normalize", "dedupe_validate", "enrich_correlate", "serve")
+_LEVELS = ("high", "medium", "low")
 _TYPED_TABLES = {
     "ais": "ais_positions",
     "rf": "rf_detections",
@@ -69,6 +72,7 @@ class BatchQuality:
     batch_id: str
     content_sha256: str
     sources: dict[str, SourceQuality]
+    correlation: dict[str, Any]
 
     def to_report(self) -> dict[str, Any]:
         sources = {
@@ -85,7 +89,7 @@ class BatchQuality:
             "synthetic": True,
             "sources": sources,
             "total": total,
-            "correlation": _correlation_placeholder(),
+            "correlation": self.correlation,
         }
 
 
@@ -95,7 +99,13 @@ def measure_batch(database: Database, batch_id: str) -> BatchQuality:
         content_sha256 = _require_batch(database, batch_id)
         require_stages_current(database, batch_id, _STAGES)
         sources = {source: _measure_source(database, batch_id, source) for source in SOURCES}
-    return BatchQuality(batch_id=batch_id, content_sha256=content_sha256, sources=sources)
+        correlation = _measure_correlation(database, batch_id)
+    return BatchQuality(
+        batch_id=batch_id,
+        content_sha256=content_sha256,
+        sources=sources,
+        correlation=correlation,
+    )
 
 
 def _require_batch(database: Database, batch_id: str) -> str:
@@ -150,10 +160,44 @@ def _measure_source(database: Database, batch_id: str, source: str) -> SourceQua
     return SourceQuality(received=len(receipts), members=members)
 
 
-def _correlation_placeholder() -> dict[str, Any]:
-    # 尚無關聯結果時以 null 表示，填 0 或 1 會被誤讀為實際成功率
+def _measure_correlation(database: Database, batch_id: str) -> dict[str, Any]:
+    try:
+        require_stages_current(database, batch_id, _CORRELATION_STAGES)
+    except RuntimeError as error:
+        return _not_available(str(error).removesuffix("，無法產生品質報告"))
+    rows = database.fetch_all(
+        "SELECT d.batch_id, c.status, c.confidence_level FROM rf_detections d"
+        " LEFT JOIN correlations c ON c.kind = 'rf_ais'"
+        " AND c.anchor_raw_id = d.raw_id AND c.is_current = 1"
+        f" WHERE {in_batch_content('d.raw_id')} ORDER BY d.batch_id",
+        (batch_id,),
+    )
+    for row in rows:
+        if row["status"] is None:
+            owner = row["batch_id"]
+            return _not_available(
+                f"批次 {owner} 持有的 RF 偵測缺少現行關聯，請先對批次 {owner} 執行 enrich_correlate"
+            )
+    statuses = Counter(row["status"] for row in rows)
+    levels = Counter(row["confidence_level"] for row in rows)
+    events = database.fetch_all(
+        "SELECT event_type, COUNT(*) AS total FROM events"
+        f" WHERE is_current = 1 AND {in_batch_content('anchor_raw_id')} GROUP BY event_type",
+        (batch_id,),
+    )
+    totals = {row["event_type"]: row["total"] for row in events}
     return {
-        "status": "not_available",
-        "success_rate": None,
-        "reason": "RF 與 AIS 關聯屬 M2 範圍，目前尚無關聯成功率",
+        "status": "available",
+        # 沒有可評估的偵測時以 null 表示，填 0 或 1 會被誤讀為實際成功率
+        "success_rate": statuses["matched"] / len(rows) if rows else None,
+        "evaluated": len(rows),
+        "matched": statuses["matched"],
+        "unmatched": statuses["unmatched"],
+        "levels": {level: levels[level] for level in _LEVELS},
+        "events": {event_type: totals.get(event_type, 0) for event_type in EVENT_TYPES},
+        "reason": None,
     }
+
+
+def _not_available(reason: str) -> dict[str, Any]:
+    return {"status": "not_available", "success_rate": None, "reason": reason}

@@ -1,4 +1,5 @@
 import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -8,7 +9,8 @@ from api.db import Database
 from api.pipeline import runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
-from api.pipeline.quality import measure_batch
+from api.pipeline.quality import METRICS, measure_batch
+from api.pipeline.reconcile import build_report
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
 from api.tests.factories import ais, heartbeat, make_batch, message, rf
 
@@ -88,8 +90,16 @@ def test_hand_written_batch_gives_expected_counts(database: Database, tmp_path: 
     assert report["total"]["balanced"] is True
     assert report["synthetic"] is True
     assert report["content_sha256"] == batch.content_sha256
-    assert report["correlation"]["status"] == "not_available"
-    assert report["correlation"]["success_rate"] is None
+    assert report["correlation"] == {
+        "status": "available",
+        "success_rate": 1.0,
+        "evaluated": 1,
+        "matched": 1,
+        "unmatched": 0,
+        "levels": {"high": 0, "medium": 1, "low": 0},
+        "events": {"ais_gap": 0, "dark_target": 0, "implausible_jump": 0},
+        "reason": None,
+    }
     members = quality.sources["ais"].members
     assert members["duplicate"] == Counter(
         {_hash("999000001"): 1, _hash("999000002", sog=None): 1, _hash("999000004"): 2}
@@ -122,6 +132,42 @@ def test_lost_typed_row_makes_the_source_unbalanced(database: Database, tmp_path
     assert report["sources"]["rf"]["valid"] == 0
     assert report["sources"]["rf"]["balanced"] is False
     assert report["total"]["balanced"] is False
+
+
+def test_unbalanced_source_makes_reconciliation_mismatched(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path)
+    quality = measure_batch(database, batch.batch_id)
+    # 以刪除前的量測值組出對帳檔，使逐項比對全數相符，只剩收支不平衡
+    truth = {
+        "seed": 0,
+        "raw_sha256": batch.content_sha256,
+        "counts": {name: source.counts for name, source in quality.sources.items()},
+        "members": {
+            name: {
+                metric: dict(source.members[metric])
+                if metric == "duplicate"
+                else list(source.members[metric].elements())
+                for metric in METRICS
+                if metric != "received"
+            }
+            for name, source in quality.sources.items()
+        },
+        "injections": {"ais_gap": [], "dark_target": [], "implausible_jump": []},
+    }
+    directory = tmp_path / "truth"
+    directory.mkdir()
+    (directory / "truth.json").write_text(json.dumps(truth), encoding="utf-8")
+    assert build_report(database, batch.batch_id, directory)["reconciliation"]["status"] == (
+        "matched"
+    )
+
+    database.execute("DELETE FROM rf_detections")
+    reconciliation = build_report(database, batch.batch_id, directory)["reconciliation"]
+
+    assert all(item["matched"] for item in reconciliation["items"])
+    assert reconciliation["status"] == "mismatched"
 
 
 def test_unknown_batch_is_rejected(database: Database) -> None:
@@ -170,4 +216,10 @@ def test_normalize_rerun_requires_dedupe_rerun(database: Database, tmp_path: Pat
         measure_batch(database, batch.batch_id)
 
     run_single_stage(database, "dedupe_validate", batch.batch_id, CONFIG)
-    assert measure_batch(database, batch.batch_id) == before
+    after = measure_batch(database, batch.batch_id)
+    assert after.sources == before.sources
+    assert before.correlation["status"] == "available"
+    correlation = after.to_report()["correlation"]
+    assert correlation["status"] == "not_available"
+    assert correlation["success_rate"] is None
+    assert "enrich_correlate" in correlation["reason"]

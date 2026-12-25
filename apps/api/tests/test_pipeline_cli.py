@@ -60,6 +60,9 @@ def test_run_prints_stages_and_a_matched_report(
         "normalize",
         "dedupe_validate",
         "enrich_correlate",
+        "serve",
+        "關聯成功率：",
+        "python -m eval.run",
         "耗時",
         "預期",
         "差異 +0",
@@ -86,8 +89,8 @@ def test_json_stdout_holds_only_the_report(
     }
     assert set(report["sources"]) == {"ais", "rf", "heartbeat"}
     assert len(report["total"]) == 10
-    assert report["correlation"]["success_rate"] is None
-    assert set(report["reconciliation"]) == {"status", "seed", "items", "pending"}
+    assert report["correlation"]["status"] == "available"
+    assert set(report["reconciliation"]) == {"status", "seed", "items", "events"}
     assert set(report["reconciliation"]["items"][0]) == {
         "source",
         "metric",
@@ -150,9 +153,11 @@ def test_report_requires_dedupe_after_normalize(
     assert "stage enrich_correlate" in reminder
     assert "stage dedupe_validate" not in reminder
     assert main(_report_args(simulated)) == 0
-    capsys.readouterr()
+    assert "關聯成功率：尚無" in capsys.readouterr().out
 
     assert main(["stage", "enrich_correlate", "--batch-id", batch_id]) == 0
+    assert "stage serve" in capsys.readouterr().out
+    assert main(["stage", "serve", "--batch-id", batch_id]) == 0
     assert "提醒" not in capsys.readouterr().out
 
 

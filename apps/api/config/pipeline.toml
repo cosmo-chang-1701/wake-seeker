@@ -68,3 +68,19 @@ fingerprint_min_support = 2
 fingerprint_min_share = 0.5
 # 經驗值：航向一致性僅參考此時間內的同指紋前次偵測
 course_lookback_s = 3600
+
+[events]
+# 經驗值：未關聯的 RF 偵測須強於此訊號強度（dBm）才列為 dark_target 候選
+dark_signal_threshold_dbm = -80.0
+# 經驗值：無指紋偵測距中斷期間推算位置在此距離（公尺）內，視為附近
+gap_nearby_m = 5000.0
+# 經驗值：產生 ais_gap 事件至少需要的 RF 佐證筆數
+gap_min_rf = 1
+# 經驗值：事件附帶的中斷前、後軌跡點數上限
+gap_track_points = 10
+
+[classifier]
+# 經驗值：訊號分數為 0 的強度（dBm）
+noise_floor_dbm = -95.0
+# 經驗值：訊號分數為 1 的強度（dBm）
+strong_signal_dbm = -65.0

@@ -14,6 +14,7 @@ def test_migrations_apply_once(database: Database) -> None:
         "0001_schema",
         "0002_raw_messages_append_only",
         "0003_correlation",
+        "0004_events",
     ]
 
 

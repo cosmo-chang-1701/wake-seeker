@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from api.db import Database
+from api.pipeline.events import EVENT_TYPES, EventType
 from api.pipeline.messages import SOURCES
 from api.pipeline.quality import METRICS, BatchQuality, measure_batch
 
@@ -17,8 +18,6 @@ RECONCILED_METRICS = tuple(metric for metric in METRICS if metric != "valid")
 # 這兩項的成員就是全部收件，比對筆數即可
 _COUNT_ONLY = ("received", "unique")
 _SAMPLE_LIMIT = 10
-_PENDING = ("ais_gap", "dark_target", "implausible_jump")
-_PENDING_REASON = "事件偵測自 M2 開始，尚無偵測結果可對帳"
 
 
 def build_report(database: Database, batch_id: str, ground_truth_dir: Path) -> dict[str, Any]:
@@ -29,21 +28,14 @@ def build_report(database: Database, batch_id: str, ground_truth_dir: Path) -> d
 def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
     truth = _find_ground_truth(ground_truth_dir, quality.content_sha256)
     if truth is None:
-        return {"status": "no_ground_truth", "seed": None, "items": [], "pending": []}
+        return {"status": "no_ground_truth", "seed": None, "items": [], "events": []}
     try:
         items = [
             _compare(quality, truth, source, metric)
             for source in SOURCES
             for metric in RECONCILED_METRICS
         ]
-        pending = [
-            {
-                "injection": name,
-                "injected": len(truth["injections"][name]),
-                "reason": _PENDING_REASON,
-            }
-            for name in _PENDING
-        ]
+        events = [_compare_events(quality, truth, event_type) for event_type in EVENT_TYPES]
         seed = truth["seed"]
     except (KeyError, TypeError) as error:
         raise ValueError(f"對帳檔結構不符，缺少或無法解讀欄位：{error}") from error
@@ -54,7 +46,28 @@ def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
         "status": "matched" if matched else "mismatched",
         "seed": seed,
         "items": items,
-        "pending": pending,
+        "events": events,
+    }
+
+
+def _compare_events(
+    quality: BatchQuality, truth: dict[str, Any], event_type: EventType
+) -> dict[str, Any]:
+    """僅並列筆數供檢視，不影響對帳結果；逐筆準確度由評估腳本計算。"""
+    injections = truth["injections"][event_type]
+    # 每筆暗目標偵測各自成立一個事件，其他類型則一次注入對應一個事件
+    injected = (
+        sum(len(target["rf_event_ids"]) for target in injections)
+        if event_type == "dark_target"
+        else len(injections)
+    )
+    events = quality.correlation.get("events")
+    detected = None if events is None else events[event_type]
+    return {
+        "injection": event_type,
+        "injected": injected,
+        "detected": detected,
+        "difference": None if detected is None else detected - injected,
     }
 
 

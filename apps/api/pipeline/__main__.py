@@ -24,7 +24,7 @@ DEFAULT_GROUND_TRUTH_DIR = REPO_ROOT / "data" / "ground_truth"
 # 與模擬器的預設種子一致
 DEFAULT_SEED = 42
 # 依管線順序排列：重跑某階段後，其後各階段的結果即過期
-_RERUNNABLE_STAGES = ("normalize", "dedupe_validate", "enrich_correlate")
+_RERUNNABLE_STAGES = ("normalize", "dedupe_validate", "enrich_correlate", "serve")
 
 EXIT_OK = 0
 EXIT_ERROR = 2
@@ -220,15 +220,42 @@ def _format_report(report: dict[str, Any]) -> list[str]:
     lines += ["", "[合計]"]
     lines += [f"  {_METRIC_LABELS[m]} ({m})：實際 {total[m]}" for m in METRICS]
     lines.append(f"  收支平衡：{_balance_text(total)}")
-    lines += ["", f"關聯成功率：尚無（{report['correlation']['reason']}）"]
-    lines += [
-        f"待對帳 {pending['injection']}：注入 {pending['injected']}（{pending['reason']}）"
-        for pending in reconciliation["pending"]
-    ]
+    lines += _format_correlation(report["correlation"])
+    lines += _format_events(reconciliation["events"])
     seed = reconciliation["seed"]
     suffix = "" if seed is None else f"（亂數種子 {seed}）"
     lines += ["", f"對帳結果：{_STATUS_LABELS[reconciliation['status']]}{suffix}"]
     return lines + _format_mismatches(report)
+
+
+def _format_correlation(correlation: dict[str, Any]) -> list[str]:
+    if correlation["status"] != "available":
+        return ["", f"關聯成功率：尚無（{correlation['reason']}）"]
+    rate = correlation["success_rate"]
+    levels = correlation["levels"]
+    rate_text = "無可評估的偵測" if rate is None else f"{rate:.1%}"
+    return [
+        "",
+        f"關聯成功率：{rate_text}（已關聯 {correlation['matched']} / 評估 "
+        f"{correlation['evaluated']}，未關聯 {correlation['unmatched']}）",
+        f"  信心等級：高 {levels['high']}、中 {levels['medium']}、低 {levels['low']}",
+        "  候選事件："
+        + "、".join(f"{name} {total}" for name, total in correlation["events"].items()),
+    ]
+
+
+def _format_events(events: list[dict[str, Any]]) -> list[str]:
+    lines = ["", "事件筆數對照（準確度請以 python -m eval.run 評估）"]
+    for entry in events:
+        detected = (
+            "偵測 尚無"
+            if entry["detected"] is None
+            else f"偵測 {entry['detected']}、差異 {entry['difference']:+d}"
+        )
+        lines.append(f"  {entry['injection']}：注入 {entry['injected']}、{detected}")
+    if not events:
+        lines.append("  無對帳檔，未對照")
+    return lines
 
 
 def _balance_text(entry: dict[str, Any]) -> str:
