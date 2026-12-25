@@ -1,6 +1,7 @@
 import os
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -8,14 +9,15 @@ import pytest
 from api.db import Database, apply_migrations, connect
 
 
-@pytest.fixture(params=["sqlite", "postgresql"])
-def database(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Database]:
-    """已套用 migration 的空資料庫，兩種方言各跑一次。"""
-    if request.param == "sqlite":
-        sqlite_database = connect(f"sqlite:///{tmp_path / 'test.db'}")
+@contextmanager
+def _migrated_database(dialect: str, directory: Path) -> Iterator[Database]:
+    if dialect == "sqlite":
+        sqlite_database = connect(f"sqlite:///{directory / 'test.db'}")
         apply_migrations(sqlite_database)
-        yield sqlite_database
-        sqlite_database.close()
+        try:
+            yield sqlite_database
+        finally:
+            sqlite_database.close()
         return
 
     # 只認 TEST_DATABASE_URL，避免測試誤碰正式資料庫
@@ -37,3 +39,19 @@ def database(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Databas
     finally:
         admin.execute(f'DROP SCHEMA "{schema}" CASCADE')
         admin.close()
+
+
+@pytest.fixture(params=["sqlite", "postgresql"])
+def database(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Database]:
+    """已套用 migration 的空資料庫，兩種方言各跑一次。"""
+    with _migrated_database(request.param, tmp_path) as migrated:
+        yield migrated
+
+
+@pytest.fixture(scope="module", params=["sqlite", "postgresql"])
+def module_database(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[Database]:
+    """整個模組共用一個資料庫，供只讀測試重複使用同一次匯入的結果。"""
+    with _migrated_database(request.param, tmp_path_factory.mktemp("shared")) as migrated:
+        yield migrated
