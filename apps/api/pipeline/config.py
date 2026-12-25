@@ -48,6 +48,25 @@ class CorrelationConfig:
 
 
 @dataclass(frozen=True)
+class EventConfig:
+    dark_signal_threshold_dbm: float
+    gap_nearby_m: float
+    gap_min_rf: int
+    gap_track_points: int
+
+
+@dataclass(frozen=True)
+class ClassifierConfig:
+    noise_floor_dbm: float
+    strong_signal_dbm: float
+
+    def __post_init__(self) -> None:
+        # 兩者相等或顛倒時訊號分數無定義或方向相反
+        if self.strong_signal_dbm <= self.noise_floor_dbm:
+            raise ValueError("strong_signal_dbm 必須大於 noise_floor_dbm")
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     coordinate_decimals: int
     late_arrival_threshold_s: int
@@ -64,6 +83,8 @@ class PipelineConfig:
     position_uncertainty_m_min_exclusive: float
     enrichment: EnrichmentConfig
     correlation: CorrelationConfig
+    events: EventConfig
+    classifier: ClassifierConfig
 
 
 def load_pipeline_config(path: Path = DEFAULT_CONFIG_PATH) -> PipelineConfig:
@@ -75,6 +96,8 @@ def load_pipeline_config(path: Path = DEFAULT_CONFIG_PATH) -> PipelineConfig:
         **document["validation"],
         enrichment=_enrichment(document["enrichment"]),
         correlation=CorrelationConfig(**document["correlation"]),
+        events=EventConfig(**document["events"]),
+        classifier=ClassifierConfig(**document["classifier"]),
     )
 
 

@@ -81,12 +81,13 @@ def test_simulator_output_reconciles(database: Database, simulated: Path, seed: 
         "format_normalized",
     ):
         assert report["total"][metric] > 0
-    assert {entry["injection"] for entry in report["reconciliation"]["pending"]} == {
-        "ais_gap",
-        "dark_target",
-        "implausible_jump",
-    }
-    assert all(entry["injected"] > 0 for entry in report["reconciliation"]["pending"])
+    events = {entry["injection"]: entry for entry in report["reconciliation"]["events"]}
+    assert set(events) == {"ais_gap", "dark_target", "implausible_jump"}
+    for name, entry in events.items():
+        assert entry["injected"] > 0
+        assert entry["detected"] > 0
+        assert entry["detected"] == report["correlation"]["events"][name]
+        assert entry["difference"] == entry["detected"] - entry["injected"]
 
 
 def test_running_the_same_batch_twice_gives_an_identical_report(
@@ -127,7 +128,7 @@ def test_counts_do_not_depend_on_ground_truth(
         "status": "no_ground_truth",
         "seed": None,
         "items": [],
-        "pending": [],
+        "events": [],
     }
     for key in ("sources", "total", "correlation"):
         assert without[key] == with_truth[key]
@@ -174,6 +175,7 @@ def test_swapped_member_is_reported_with_samples(
 
 
 def test_unbalanced_source_is_not_matched(database: Database, simulated: Path) -> None:
+    _skip_on_postgresql(database, "收支不平衡由 test_quality_report 的小批次在兩種方言驗證")
     batch = _load(database, simulated, 42)
     database.execute("DELETE FROM rf_detections")
 
