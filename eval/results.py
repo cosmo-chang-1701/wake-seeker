@@ -1,0 +1,97 @@
+"""由資料庫事件與 ground truth 組出單一種子的評分結果。"""
+
+from datetime import datetime
+from typing import Any
+
+from api.db import Database
+from eval.metrics import (
+    GapSpan,
+    Score,
+    SeedResult,
+    count_found_targets,
+    score_gaps,
+    score_units,
+)
+
+_DARK_EVENTS = (
+    "SELECT COALESCE(d.detection_id, e.anchor_raw_id) AS unit FROM events e"
+    " LEFT JOIN rf_detections d ON d.raw_id = e.anchor_raw_id"
+    " WHERE e.is_current = 1 AND e.event_type = 'dark_target' ORDER BY e.event_id"
+)
+_GAP_EVENTS = (
+    "SELECT mmsi, started_at_ms, ended_at_ms FROM events"
+    " WHERE is_current = 1 AND event_type = 'ais_gap' ORDER BY event_id"
+)
+_JUMP_EVENTS = (
+    "SELECT r.content_hash, e.mmsi FROM events e"
+    " JOIN raw_messages r ON r.raw_id = e.anchor_raw_id"
+    " WHERE e.is_current = 1 AND e.event_type = 'implausible_jump' ORDER BY e.event_id"
+)
+# 追溯鏈：event → subject 關聯 → 正規化紀錄 → 原始訊息
+_UNTRACEABLE = (
+    "SELECT COUNT(*) AS total FROM events e WHERE e.is_current = 1 AND NOT EXISTS ("
+    "SELECT 1 FROM event_correlations l"
+    " JOIN correlations c ON c.correlation_id = l.correlation_id"
+    " JOIN normalized_messages n ON n.raw_id = c.anchor_raw_id"
+    " JOIN raw_messages r ON r.raw_id = n.raw_id"
+    " WHERE l.event_id = e.event_id AND l.role = 'subject')"
+)
+_CORRELATION_RATE = (
+    "SELECT COUNT(*) AS total,"
+    " COALESCE(SUM(CASE WHEN status = 'matched' THEN 1 ELSE 0 END), 0) AS matched"
+    " FROM correlations WHERE kind = 'rf_ais' AND is_current = 1"
+)
+
+
+def collect_result(
+    database: Database, seed: int, ground_truth: dict[str, Any], gap_min_iou: float
+) -> SeedResult:
+    injections = ground_truth["injections"]
+    targets = [target["rf_event_ids"] for target in injections["dark_target"]]
+    dark_ids = [row["unit"] for row in database.fetch_all(_DARK_EVENTS)]
+    return SeedResult(
+        seed=seed,
+        scores={
+            "dark_target": _score_dark(dark_ids, targets),
+            "ais_gap": _score_gap_events(database, injections["ais_gap"], gap_min_iou),
+            "implausible_jump": _score_jumps(database, injections["implausible_jump"]),
+        },
+        dark_targets_injected=len(targets),
+        dark_targets_found=count_found_targets(targets, set(dark_ids)),
+        correlation_success_rate=_correlation_success_rate(database),
+        untraceable_events=int(database.fetch_all(_UNTRACEABLE)[0]["total"]),
+    )
+
+
+def _score_dark(detected_ids: list[str], targets: list[list[str]]) -> Score:
+    truth = {event_id: event_id for ids in targets for event_id in ids}
+    return score_units([(i, i) for i in detected_ids], truth)
+
+
+def _score_gap_events(
+    database: Database, gaps: list[dict[str, Any]], min_iou: float
+) -> Score:
+    detected = [
+        GapSpan(row["mmsi"], row["started_at_ms"], row["ended_at_ms"])
+        for row in database.fetch_all(_GAP_EVENTS)
+    ]
+    truth = [
+        GapSpan(g["mmsi"], _to_ms(g["last_ais_before"]), _to_ms(g["first_ais_after"]))
+        for g in gaps
+    ]
+    return score_gaps(detected, truth, min_iou)
+
+
+def _score_jumps(database: Database, jumps: list[dict[str, Any]]) -> Score:
+    detected = [(row["content_hash"], row["mmsi"]) for row in database.fetch_all(_JUMP_EVENTS)]
+    return score_units(detected, {j["content_hash"]: j["mmsi"] for j in jumps})
+
+
+def _to_ms(text: str) -> int:
+    return round(datetime.fromisoformat(text).timestamp() * 1000)
+
+
+def _correlation_success_rate(database: Database) -> float | None:
+    row = database.fetch_all(_CORRELATION_RATE)[0]
+    total = int(row["total"])
+    return int(row["matched"]) / total if total else None
