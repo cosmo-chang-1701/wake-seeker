@@ -13,6 +13,7 @@ def test_migrations_apply_once(database: Database) -> None:
     assert [row["version"] for row in versions] == [
         "0001_schema",
         "0002_raw_messages_append_only",
+        "0003_correlation",
     ]
 
 

@@ -40,12 +40,13 @@ def test_reruns_leave_row_counts_unchanged(database: Database, tmp_path: Path) -
     run_landing(database, batch)
     run_single_stage(database, "normalize", batch.batch_id, CONFIG)
     run_single_stage(database, "dedupe_validate", batch.batch_id, CONFIG)
+    run_single_stage(database, "enrich_correlate", batch.batch_id, CONFIG)
 
     assert table_counts(database) == expected
     assert first.run_id != second.run_id
-    assert [stage.counts.new_count for stage in first.stages] == [5, 5, 4]
-    assert [stage.counts.new_count for stage in second.stages] == [0, 0, 0]
-    assert [run[2] for run in _runs(database)] == list(range(1, 10))
+    assert [stage.counts.new_count for stage in first.stages] == [5, 5, 4, 1]
+    assert [stage.counts.new_count for stage in second.stages] == [0, 0, 0, 0]
+    assert [run[2] for run in _runs(database)] == list(range(1, 13))
 
 
 @pytest.mark.parametrize(
