@@ -40,8 +40,11 @@ RF_UNCERTAINTY_RANGE_M = (200, 800)  # 契約
 RF_ERROR_FRACTION = 0.98
 RF_FREQ_RANGE_MHZ = (9300.0, 9500.0)  # 經驗值：航海雷達常見頻段
 RF_FREQ_JITTER_MHZ = 0.5  # 經驗值
-RF_SIGNAL_RANGE_DBM = (-95.0, -70.0)  # 經驗值
+# 經驗值：刻意與 DARK_SIGNAL_RANGE_DBM 重疊，使訊號強度本身無法辨識無 AIS 目標
+RF_SIGNAL_RANGE_DBM = (-95.0, -60.0)
 RF_NULL_FINGERPRINT_RATE = 0.10  # 契約：約 10 %
+# 經驗值：指紋編號自 1 起的抽樣池，隨機抽號使編號與 MMSI、注入身分無關
+FINGERPRINT_POOL_SIZE = 9999
 
 # 接收延遲
 LATENCY_RANGE_MS = (200, 5000)  # 契約：0.2–5 秒
@@ -86,7 +89,8 @@ DARK_LAT_RANGE = (24.46, 24.94)
 DARK_LON_RANGE = (122.81, 122.89)
 DARK_DRIFT_DEG = 0.002  # 經驗值：兩次偵測間的小幅漂移
 DARK_INTERVAL_RANGE_S = (600, 1800)  # 經驗值
-DARK_SIGNAL_RANGE_DBM = (-60.0, -45.0)  # 經驗值：明顯強於一般偵測
+# 經驗值：整體偏強，但刻意與 RF_SIGNAL_RANGE_DBM 重疊，避免僅憑訊號強度辨識
+DARK_SIGNAL_RANGE_DBM = (-82.0, -45.0)
 
 # 注入 8：位置跳變
 JUMP_VESSEL_COUNT = 3  # 契約
