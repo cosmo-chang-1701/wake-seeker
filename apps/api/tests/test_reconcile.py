@@ -36,6 +36,12 @@ def loaded(module_database: Database, simulated: Path) -> tuple[Database, RawBat
     return module_database, _load(module_database, simulated, 42)
 
 
+def _skip_on_postgresql(database: Database, reason: str) -> None:
+    """整批匯入在 PostgreSQL 上耗時（CI 約 14 秒），只保留能暴露方言差異的案例。"""
+    if database.dialect == "postgresql":
+        pytest.skip(reason)
+
+
 def _assert_matched(report: dict[str, Any], seed: int) -> None:
     reconciliation = report["reconciliation"]
     assert [item for item in reconciliation["items"] if not item["matched"]] == []
@@ -60,6 +66,8 @@ def _mismatches(report: dict[str, Any]) -> list[dict[str, Any]]:
 
 @pytest.mark.parametrize("seed", _SEEDS)
 def test_simulator_output_reconciles(database: Database, simulated: Path, seed: int) -> None:
+    if seed != 42:
+        _skip_on_postgresql(database, "其他種子只差在資料內容，由 SQLite 驗證")
     batch = _load(database, simulated, seed)
 
     report = build_report(database, batch.batch_id, simulated / "ground_truth")
@@ -84,6 +92,7 @@ def test_simulator_output_reconciles(database: Database, simulated: Path, seed: 
 def test_running_the_same_batch_twice_gives_an_identical_report(
     database: Database, simulated: Path
 ) -> None:
+    _skip_on_postgresql(database, "PostgreSQL 的冪等性由 test_runner 以小批次驗證")
     truth = simulated / "ground_truth"
     batch = _load(database, simulated, 42)
     first = build_report(database, batch.batch_id, truth)
@@ -97,6 +106,8 @@ def test_running_the_same_batch_twice_gives_an_identical_report(
 def test_two_seeds_in_one_database_both_match(
     database: Database, simulated: Path, order: tuple[int, int]
 ) -> None:
+    if order != (42, 7):
+        _skip_on_postgresql(database, "匯入順序的影響與方言無關，由 SQLite 驗證")
     batches = {seed: _load(database, simulated, seed) for seed in order}
 
     for seed, batch in batches.items():
