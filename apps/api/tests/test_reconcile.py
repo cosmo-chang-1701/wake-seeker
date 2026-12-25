@@ -30,6 +30,12 @@ def _load(database: Database, simulated: Path, seed: int) -> RawBatch:
     return batch
 
 
+@pytest.fixture(scope="module")
+def loaded(module_database: Database, simulated: Path) -> tuple[Database, RawBatch]:
+    """種子 42 只匯入一次；僅限不改動資料庫的測試使用。"""
+    return module_database, _load(module_database, simulated, 42)
+
+
 def _assert_matched(report: dict[str, Any], seed: int) -> None:
     reconciliation = report["reconciliation"]
     assert [item for item in reconciliation["items"] if not item["matched"]] == []
@@ -99,9 +105,9 @@ def test_two_seeds_in_one_database_both_match(
 
 
 def test_counts_do_not_depend_on_ground_truth(
-    database: Database, simulated: Path, tmp_path: Path
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path
 ) -> None:
-    batch = _load(database, simulated, 42)
+    database, batch = loaded
 
     with_truth = build_report(database, batch.batch_id, simulated / "ground_truth")
     without = build_report(database, batch.batch_id, tmp_path / "absent")
@@ -117,9 +123,9 @@ def test_counts_do_not_depend_on_ground_truth(
 
 
 def test_changed_count_is_reported(
-    database: Database, simulated: Path, tmp_path: Path
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path
 ) -> None:
-    batch = _load(database, simulated, 42)
+    database, batch = loaded
     truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
     truth["counts"]["rf"]["received"] += 1
     path.write_text(json.dumps(truth), encoding="utf-8")
@@ -133,9 +139,9 @@ def test_changed_count_is_reported(
 
 @pytest.mark.parametrize("metric", ["late_arrival", "duplicate"])
 def test_swapped_member_is_reported_with_samples(
-    database: Database, simulated: Path, tmp_path: Path, metric: str
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path, metric: str
 ) -> None:
-    batch = _load(database, simulated, 42)
+    database, batch = loaded
     truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
     members = truth["members"]["ais"][metric]
     fake = "0" * 64
@@ -167,9 +173,9 @@ def test_unbalanced_source_is_not_matched(database: Database, simulated: Path) -
 
 
 def test_malformed_matching_ground_truth_raises(
-    database: Database, simulated: Path, tmp_path: Path
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path
 ) -> None:
-    batch = _load(database, simulated, 42)
+    database, batch = loaded
     truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
     del truth["counts"]
     path.write_text(json.dumps(truth), encoding="utf-8")

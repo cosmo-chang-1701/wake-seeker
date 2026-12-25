@@ -69,7 +69,7 @@ def dedupe_and_validate_batch(
         keys_before = count_rows(database, _COUNT_KEYS, batch_id)
         _claim_keys(database, batch_id)
         kept = database.fetch_all(
-            "SELECT n.* FROM deduped_messages d"
+            "SELECT n.*, d.validation_status FROM deduped_messages d"
             " JOIN normalized_messages n ON n.raw_id = d.raw_id"
             " WHERE d.batch_id = ? ORDER BY n.raw_id",
             (batch_id,),
@@ -84,8 +84,8 @@ def dedupe_and_validate_batch(
             else:
                 valid.append((row, fields))
         # 重跑時判定可能改變：同一交易內先移出另一側，確保兩邊不會同時存在
-        _write_valid(database, valid)
-        _write_quarantine(database, invalid)
+        _write_valid(database, batch_id, valid)
+        _write_quarantine(database, batch_id, invalid)
         _set_status(database, [row for row, _ in valid], "valid")
         _set_status(database, [row for row, _ in invalid], "quarantined")
         counts = StageCounts(
@@ -116,10 +116,19 @@ def _claim_keys(database: Database, batch_id: str) -> None:
     )
 
 
+def _existing_ids(database: Database, table: str, batch_id: str) -> set[str]:
+    """一次查出批次已寫入的列，只對需要搬移者下刪除指令，避免數萬次落空的 DELETE。"""
+    rows = database.fetch_all(f"SELECT raw_id FROM {table} WHERE batch_id = ?", (batch_id,))
+    return {row["raw_id"] for row in rows}
+
+
 def _write_valid(
-    database: Database, valid: list[tuple[dict[str, Any], dict[str, Any]]]
+    database: Database,
+    batch_id: str,
+    valid: list[tuple[dict[str, Any], dict[str, Any]]],
 ) -> None:
-    ids = [(row["raw_id"],) for row, _ in valid]
+    quarantined = _existing_ids(database, "quarantine", batch_id)
+    ids = [(row["raw_id"],) for row, _ in valid if row["raw_id"] in quarantined]
     database.execute_many("DELETE FROM quarantine_reasons WHERE raw_id = ?", ids)
     database.execute_many("DELETE FROM quarantine WHERE raw_id = ?", ids)
     for source, (table, payload_columns) in _TYPED_TABLES.items():
@@ -152,12 +161,19 @@ def _typed_row(
 
 
 def _write_quarantine(
-    database: Database, invalid: list[tuple[dict[str, Any], list[Reason]]]
+    database: Database,
+    batch_id: str,
+    invalid: list[tuple[dict[str, Any], list[Reason]]],
 ) -> None:
-    ids = [(row["raw_id"],) for row, _ in invalid]
     for table, _ in _TYPED_TABLES.values():
-        database.execute_many(f"DELETE FROM {table} WHERE raw_id = ?", ids)
-    database.execute_many("DELETE FROM quarantine_reasons WHERE raw_id = ?", ids)
+        typed = _existing_ids(database, table, batch_id)
+        moved = [(row["raw_id"],) for row, _ in invalid if row["raw_id"] in typed]
+        database.execute_many(f"DELETE FROM {table} WHERE raw_id = ?", moved)
+    quarantined = _existing_ids(database, "quarantine", batch_id)
+    database.execute_many(
+        "DELETE FROM quarantine_reasons WHERE raw_id = ?",
+        [(row["raw_id"],) for row, _ in invalid if row["raw_id"] in quarantined],
+    )
     quarantined_at = now_text()
     # 已隔離者保留首次隔離時間
     database.execute_many(
@@ -177,5 +193,5 @@ def _write_quarantine(
 def _set_status(database: Database, rows: list[dict[str, Any]], status: str) -> None:
     database.execute_many(
         "UPDATE deduped_messages SET validation_status = ? WHERE raw_id = ?",
-        [(status, row["raw_id"]) for row in rows],
+        [(status, row["raw_id"]) for row in rows if row["validation_status"] != status],
     )
