@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install uv==0.10.12
-      - run: uv run --frozen pytest
+      - run: uv run --frozen pytest --durations=25
 
   frontend:
     runs-on: ubuntu-latest
