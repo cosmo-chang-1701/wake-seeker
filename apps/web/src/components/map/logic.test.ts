@@ -65,6 +65,42 @@ describe("事件圖層描述", () => {
     expect(items.map((item) => item.uncertaintyRadiusM)).toEqual([300, null, null, null]);
     expect(new Set(items.map((item) => item.shape)).size).toBe(4);
   });
+
+  const at = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...event,
+      event_id: `evt-${String(index).padStart(2, "0")}`,
+    }));
+  const offsets = (events: EventSummary[]) =>
+    new Map(describeEvents(events).map((item) => [item.eventId, item.offset]));
+  const distances = (points: [number, number][]) =>
+    points.flatMap(([x, y], index) =>
+      points.slice(index + 1).map(([otherX, otherY]) => Math.hypot(x - otherX, y - otherY)),
+    );
+
+  it("同一點的事件散開且互不遮蓋，順序與輸入無關；單一事件不偏移", () => {
+    const three = at(3);
+    const result = offsets(three);
+    expect(Math.min(...distances([...result.values()]))).toBeGreaterThanOrEqual(20);
+    expect(offsets([three[2], three[0], three[1]])).toEqual(result);
+    expect(offsets([event]).get("evt-1")).toEqual([0, 0]);
+    // 僅座標完全相同才視為同一點
+    const apart = offsets([three[0], { ...three[1], lat: 24.000001 }]);
+    expect([...apart.values()]).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+  });
+
+  it("圈數容量內互不遮蓋，超量時位置仍相異且半徑不超過 80 px", () => {
+    expect(Math.min(...distances([...offsets(at(36)).values()]))).toBeGreaterThanOrEqual(20);
+    for (const count of [50, 200]) {
+      const points = [...offsets(at(count)).values()];
+      expect(Math.min(...distances(points))).toBeGreaterThan(1);
+      expect(Math.max(...points.map(([x, y]) => Math.hypot(x, y)))).toBeLessThanOrEqual(80);
+    }
+    expect(offsets([...at(50)].reverse())).toEqual(offsets(at(50)));
+  });
 });
 
 describe("圖磚降級判斷", () => {

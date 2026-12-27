@@ -127,7 +127,14 @@ export function MapPage() {
               已選取船舶 {mmsi}
               {track.loading && "，航跡載入中…"}
               {track.data?.points.length === 0 && "，沒有可顯示的航跡點。"}{" "}
-              <button type="button" onClick={() => setMmsi(null)}>
+              <button
+                type="button"
+                onClick={() => {
+                  // 按鈕隨即消失，先移走焦點才不會落到 body
+                  mapRef.current?.focusVessel(mmsi);
+                  setMmsi(null);
+                }}
+              >
                 清除航跡
               </button>
             </p>

@@ -11,13 +11,25 @@ export function textElement(text: string, className = ""): HTMLElement {
   return element;
 }
 
-export function shapeIcon(className: string, rotationDegrees = 0): L.DivIcon {
+const ICON_SIZE_PX = 20;
+
+/** offset 透過圖示錨點偏移：以像素計，任何縮放層級的間距都相同，標記座標仍是實際位置 */
+export function shapeIcon(
+  className: string,
+  rotationDegrees = 0,
+  offset: [number, number] = [0, 0],
+): L.DivIcon {
   const shape = textElement("", className);
   if (rotationDegrees !== 0) {
     shape.style.transform = `rotate(${rotationDegrees}deg)`;
   }
   // 指定 className 以取代 Leaflet 預設的白底方框
-  return L.divIcon({ html: shape, className: "map-marker", iconSize: [20, 20] });
+  return L.divIcon({
+    html: shape,
+    className: "map-marker",
+    iconSize: [ICON_SIZE_PX, ICON_SIZE_PX],
+    iconAnchor: [ICON_SIZE_PX / 2 - offset[0], ICON_SIZE_PX / 2 - offset[1]],
+  });
 }
 
 /** Leaflet 的向量與圖片預設圖示之外，自訂標記需自行支援 Enter／空白鍵啟動 */

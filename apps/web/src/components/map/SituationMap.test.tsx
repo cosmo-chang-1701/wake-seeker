@@ -244,6 +244,104 @@ describe("SituationMap", () => {
     expect(fit).toHaveBeenCalledTimes(1);
   });
 
+  const marker = (eventId: string) =>
+    document.querySelector(`[title*="${eventId}"]`) as HTMLElement;
+
+  it("同一點的事件各自偏移圖示錨點，且都能以鍵盤開啟", () => {
+    const onSelectEvent = vi.fn();
+    const ids = ["evt-1", "evt-2", "evt-3"];
+    render(
+      <SituationMap
+        {...props}
+        events={ids.map((event_id) => ({ ...event, event_id }))}
+        onSelectEvent={onSelectEvent}
+      />,
+    );
+    const anchors = ids.map((id) => `${marker(id).style.marginLeft},${marker(id).style.marginTop}`);
+    expect(new Set(anchors).size).toBe(3);
+    for (const id of ids) {
+      fireEvent.keyDown(marker(id), { key: "Enter", keyCode: 13 });
+    }
+    expect(onSelectEvent.mock.calls.flat()).toEqual(ids);
+  });
+
+  it("重新載入沿用同一個標記元素，並更新標題、形狀、位置與選取狀態", () => {
+    const { rerender } = render(<SituationMap {...props} events={[event]} selectedEventId="evt-1" />);
+    const element = marker("evt-1");
+    // jsdom 沒有 3D 支援，Leaflet 以 top/left 定位
+    const before = element.style.top;
+    element.focus();
+    rerender(
+      <SituationMap
+        {...props}
+        events={[{ ...event, event_type: "ais_gap", status: "confirmed", lat: 24.9 }]}
+        selectedEventId="evt-1"
+      />,
+    );
+    expect(marker("evt-1")).toBe(element);
+    expect(document.activeElement).toBe(element);
+    expect(element.title).toContain("已確認");
+    expect(element.querySelector(".map-shape-square")).not.toBeNull();
+    expect(element.style.top).not.toBe(before);
+    expect(element.classList.contains("is-selected")).toBe(true);
+    expect(element.classList.contains("leaflet-interactive")).toBe(true);
+    expect(count(".map-uncertainty")).toBe(0);
+  });
+
+  it("事件圖層關閉時重新載入不拋出錯誤，開啟後呈現新內容與選取狀態", () => {
+    const view = { ...props, events: [event], selectedEventId: "evt-1" };
+    const hidden = { ...props.visibility, events: false };
+    const { rerender } = render(<SituationMap {...view} />);
+    rerender(<SituationMap {...view} visibility={hidden} />);
+    const reloaded: EventSummary[] = [{ ...event, event_type: "ais_gap", status: "confirmed" }];
+    rerender(<SituationMap {...view} visibility={hidden} events={reloaded} />);
+    // 隱藏中的事件從清單消失也要能處理
+    rerender(<SituationMap {...view} visibility={hidden} events={[]} />);
+    rerender(<SituationMap {...view} visibility={hidden} events={reloaded} />);
+    rerender(<SituationMap {...view} visibility={hidden} events={[...reloaded]} />);
+    rerender(<SituationMap {...view} events={reloaded} />);
+    const element = marker("evt-1");
+    expect(element.title).toContain("已確認");
+    expect(element.querySelector(".map-shape-square")).not.toBeNull();
+    expect(element.classList.contains("is-selected")).toBe(true);
+  });
+
+  it("曾顯示過的標記在圖層關閉時更新，開啟後呈現新內容", () => {
+    const hidden = { ...props.visibility, events: false };
+    const { rerender } = render(<SituationMap {...props} events={[event]} />);
+    rerender(<SituationMap {...props} events={[event]} visibility={hidden} />);
+    const reloaded: EventSummary[] = [{ ...event, status: "confirmed" }];
+    rerender(<SituationMap {...props} events={reloaded} visibility={hidden} />);
+    rerender(<SituationMap {...props} events={reloaded} />);
+    expect(marker("evt-1").title).toContain("已確認");
+  });
+
+  function renderCapturingMap() {
+    const create = vi.spyOn(L, "map");
+    const view = render(<SituationMap {...props} />);
+    return { ...view, map: create.mock.results[0].value as L.Map };
+  }
+
+  it("縮放動畫途中卸載不拋出錯誤", () => {
+    vi.useFakeTimers();
+    const { map, unmount } = renderCapturingMap();
+    // jsdom 沒有 3D 支援，按鈕縮放不會走動畫，直接呼叫內部方法
+    const internals = map as unknown as {
+      _animateZoom: (center: L.LatLng, zoom: number, startAnim: boolean) => void;
+    };
+    internals._animateZoom(map.getCenter(), map.getZoom() + 1, true);
+    unmount();
+    expect(() => vi.advanceTimersByTime(300)).not.toThrow();
+  });
+
+  it("滾輪縮放尚未執行就卸載不拋出錯誤", () => {
+    vi.useFakeTimers();
+    const { map, unmount } = renderCapturingMap();
+    fireEvent.wheel(map.getContainer(), { deltaY: -200 });
+    unmount();
+    expect(() => vi.advanceTimersByTime(50)).not.toThrow();
+  });
+
   it("改用座標格線後仍可選取事件", () => {
     const onSelectEvent = vi.fn();
     render(<SituationMap {...props} events={[event]} onSelectEvent={onSelectEvent} />);
