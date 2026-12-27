@@ -1,8 +1,168 @@
+import { useEffect, useRef, useState } from "react";
+
+import { fetchDetections, fetchEvents, fetchVessels, fetchVesselTrack } from "../api/client";
+import type { ItemList } from "../api/types";
+import { useApiData, type ApiData } from "../api/useApiData";
+import { EventDetailPanel } from "../components/events/EventDetailPanel";
+import { DETECTION_LIMIT, EVENT_LIMIT } from "../components/map/config";
+import { MapLegend } from "../components/map/MapLegend";
+import {
+  SituationMap,
+  type LayerVisibility,
+  type SituationMapHandle,
+} from "../components/map/SituationMap";
+
+const LAYER_LABELS: Record<keyof LayerVisibility, string> = {
+  vessels: "船舶",
+  track: "航跡",
+  detections: "RF 偵測",
+  events: "事件",
+};
+
+interface SourceStatusProps {
+  label: string;
+  source: ApiData<unknown>;
+}
+
+function SourceError({ label, source }: SourceStatusProps) {
+  if (source.error === null) {
+    return null;
+  }
+  return (
+    <p role="alert">
+      無法載入{label}：{source.error.message}{" "}
+      <button type="button" onClick={source.reload} disabled={source.loading}>
+        重試{label}
+      </button>
+    </p>
+  );
+}
+
+function truncation<T>(label: string, list: ItemList<T> | null) {
+  if (list === null || list.total <= list.items.length) {
+    return null;
+  }
+  return (
+    <p>
+      {label}：顯示最近 {list.items.length}／共 {list.total} 筆
+    </p>
+  );
+}
+
+// 固定的空陣列參照，避免尚無資料時每次 render 都重建圖層
+const NONE: never[] = [];
+
 export function MapPage() {
+  const [visibility, setVisibility] = useState<LayerVisibility>({
+    vessels: true,
+    track: true,
+    detections: true,
+    events: true,
+  });
+  const [mmsi, setMmsi] = useState<string | null>(null);
+  // 每次選取都是新物件，重選同一事件時焦點仍會移到明細
+  const [selection, setSelection] = useState<{ eventId: string } | null>(null);
+  const eventId = selection?.eventId ?? null;
+  const mapRef = useRef<SituationMapHandle>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selection !== null) {
+      panelRef.current?.focus();
+    }
+  }, [selection]);
+
+  function closePanel(closedId: string) {
+    setSelection(null);
+    mapRef.current?.focusEvent(closedId);
+  }
+
+  const vessels = useApiData("vessels", fetchVessels);
+  const detections = useApiData("detections", (signal) =>
+    fetchDetections({ limit: DETECTION_LIMIT }, signal),
+  );
+  const events = useApiData("events", (signal) => fetchEvents({ limit: EVENT_LIMIT }, signal));
+  const track = useApiData(mmsi ?? "", async (signal) =>
+    mmsi === null ? null : fetchVesselTrack(mmsi, {}, signal),
+  );
+
+  const sources = [vessels, detections, events];
+  const loading = sources.some((source) => source.loading);
+  const empty = sources.every((source) => source.data !== null && source.data.items.length === 0);
+
   return (
     <section>
       <h2>態勢地圖</h2>
-      <p>態勢地圖尚未建置。</p>
+      <fieldset className="map-layers">
+        <legend>圖層</legend>
+        {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
+          <label key={layer}>
+            <input
+              type="checkbox"
+              checked={visibility[layer]}
+              onChange={(event) => {
+                const { checked } = event.target;
+                setVisibility((previous) => ({ ...previous, [layer]: checked }));
+              }}
+            />
+            {LAYER_LABELS[layer]}
+          </label>
+        ))}
+      </fieldset>
+
+      <div className="map-layout">
+        <div className="map-main">
+          <p role="status">{loading && "地圖資料載入中…"}</p>
+          <SourceError label="船舶" source={vessels} />
+          <SourceError label="RF 偵測" source={detections} />
+          <SourceError label="事件" source={events} />
+          <SourceError label="航跡" source={track} />
+          {empty && <p>目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。</p>}
+          {truncation("RF 偵測", detections.data)}
+          {truncation("事件", events.data)}
+          {mmsi === null ? (
+            <p>選取船舶即可顯示航跡。</p>
+          ) : (
+            <p>
+              已選取船舶 {mmsi}
+              {track.loading && "，航跡載入中…"}
+              {track.data?.points.length === 0 && "，沒有可顯示的航跡點。"}{" "}
+              <button type="button" onClick={() => setMmsi(null)}>
+                清除航跡
+              </button>
+            </p>
+          )}
+          <SituationMap
+            ref={mapRef}
+            vessels={vessels.data?.items ?? NONE}
+            track={track.data?.points ?? NONE}
+            detections={detections.data?.items ?? NONE}
+            events={events.data?.items ?? NONE}
+            visibility={visibility}
+            readyToFit={!loading}
+            selectedMmsi={mmsi}
+            selectedEventId={eventId}
+            onSelectVessel={setMmsi}
+            onSelectEvent={(selected) => setSelection({ eventId: selected })}
+          />
+          <MapLegend />
+        </div>
+        {eventId !== null && (
+          <div
+            ref={panelRef}
+            className="map-panel"
+            role="group"
+            aria-label="事件處置面板"
+            tabIndex={-1}
+          >
+            <EventDetailPanel
+              eventId={eventId}
+              onDisposed={events.reload}
+              onClose={() => closePanel(eventId)}
+            />
+          </div>
+        )}
+      </div>
     </section>
   );
 }
