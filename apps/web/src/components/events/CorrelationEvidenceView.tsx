@@ -1,0 +1,102 @@
+import type { CorrelationEvidence } from "../../api/types";
+import { CONFIDENCE_LEVEL_LABELS, SCORE_COMPONENT_LABELS } from "../../labels";
+import { formatNumber, formatScore, MISSING } from "./format";
+import { RecordTraceView } from "./RecordTraceView";
+
+function ComponentTable({ correlation }: { correlation: CorrelationEvidence }) {
+  if (correlation.components.length === 0) {
+    return (
+      <p>
+        {correlation.status === "unmatched"
+          ? "沒有可配對的 AIS 候選，因此沒有信心值組成。"
+          : "沒有信心值組成資料。"}
+      </p>
+    );
+  }
+  return (
+    <table className="event-table">
+      <caption>信心值組成</caption>
+      <thead>
+        <tr>
+          <th scope="col">項目</th>
+          <th scope="col">分數</th>
+          <th scope="col">權重</th>
+          <th scope="col">加權值</th>
+        </tr>
+      </thead>
+      <tbody>
+        {correlation.components.map((component) => (
+          <tr key={component.name}>
+            <th scope="row">{SCORE_COMPONENT_LABELS[component.name]}</th>
+            <td>{formatScore(component.value)}</td>
+            <td>{formatScore(component.weight)}</td>
+            <td>{formatScore(component.value * component.weight)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** MMSI 為空不代表沒有歷史：未達信任門檻的歷史仍會影響指紋分數與分類機率 */
+function fingerprintHistory(correlation: CorrelationEvidence): string {
+  if (correlation.fingerprint_support === 0) {
+    return MISSING;
+  }
+  const subject =
+    correlation.fingerprint_mmsi === null
+      ? "歷史紀錄未達信任門檻"
+      : `MMSI ${correlation.fingerprint_mmsi}`;
+  return `${subject}，${correlation.fingerprint_support} 筆，占比 ${formatScore(correlation.fingerprint_share)}`;
+}
+
+export function CorrelationEvidenceView({ correlation }: { correlation: CorrelationEvidence }) {
+  const isRfAis = correlation.kind === "rf_ais";
+  const title = isRfAis ? "RF 與 AIS 關聯" : "AIS 前後定位連結";
+  const level = correlation.confidence_level;
+
+  return (
+    <article className="event-correlation" aria-label={`${title} ${correlation.correlation_id}`}>
+      <h5>
+        {title}（{correlation.role === "subject" ? "事件主體" : "佐證"}）
+        {!correlation.is_current && <span className="event-stale">已失效</span>}
+      </h5>
+      {!isRfAis && <p>此筆連結同一船舶相鄰的兩筆 AIS 定位，不計算信心值。</p>}
+      <dl className="event-facts">
+        <dt>配對狀態</dt>
+        <dd>{correlation.status === "matched" ? "已配對" : "未配對"}</dd>
+        <dt>MMSI</dt>
+        <dd>{correlation.mmsi ?? MISSING}</dd>
+        <dt>時間差</dt>
+        <dd>{formatNumber(correlation.time_delta_ms, "ms")}</dd>
+        <dt>距離差</dt>
+        <dd>{formatNumber(correlation.distance_m, "公尺")}</dd>
+        {isRfAis && (
+          <>
+            <dt>距離門檻</dt>
+            <dd>{formatNumber(correlation.gate_m, "公尺")}</dd>
+            <dt>候選數</dt>
+            <dd>{correlation.candidate_count}</dd>
+            <dt>信心值</dt>
+            <dd>
+              {formatScore(correlation.confidence)}
+              {level !== null && `（${CONFIDENCE_LEVEL_LABELS[level]}）`}
+            </dd>
+            <dt>指紋歷史關聯</dt>
+            <dd>
+              {fingerprintHistory(correlation)}
+            </dd>
+          </>
+        )}
+      </dl>
+      {isRfAis && <ComponentTable correlation={correlation} />}
+      <RecordTraceView title={isRfAis ? "RF 偵測原始紀錄" : "定位原始紀錄"} trace={correlation.anchor} />
+      {correlation.matched !== null && (
+        <RecordTraceView
+          title={isRfAis ? "配對的 AIS 原始紀錄" : "相鄰定位原始紀錄"}
+          trace={correlation.matched}
+        />
+      )}
+    </article>
+  );
+}

@@ -1,0 +1,122 @@
+.events-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+.events-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.events-layout > * {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+/* 欄位多，窄畫面時只讓表格區域橫向捲動 */
+.events-list,
+.event-panel {
+  overflow-x: auto;
+}
+
+.event-panel {
+  padding: 0.75rem 1rem;
+  border: 1px solid #c9d3db;
+  border-radius: 0.5rem;
+  background: #ffffff;
+}
+
+.event-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.event-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.event-table caption {
+  text-align: left;
+  font-weight: 700;
+}
+
+.event-table th,
+.event-table td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid #c9d3db;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* 選取列除了底色也加左側粗線，不只靠顏色辨識 */
+.event-table tr[aria-current="true"] {
+  background: #e8f0fe;
+  box-shadow: inset 4px 0 0 #0b5394;
+}
+
+.event-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.125rem 1rem;
+}
+
+.event-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.event-correlation {
+  margin-bottom: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid #c9d3db;
+}
+
+.event-trace pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-stale {
+  margin-left: 0.5rem;
+  padding: 0 0.375rem;
+  border: 1px dashed currentcolor;
+  border-radius: 0.25rem;
+}
+
+.event-disposition fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.event-note {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.5rem;
+}
+
+.event-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-feedback {
+  padding: 0.5rem;
+  border: 2px solid;
+  border-radius: 0.25rem;
+}
+
+.event-feedback-success {
+  border-color: #1e6b34;
+}
+
+.event-feedback-error {
+  border-color: #a3261b;
+}
