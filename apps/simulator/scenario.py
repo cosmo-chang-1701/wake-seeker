@@ -13,6 +13,7 @@ class Scenario:
     messages: list[Message]
     gaps: list[injections.Gap]
     jumps: list[tuple[injections.Jump, Message]]
+    outages: list[injections.Outage]
 
 
 def _rng(seed: int, purpose: str) -> random.Random:
@@ -114,4 +115,4 @@ def build_scenario(seed: int) -> Scenario:
     )
     injections.apply_format(_rng(seed, "format"), messages)
     injections.apply_duplicates(_rng(seed, "duplicate"), messages)
-    return Scenario(messages, gaps, jumped)
+    return Scenario(messages, gaps, jumped, outages)

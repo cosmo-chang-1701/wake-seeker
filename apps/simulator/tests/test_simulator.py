@@ -208,6 +208,7 @@ def test_all_injection_types_present(load, seed: int) -> None:
     assert len(injections["ais_gap"]) == 3
     assert len(injections["dark_target"]) == 4
     assert len(injections["implausible_jump"]) == 3
+    assert len(injections["station_degraded"]) == 3
     gap_ships = {g["mmsi"] for g in injections["ais_gap"]}
     assert gap_ships.isdisjoint(j["mmsi"] for j in injections["implausible_jump"])
 
@@ -302,6 +303,15 @@ def test_outage_status_and_buffered_records(load, seed: int) -> None:
             windows.append([station, moment, moment])
     assert len(windows) == 3
     assert all(end - begin == timedelta(minutes=39) for _, begin, end in windows)
+    # 標籤的 end 是第一筆恢復的心跳，即最後一筆 degraded 的下一分鐘
+    listed = [
+        (w["station_id"], parse_time(w["start"]), parse_time(w["end"]))
+        for w in batch.truth["injections"]["station_degraded"]
+    ]
+    assert listed == sorted(
+        ((s, begin, end + timedelta(minutes=1)) for s, begin, end in windows),
+        key=lambda w: w[1],
+    )
 
     def window_of(record: Record) -> bool:
         return any(
@@ -322,6 +332,26 @@ def test_outage_status_and_buffered_records(load, seed: int) -> None:
             and r.true <= heartbeat.true < min(r.received)
         )
         assert heartbeat.payload["buffered_records"] == expected
+
+
+@pytest.mark.parametrize("seed", MAIN_SEEDS)
+def test_outage_end_is_first_recovered_heartbeat(load, seed: int) -> None:
+    batch = load(seed)
+    online = {
+        (r.station_id, r.true) for r in batch.of("heartbeat") if r.payload["status"] == "online"
+    }
+    for window in batch.truth["injections"]["station_degraded"]:
+        assert (window["station_id"], parse_time(window["end"])) in online
+
+
+def test_outage_labels_cover_offset_station(load) -> None:
+    # 確保上述窗口比對確實涵蓋時鐘偏移後的 ST-02，而非恰好沒抽到
+    offset_start = parse_time("2026-01-01T06:00:00Z")
+    assert any(
+        w["station_id"] == "ST-02" and parse_time(w["start"]) >= offset_start
+        for seed in TYPE_SEEDS
+        for w in load(seed).truth["injections"]["station_degraded"]
+    )
 
 
 def test_required_overlaps_for_default_seed(load) -> None:
