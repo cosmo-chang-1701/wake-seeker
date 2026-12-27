@@ -1,0 +1,59 @@
+.pipeline-section {
+  margin-bottom: 1.5rem;
+}
+
+/* 選取列除了底色也加左側粗線，不只靠顏色辨識 */
+.pipeline-batches tr[aria-current="true"] {
+  background: #e8f0fe;
+  box-shadow: inset 4px 0 0 #0b5394;
+}
+
+.pipeline-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.pipeline-sources > * {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+/* 表格內另有「不一致」文字，底色僅為輔助 */
+.pipeline-mismatch {
+  background: #fdecea;
+  font-weight: 700;
+}
+
+.pipeline-samples {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.pipeline-payload {
+  max-width: 40rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pipeline-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.pipeline-feedback {
+  padding: 0.5rem;
+  border: 2px solid;
+  border-radius: 0.25rem;
+}
+
+.pipeline-feedback-success {
+  border-color: #1e6b34;
+}
+
+.pipeline-feedback-error {
+  border-color: #a3261b;
+}
