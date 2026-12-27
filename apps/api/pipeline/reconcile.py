@@ -18,6 +18,8 @@ RECONCILED_METRICS = tuple(metric for metric in METRICS if metric != "valid")
 # 這兩項的成員就是全部收件，比對筆數即可
 _COUNT_ONLY = ("received", "unique")
 _SAMPLE_LIMIT = 10
+# 以本檔位置推得 repo 根目錄，使結果不受目前工作目錄影響
+DEFAULT_GROUND_TRUTH_DIR = Path(__file__).resolve().parents[3] / "data" / "ground_truth"
 
 
 def build_report(database: Database, batch_id: str, ground_truth_dir: Path) -> dict[str, Any]:
@@ -26,9 +28,15 @@ def build_report(database: Database, batch_id: str, ground_truth_dir: Path) -> d
 
 
 def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
-    truth = _find_ground_truth(ground_truth_dir, quality.content_sha256)
+    truth, unreadable = _find_ground_truth(ground_truth_dir, quality.content_sha256)
     if truth is None:
-        return {"status": "no_ground_truth", "seed": None, "items": [], "events": []}
+        return {
+            "status": "no_ground_truth",
+            "seed": None,
+            "items": [],
+            "events": [],
+            "unreadable_files": unreadable,
+        }
     try:
         items = [
             _compare(quality, truth, source, metric)
@@ -47,6 +55,7 @@ def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
         "seed": seed,
         "items": items,
         "events": events,
+        "unreadable_files": [],
     }
 
 
@@ -71,17 +80,25 @@ def _compare_events(
     }
 
 
-def _find_ground_truth(directory: Path, content_sha256: str) -> dict[str, Any] | None:
-    """以批次檔雜湊認定對帳檔，不依賴檔名或亂數種子。"""
+def _find_ground_truth(
+    directory: Path, content_sha256: str
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """以批次檔雜湊認定對帳檔，不依賴檔名或亂數種子。
+
+    找不到時一併回傳無法解讀的檔名（不含路徑，避免報告外洩本機目錄），
+    讓使用者分辨「沒有對帳檔」與「對帳檔壞了」。
+    """
+    unreadable: list[str] = []
     for path in sorted(directory.glob("*.json")):
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            # 目錄內無法解讀的檔案不應妨礙尋找；找不到時會回報 no_ground_truth
+        except (OSError, ValueError, RecursionError):
+            # 目錄內無法解讀的檔案不應妨礙尋找
+            unreadable.append(path.name)
             continue
         if isinstance(document, dict) and document.get("raw_sha256") == content_sha256:
-            return document
-    return None
+            return document, []
+    return None, sorted(unreadable)
 
 
 def _compare(

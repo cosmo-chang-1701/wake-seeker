@@ -14,13 +14,12 @@ from api.db import Database, apply_migrations, connect, database_url_from_env
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import SOURCES, RawBatch, read_batch_file
 from api.pipeline.quality import METRICS
-from api.pipeline.reconcile import RECONCILED_METRICS, build_report
+from api.pipeline.reconcile import DEFAULT_GROUND_TRUTH_DIR, RECONCILED_METRICS, build_report
 from api.pipeline.runner import PipelineRunResult, run_landing, run_pipeline, run_single_stage
 
 # 以本檔位置推得 repo 根目錄，使結果不受目前工作目錄影響
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RAW_DIR = REPO_ROOT / "data" / "raw"
-DEFAULT_GROUND_TRUTH_DIR = REPO_ROOT / "data" / "ground_truth"
 # 與模擬器的預設種子一致
 DEFAULT_SEED = 42
 # 依管線順序排列：重跑某階段後，其後各階段的結果即過期
@@ -225,6 +224,8 @@ def _format_report(report: dict[str, Any]) -> list[str]:
     seed = reconciliation["seed"]
     suffix = "" if seed is None else f"（亂數種子 {seed}）"
     lines += ["", f"對帳結果：{_STATUS_LABELS[reconciliation['status']]}{suffix}"]
+    if reconciliation["unreadable_files"]:
+        lines.append(f"  無法讀取或解析的對帳檔：{'、'.join(reconciliation['unreadable_files'])}")
     return lines + _format_mismatches(report)
 
 
