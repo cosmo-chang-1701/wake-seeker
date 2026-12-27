@@ -1,0 +1,97 @@
+import { useState } from "react";
+
+import { fetchQuarantine } from "../../api/client";
+import type { QuarantineReason } from "../../api/types";
+import { useApiData } from "../../api/useApiData";
+import { formatTime, MESSAGE_SOURCE_LABELS } from "../../labels";
+
+const PAGE_SIZE = 50;
+
+const REASON_LABELS: Record<string, string> = {
+  missing_value: "缺值",
+  invalid_value: "值不合法",
+  out_of_range: "超出範圍",
+  too_long: "文字過長",
+  invalid_timestamp: "時間格式不合法",
+  malformed_payload: "內容無法解析",
+};
+
+function reasonText({ reason, field }: QuarantineReason): string {
+  // 後端可能新增代碼；原樣顯示比隱藏原因安全
+  const label = Object.hasOwn(REASON_LABELS, reason) ? REASON_LABELS[reason] : reason;
+  return field === "" ? label : `${label}（欄位 ${field}）`;
+}
+
+interface QuarantineSectionProps {
+  batchId: string;
+  revision: number;
+}
+
+export function QuarantineSection({ batchId, revision }: QuarantineSectionProps) {
+  const [offset, setOffset] = useState(0);
+  const { data, error, loading } = useApiData(`${batchId}:${revision}:${offset}`, (signal) =>
+    fetchQuarantine({ batch_id: batchId, limit: PAGE_SIZE, offset }, signal),
+  );
+  // 重跑後總數可能變少，停留在超出範圍的頁面會看似沒有資料
+  if (data !== null && offset > 0 && offset >= data.total) {
+    setOffset(Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1) * PAGE_SIZE);
+  }
+
+  return (
+    <section className="pipeline-section" aria-label="隔離資料">
+      <h3>隔離資料</h3>
+      {loading && <p role="status">隔離資料載入中…</p>}
+      {error !== null && <p role="alert">無法載入隔離資料：{error.message}</p>}
+      {data !== null && <p>共 {data.total} 筆</p>}
+      {data !== null && data.items.length > 0 && (
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">來源</th>
+                <th scope="col">接收時間</th>
+                <th scope="col">隔離原因</th>
+                <th scope="col">原始訊息</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <tr key={item.raw_id}>
+                  <td>{MESSAGE_SOURCE_LABELS[item.source]}</td>
+                  <td>{formatTime(item.received_at)}</td>
+                  <td>{item.reasons.map(reasonText).join("、")}</td>
+                  <td>
+                    <details>
+                      <summary>原文</summary>
+                      <pre className="pipeline-payload">{item.raw_payload}</pre>
+                    </details>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {/* 換頁載入中仍保留按鈕，鍵盤操作的焦點才不會因元素消失而遺失 */}
+      {(offset > 0 || data === null || data.total > PAGE_SIZE) && (
+        <div className="pipeline-pager">
+          <button
+            type="button"
+            disabled={loading || offset === 0}
+            onClick={() => setOffset(offset - PAGE_SIZE)}
+          >
+            上一頁
+          </button>
+          <span>第 {offset / PAGE_SIZE + 1} 頁</span>
+          <button
+            type="button"
+            disabled={data === null || offset + PAGE_SIZE >= data.total}
+            onClick={() => setOffset(offset + PAGE_SIZE)}
+          >
+            下一頁
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

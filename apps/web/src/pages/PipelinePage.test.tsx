@@ -1,0 +1,422 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type {
+  BatchItem,
+  ItemList,
+  PipelineRunResponse,
+  QualityReport,
+  QuarantineItem,
+  RunRecord,
+  SourceCounts,
+} from "../api/types";
+import { PipelinePage } from "./PipelinePage";
+
+const NEW_ID = "batch-new";
+const OLD_ID = "batch-old";
+
+function batch(batchId: string): BatchItem {
+  return {
+    batch_id: batchId,
+    source_name: `${batchId}.jsonl`,
+    message_count: 120,
+    landed_at: "2026-01-01T00:00:00Z",
+    stages: (
+      ["landing", "normalize", "dedupe_validate", "enrich_correlate", "serve"] as const
+    ).map((stage) => ({
+      stage,
+      state: "success",
+      input_count: 120,
+      output_count: 118,
+      new_count: 0,
+      duration_ms: 35,
+      finished_at: "2026-01-01T00:00:10Z",
+    })),
+  };
+}
+
+const counts: SourceCounts = {
+  received: 40,
+  unique: 38,
+  duplicate: 2,
+  late_arrival: 1,
+  missing_value: 1,
+  quarantined: 3,
+  time_corrected: 4,
+  format_normalized: 5,
+  valid: 35,
+  balanced: true,
+};
+
+const report: QualityReport = {
+  batch_id: NEW_ID,
+  content_sha256: "sha",
+  synthetic: true,
+  sources: { ais: counts, rf: counts, heartbeat: counts },
+  total: counts,
+  correlation: {
+    status: "available",
+    success_rate: 0.875,
+    evaluated: 8,
+    matched: 7,
+    unmatched: 1,
+    levels: { high: 5, medium: 1, low: 1 },
+    events: { dark_target: 2, ais_gap: 1, implausible_jump: 0 },
+    reason: null,
+  },
+  reconciliation: {
+    status: "mismatched",
+    seed: 42,
+    items: [
+      {
+        source: "ais",
+        metric: "duplicate",
+        expected: 5,
+        actual: 2,
+        difference: -3,
+        matched: false,
+        missing_samples: ["hash-missing"],
+        unexpected_samples: [],
+      },
+    ],
+    events: [{ injection: "dark_target", injected: 3, detected: 2, difference: -1 }],
+    unreadable_files: [],
+  },
+};
+
+const noGroundTruth: QualityReport = {
+  ...report,
+  correlation: { status: "not_available", success_rate: null, reason: "尚未執行關聯" },
+  reconciliation: {
+    status: "no_ground_truth",
+    seed: null,
+    items: [],
+    events: [],
+    unreadable_files: ["broken.json"],
+  },
+};
+
+const quarantined: QuarantineItem = {
+  raw_id: "raw-1",
+  batch_id: NEW_ID,
+  source: "rf",
+  received_at: "2026-01-01T00:00:05Z",
+  quarantined_at: "2026-01-01T00:00:06Z",
+  reasons: [
+    { reason: "out_of_range", field: "lat" },
+    { reason: "new_code", field: "" },
+  ],
+  raw_payload: '<img src=x alt="注入">',
+};
+
+const failedRun: RunRecord = {
+  run_id: "run-1",
+  batch_id: NEW_ID,
+  source_name: "batch-new.jsonl",
+  status: "failed",
+  started_at: "2026-01-01T00:01:00Z",
+  finished_at: "2026-01-01T00:01:01Z",
+  duration_ms: 900,
+  stages: [
+    {
+      stage: "serve",
+      status: "failed",
+      error: "缺少上游結果",
+      input_count: 0,
+      output_count: 0,
+      new_count: 0,
+      duration_ms: 900,
+      started_at: "2026-01-01T00:01:00Z",
+      finished_at: "2026-01-01T00:01:01Z",
+    },
+  ],
+};
+
+interface Reply {
+  status: number;
+  body: unknown;
+}
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const failure = (status: number, code: string, message: string): Reply => ({
+  status,
+  body: { error: { code, message } },
+});
+const list = <T,>(items: T[], total = items.length): ItemList<T> => ({ items, total });
+
+interface Stubs {
+  batches?: () => Reply;
+  report?: () => Reply;
+  quarantine?: () => Reply;
+  run?: () => Reply | Promise<Reply>;
+}
+
+function stubApi(stubs: Stubs = {}) {
+  const gets: string[] = [];
+  const posts: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    let reply: Reply;
+    if (init?.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      const response: PipelineRunResponse = {
+        run_id: "run-2",
+        batch_id: NEW_ID,
+        stages: [],
+        stale_stages: [],
+      };
+      reply = await (stubs.run?.() ?? ok(response));
+    } else {
+      gets.push(input);
+      if (input.startsWith("/api/batches")) {
+        reply = stubs.batches?.() ?? ok(list([batch(NEW_ID), batch(OLD_ID)], 30));
+      } else if (input.startsWith("/api/quality/report")) {
+        reply = stubs.report?.() ?? ok(report);
+      } else if (input.startsWith("/api/quarantine")) {
+        reply = stubs.quarantine?.() ?? ok(list([quarantined], 120));
+      } else {
+        reply = ok(list([failedRun], 14));
+      }
+    }
+    return new Response(JSON.stringify(reply.body), { status: reply.status });
+  });
+  return { gets, posts };
+}
+
+const section = (name: string) => screen.getByRole("region", { name });
+const rerunButton = (stage: string) =>
+  screen.getByRole("button", { name: `重跑此階段：${stage}` });
+const fullButton = () => screen.getByRole("button", { name: "執行完整管線" });
+
+async function renderLoaded() {
+  const view = render(<PipelinePage />);
+  await screen.findByText(/對帳結果/);
+  return view;
+}
+
+describe("PipelinePage", () => {
+  it("預設選取最新批次，換批次時載入該批次的各區塊", async () => {
+    const { gets } = stubApi();
+    await renderLoaded();
+
+    expect(screen.getByText("顯示 2 筆，共 30 筆")).toBeTruthy();
+    expect(gets).toContain(`/api/quality/report?batch_id=${NEW_ID}`);
+    expect(screen.queryByRole("button", { name: "重跑此階段：原始落地" })).toBeNull();
+    expect(within(section("執行紀錄")).getByText(/缺少上游結果/)).toBeTruthy();
+    expect(within(section("執行紀錄")).getByText("顯示最新 1 筆，共 14 筆")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: `檢視批次 ${OLD_ID}` }));
+    await waitFor(() => {
+      expect(gets).toContain(`/api/quality/report?batch_id=${OLD_ID}`);
+      expect(gets).toContain(`/api/quarantine?batch_id=${OLD_ID}&limit=50&offset=0`);
+      expect(gets).toContain(`/api/pipeline/runs?batch_id=${OLD_ID}&limit=10`);
+    });
+  });
+
+  it("換批次時隔離分頁歸零並清除上一次的執行訊息", async () => {
+    const { gets } = stubApi();
+    await renderLoaded();
+    fireEvent.click(fullButton());
+    await screen.findByText(/執行完成/);
+    await screen.findByText('<img src=x alt="注入">');
+    fireEvent.click(screen.getByRole("button", { name: "下一頁" }));
+    await screen.findByText("第 2 頁");
+    await waitFor(() =>
+      expect(gets).toContain(`/api/quarantine?batch_id=${NEW_ID}&limit=50&offset=50`),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: `檢視批次 ${OLD_ID}` }));
+
+    await waitFor(() =>
+      expect(gets).toContain(`/api/quarantine?batch_id=${OLD_ID}&limit=50&offset=0`),
+    );
+    expect(gets).not.toContain(`/api/quarantine?batch_id=${OLD_ID}&limit=50&offset=50`);
+    expect(screen.getByText("第 1 頁")).toBeTruthy();
+    expect(screen.queryByText(/執行完成/)).toBeNull();
+  });
+
+  it("代理逾時不斷言執行失敗", async () => {
+    stubApi({ run: () => failure(504, "upstream_timeout", "後端回應逾時。") });
+    await renderLoaded();
+
+    fireEvent.click(fullButton());
+
+    expect(await screen.findByText(/無法確認是否執行完成/)).toBeTruthy();
+    expect(screen.queryByText(/執行失敗/)).toBeNull();
+  });
+
+  it("批次清單重新載入失敗時標示畫面資料可能過時", async () => {
+    let broken = false;
+    stubApi({
+      batches: () =>
+        broken ? failure(500, "internal_error", "伺服器錯誤") : ok(list([batch(NEW_ID)])),
+      run: () => {
+        broken = true;
+        return ok({ run_id: "run-2", batch_id: NEW_ID, stages: [], stale_stages: [] });
+      },
+    });
+    await renderLoaded();
+    expect(screen.queryByText(/可能已過時/)).toBeNull();
+
+    fireEvent.click(fullButton());
+
+    expect(await screen.findByText(/前次載入的內容，可能已過時/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: `檢視批次 ${NEW_ID}` })).toBeTruthy();
+  });
+
+  it("所選批次掉出清單時不自行換批次", async () => {
+    let pushedOut = false;
+    const { gets } = stubApi({
+      batches: () => ok(list([batch(pushedOut ? OLD_ID : NEW_ID)], 30)),
+      run: () => {
+        pushedOut = true;
+        return ok({ run_id: "run-2", batch_id: NEW_ID, stages: [], stale_stages: [] });
+      },
+    });
+    await renderLoaded();
+
+    fireEvent.click(fullButton());
+
+    expect(
+      await screen.findByText(new RegExp(`批次 ${NEW_ID} 不在目前載入的批次清單中`)),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /重跑此階段/ })).toBeNull();
+    expect(gets.filter((url) => url.includes(`batch_id=${OLD_ID}`))).toEqual([]);
+  });
+
+  it("重跑單一階段後重新載入並列出需重跑的下游階段", async () => {
+    const { gets, posts } = stubApi({
+      run: () =>
+        ok({
+          run_id: "run-2",
+          batch_id: NEW_ID,
+          stages: [],
+          stale_stages: ["enrich_correlate", "serve"],
+        }),
+    });
+    await renderLoaded();
+    const before = gets.length;
+
+    fireEvent.click(rerunButton("去重與驗證"));
+
+    expect(await screen.findByText(/依序重跑：特徵與關聯、服務與事件/)).toBeTruthy();
+    expect(posts).toEqual([{ batch_id: NEW_ID, stage: "dedupe_validate" }]);
+    await waitFor(() => expect(gets.length).toBe(before + 4));
+  });
+
+  it("執行完整管線時請求不帶 stage", async () => {
+    const { posts } = stubApi();
+    await renderLoaded();
+
+    fireEvent.click(fullButton());
+
+    expect(await screen.findByText(/執行完成/)).toBeTruthy();
+    expect(posts).toEqual([{ batch_id: NEW_ID }]);
+  });
+
+  it("連點只送出一次，執行期間停用按鈕", async () => {
+    let finish: (reply: Reply) => void = () => undefined;
+    const { posts } = stubApi({
+      run: () => new Promise<Reply>((resolve) => (finish = resolve)),
+    });
+    await renderLoaded();
+
+    const button = fullButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(posts).toHaveLength(1);
+    expect(screen.getByText(/可能需要數十秒/)).toBeTruthy();
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect((rerunButton("正規化") as HTMLButtonElement).disabled).toBe(true);
+
+    finish(ok({ run_id: "run-2", batch_id: NEW_ID, stages: [], stale_stages: [] }));
+    await screen.findByText(/執行完成/);
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("管線忙碌時顯示伺服器訊息，之後可再操作", async () => {
+    stubApi({ run: () => failure(409, "pipeline_busy", "另一個管線正在執行") });
+    await renderLoaded();
+
+    fireEvent.click(fullButton());
+
+    expect(await screen.findByText(/另一個管線正在執行/)).toBeTruthy();
+    expect((fullButton() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("重跑後報告因前置階段未完成時清除舊數字並顯示引導", async () => {
+    let ready = true;
+    stubApi({
+      report: () =>
+        ready ? ok(report) : failure(409, "stage_prerequisite", "請先重跑特徵與關聯"),
+      run: () => {
+        ready = false;
+        return ok({ run_id: "run-2", batch_id: NEW_ID, stages: [], stale_stages: [] });
+      },
+    });
+    await renderLoaded();
+    expect(screen.getByText(/87\.5%/)).toBeTruthy();
+
+    fireEvent.click(rerunButton("正規化"));
+
+    const region = () => section("資料品質報告");
+    expect(await screen.findByText(/請先重跑特徵與關聯/)).toBeTruthy();
+    expect(within(region()).queryByText(/87\.5%/)).toBeNull();
+    expect(within(region()).queryByRole("table")).toBeNull();
+    expect(within(region()).queryByRole("alert")).toBeNull();
+    expect(section("隔離資料")).toBeTruthy();
+    expect(await screen.findByText(/缺少上游結果/)).toBeTruthy();
+  });
+
+  it("以文字標示不一致的指標與差異", async () => {
+    stubApi();
+    await renderLoaded();
+
+    const table = screen.getByRole("table", { name: "AIS" });
+    const row = within(table).getByRole("row", { name: /^重複/ });
+    expect(within(row).getByText("-3")).toBeTruthy();
+    expect(within(row).getByText("不一致")).toBeTruthy();
+    expect(within(row).getByText(/hash-missing/)).toBeTruthy();
+    expect(screen.getByRole("table", { name: "注入與偵測事件" })).toBeTruthy();
+  });
+
+  it("找不到對帳檔且關聯不可用時仍呈現實際筆數", async () => {
+    stubApi({ report: () => ok(noGroundTruth) });
+    await renderLoaded();
+
+    expect(screen.getByText(/找不到對帳檔$/)).toBeTruthy();
+    expect(screen.getByText(/broken\.json/)).toBeTruthy();
+    expect(screen.getByText("關聯成功率：尚無（尚未執行關聯）")).toBeTruthy();
+    const table = screen.getByRole("table", { name: "AIS" });
+    expect(within(table).getByRole("row", { name: /^接收/ }).textContent).toContain("40");
+  });
+
+  it("隔離清單分頁送出正確位移，原文以純文字呈現", async () => {
+    const { gets } = stubApi();
+    const { container } = await renderLoaded();
+
+    expect(await screen.findByText('<img src=x alt="注入">')).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("超出範圍（欄位 lat）、new_code")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "下一頁" }));
+    await waitFor(() =>
+      expect(gets).toContain(`/api/quarantine?batch_id=${NEW_ID}&limit=50&offset=50`),
+    );
+    await screen.findByText('<img src=x alt="注入">');
+
+    fireEvent.click(screen.getByRole("button", { name: "上一頁" }));
+    await waitFor(() =>
+      expect(gets.filter((url) => url.endsWith("&offset=0"))).toHaveLength(2),
+    );
+  });
+
+  it("沒有批次時說明如何取得資料", async () => {
+    stubApi({ batches: () => ok(list<BatchItem>([])) });
+    render(<PipelinePage />);
+
+    expect(await screen.findByText("docker compose up")).toBeTruthy();
+    expect(screen.getByText("docker compose logs demo-data")).toBeTruthy();
+    expect(screen.getByText(/README/)).toBeTruthy();
+  });
+});
