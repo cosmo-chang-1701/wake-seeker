@@ -1,0 +1,60 @@
+.metric-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.metric-cards li {
+  display: grid;
+}
+
+.metric-cards a {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 1rem;
+  border: 1px solid #c9d3db;
+  border-radius: 0.5rem;
+  color: inherit;
+  background: #ffffff;
+  text-decoration: none;
+}
+
+.metric-cards a:hover {
+  border-color: #0b5394;
+}
+
+.metric-cards strong {
+  font-size: 1.75rem;
+}
+
+.trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.trend-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.trend-legend span {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.trend-chart {
+  width: 100%;
+  max-width: 60rem;
+  font-size: 0.75rem;
+  fill: currentColor;
+}
+
+.trend-grid {
+  stroke: #c9d3db;
+}
