@@ -34,7 +34,13 @@ body {
 
 .app-header nav {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+/* 換行只發生在連結之間，單一頁面名稱不拆行 */
+.app-header nav a {
+  white-space: nowrap;
 }
 
 .app-header nav a {
@@ -61,4 +67,27 @@ main {
 :focus-visible {
   outline: 3px solid #1a73e8;
   outline-offset: 2px;
+}
+
+/* 欄位多，窄畫面時只讓表格區域橫向捲動 */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table caption {
+  text-align: left;
+  font-weight: 700;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid #c9d3db;
+  text-align: left;
+  vertical-align: top;
 }

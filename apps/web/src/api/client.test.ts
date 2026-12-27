@@ -2,11 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ApiError,
+  fetchBatches,
+  fetchDashboardSummary,
   fetchDetections,
+  fetchEvaluationReport,
   fetchEventDetail,
   fetchEvents,
+  fetchModels,
+  fetchPipelineRuns,
+  fetchQualityReport,
+  fetchQuarantine,
+  fetchStations,
   fetchVesselTrack,
   fetchVessels,
+  runPipeline,
   submitDisposition,
 } from "./client";
 
@@ -107,5 +116,49 @@ describe("API client", () => {
     expect(url).toBe("/api/events/e%2F1/disposition");
     expect(init?.method).toBe("POST");
     expect(init?.body).toBe(JSON.stringify(body));
+  });
+
+  it.each([
+    ["總覽指標", () => fetchDashboardSummary(), "/api/dashboard/summary"],
+    ["感測站", () => fetchStations(), "/api/stations"],
+    ["模型", () => fetchModels(), "/api/models"],
+    ["批次", () => fetchBatches(), "/api/batches"],
+    ["批次分頁", () => fetchBatches({ limit: 10, offset: 0 }), "/api/batches?limit=10&offset=0"],
+    [
+      "執行紀錄",
+      () => fetchPipelineRuns({ batch_id: "batch-1", limit: 5, offset: 10 }),
+      "/api/pipeline/runs?batch_id=batch-1&limit=5&offset=10",
+    ],
+    ["品質報告", () => fetchQualityReport("a&b"), "/api/quality/report?batch_id=a%26b"],
+    [
+      "隔離資料",
+      () => fetchQuarantine({ batch_id: "batch-1", limit: 20, offset: 40 }),
+      "/api/quarantine?batch_id=batch-1&limit=20&offset=40",
+    ],
+    ["評估報告", () => fetchEvaluationReport("batch-1"), "/api/evaluation/report?batch_id=batch-1"],
+  ])("%s：以 GET 查詢", async (_name, call, expected) => {
+    const mock = stubFetch(emptyList());
+
+    await call();
+
+    const [url, init] = mock.mock.calls[0] ?? [];
+    expect(url).toBe(expected);
+    expect(init?.method).toBeUndefined();
+    expect(init?.body).toBeUndefined();
+  });
+
+  it.each([
+    [undefined, { batch_id: "batch-1" }],
+    ["serve", { batch_id: "batch-1", stage: "serve" }],
+  ] as const)("重跑管線（階段：%s）", async (stage, expected) => {
+    const mock = stubFetch(Response.json({}));
+
+    await runPipeline("batch-1", stage);
+
+    const [url, init] = mock.mock.calls[0] ?? [];
+    expect(url).toBe("/api/pipeline/run");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toMatchObject({ "Content-Type": "application/json" });
+    expect(JSON.parse(String(init?.body))).toStrictEqual(expected);
   });
 });

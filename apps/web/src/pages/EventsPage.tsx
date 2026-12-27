@@ -60,11 +60,22 @@ function EventTable({ events, selectedId, onSelect }: EventTableProps) {
   );
 }
 
-export function EventsPage() {
+interface EventsPageProps {
+  /** 由網址指定、開啟頁面時即檢視的事件 */
+  initialEventId?: string;
+}
+
+export function EventsPage({ initialEventId }: EventsPageProps) {
   const [type, setType] = useState<EventType | "">("");
   const [status, setStatus] = useState<EventStatus | "">("");
   const [includeSuperseded, setIncludeSuperseded] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialEventId ?? null);
+  const [routedId, setRoutedId] = useState(initialEventId);
+  // 網址指定的事件改變時才覆寫選取；在 render 中調整而非重新掛載，篩選條件才不會遺失
+  if (routedId !== initialEventId) {
+    setRoutedId(initialEventId);
+    setSelectedId(initialEventId ?? null);
+  }
 
   const query: EventQuery = {
     type: type === "" ? undefined : type,
