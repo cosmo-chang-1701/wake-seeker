@@ -362,6 +362,44 @@ describe("事件清單", () => {
   });
 });
 
+describe("指定事件開啟", () => {
+  it("不需點選即載入指定事件的明細", async () => {
+    const server = startServer();
+    render(<EventsPage initialEventId="evt-1" />, { wrapper: RoleProvider });
+
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    expect(await within(panel).findByText("人工處置")).toBeDefined();
+    expect(server.detailCount).toBe(1);
+  });
+
+  it("指定事件改變時切換選取，並保留篩選條件", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      if (url.startsWith("/api/events/")) {
+        return json({ ...darkTarget, event_id: url.slice("/api/events/".length) });
+      }
+      return json({ items: [summary], total: 1 });
+    });
+    const view = render(<EventsPage />, { wrapper: RoleProvider });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "顯示已失效事件" }));
+
+    view.rerender(<EventsPage initialEventId="evt-0a" />);
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    expect(await within(panel).findByText("evt-0a")).toBeDefined();
+
+    view.rerender(<EventsPage initialEventId="evt-0b" />);
+    expect(await within(panel).findByText("evt-0b")).toBeDefined();
+
+    view.rerender(<EventsPage />);
+    expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull();
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: "顯示已失效事件" }).checked,
+    ).toBe(true);
+    expect(urls).toContain("/api/events/evt-0b");
+  });
+});
+
 describe("事件明細", () => {
   it("dark_target：無 AIS 候選、分類機率、原文以文字呈現", async () => {
     startServer();
