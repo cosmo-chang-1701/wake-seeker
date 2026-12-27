@@ -19,6 +19,11 @@ from api.pipeline.timeutil import now_text
 
 StageName = Literal["landing", "normalize", "dedupe_validate", "enrich_correlate", "serve"]
 _Stage = tuple[StageName, Callable[[], StageCounts]]
+_PIPELINE_LOCK = "pipeline"
+
+
+class PipelineBusyError(RuntimeError):
+    """同一資料庫已有管線在執行。"""
 
 
 @dataclass(frozen=True)
@@ -41,18 +46,23 @@ def run_pipeline(database: Database, batch: RawBatch, config: PipelineConfig) ->
         batch.batch_id,
         [
             ("landing", partial(land_batch, database, batch)),
-            ("normalize", partial(normalize_batch, database, batch.batch_id, config)),
-            (
-                "dedupe_validate",
-                partial(dedupe_and_validate_batch, database, batch.batch_id, config),
-            ),
-            (
-                "enrich_correlate",
-                partial(enrich_correlate_batch, database, batch.batch_id, config),
-            ),
-            ("serve", partial(serve_batch, database, batch.batch_id, config)),
+            *_processing_stages(database, batch.batch_id, config),
         ],
     )
+
+
+def rerun_batch(database: Database, batch_id: str, config: PipelineConfig) -> PipelineRunResult:
+    """對已落地的批次重跑落地之後的所有階段。"""
+    return _run(database, batch_id, _processing_stages(database, batch_id, config))
+
+
+def _processing_stages(database: Database, batch_id: str, config: PipelineConfig) -> list[_Stage]:
+    return [
+        ("normalize", partial(normalize_batch, database, batch_id, config)),
+        ("dedupe_validate", partial(dedupe_and_validate_batch, database, batch_id, config)),
+        ("enrich_correlate", partial(enrich_correlate_batch, database, batch_id, config)),
+        ("serve", partial(serve_batch, database, batch_id, config)),
+    ]
 
 
 def run_landing(database: Database, batch: RawBatch) -> PipelineRunResult:
@@ -65,20 +75,19 @@ def run_single_stage(
     batch_id: str,
     config: PipelineConfig,
 ) -> PipelineRunResult:
-    functions = {
-        "normalize": normalize_batch,
-        "dedupe_validate": dedupe_and_validate_batch,
-        "enrich_correlate": enrich_correlate_batch,
-        "serve": serve_batch,
-    }
-    if stage not in functions:
+    stages = dict(_processing_stages(database, batch_id, config))
+    if stage not in stages:
         raise ValueError(f"不支援單獨執行的階段：{stage}")
-    return _run(database, batch_id, [(stage, partial(functions[stage], database, batch_id, config))])
+    return _run(database, batch_id, [(stage, stages[stage])])
 
 
 def _run(database: Database, batch_id: str, stages: list[_Stage]) -> PipelineRunResult:
     run_id = str(uuid.uuid4())
-    results = [_run_stage(database, run_id, batch_id, name, call) for name, call in stages]
+    # 整次執行持鎖：避免兩次執行的階段交錯，run_seq 的 MAX + 1 也才不會撞號
+    with database.exclusive(_PIPELINE_LOCK) as acquired:
+        if not acquired:
+            raise PipelineBusyError("另一個管線正在執行中，請稍後再試")
+        results = [_run_stage(database, run_id, batch_id, name, call) for name, call in stages]
     return PipelineRunResult(run_id=run_id, batch_id=batch_id, stages=results)
 
 

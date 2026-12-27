@@ -10,6 +10,7 @@ from api.pipeline import runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
 from api.pipeline.quality import METRICS, measure_batch
+from api.pipeline.queries import StagePrerequisiteError
 from api.pipeline.reconcile import build_report
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
 from api.tests.factories import ais, heartbeat, make_batch, message, rf
@@ -179,7 +180,7 @@ def test_landed_only_batch_is_rejected(database: Database, tmp_path: Path) -> No
     batch = make_batch(tmp_path, _messages())
     run_landing(database, batch)
 
-    with pytest.raises(RuntimeError, match="normalize"):
+    with pytest.raises(StagePrerequisiteError, match="normalize"):
         measure_batch(database, batch.batch_id)
 
 
