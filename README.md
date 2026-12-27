@@ -6,15 +6,17 @@
 
 ## 目前狀態
 
-已完成里程碑 M1 與 M2：
+已完成里程碑 M1、M2 與 M3：
 
 - 模擬器：以固定亂數種子產生 24 小時合成批次（含異常注入）與 ground truth 對帳檔。
 - 管線：Landing、Normalize、Dedupe & Validate、Enrich & Correlate、Serve 五個階段；不合格資料移入 `quarantine`。
 - 事件：`dark_target`、`ais_gap`、`implausible_jump` 候選事件（系統只提出候選，不自動處置），以及規則式分類器與推論紀錄。
-- 品質報告：以命令列輸出，並與 ground truth 對帳。
+- 品質報告：可由命令列或 API 取得，並與 ground truth 對帳。
 - 評估腳本：以多個種子量測事件偵測的 precision 與 recall。
-- `api`：HTTP 介面仍只有 `GET /healthz`，REST API 屬 M3。
-- `web`：只有顯示平台名稱與說明文字的頁面，工作台尚未建置。
+- `api`：REST API，涵蓋匯入、管線執行、查詢與人工處置。
+- `web`：工作台的態勢地圖與事件清單，可處置事件並查閱稽核紀錄。
+
+尚未完成（M4）：態勢總覽、資料管線頁與系統狀態頁。
 
 完整需求與里程碑見 [docs/SPEC.md](docs/SPEC.md)。
 
@@ -52,6 +54,109 @@ WEB_PORT=9090 docker compose up --build
 也可將 `.env.example` 複製為 `.env` 後修改其中的值。
 
 `data/raw/` 與 `data/ground_truth/` 會掛載至 `api` 容器，模擬器寫出的批次與對帳檔可直接在本機查看。容器預設以 UID/GID `1000` 執行；若 `id -u` 的結果不是 1000，請在 `.env` 設定 `APP_UID` 與 `APP_GID`。
+
+## 將資料匯入工作台
+
+以下資料皆為合成資料。系統啟動後（`docker compose up --build`），在另一個終端機依序執行：
+
+```bash
+# 1. 產生合成批次（寫到 data/raw/seed-42.jsonl）
+docker compose run --rm api python -m simulator --seed 42
+
+# 2. 上傳批次檔；回應中的 batch_id 用於下一步
+curl --data-binary @data/raw/seed-42.jsonl \
+  -H 'Content-Type: application/x-ndjson' \
+  'http://localhost:8080/api/ingest/batch?source_name=seed-42.jsonl'
+
+# 3. 執行管線
+curl -H 'Content-Type: application/json' \
+  -d '{"batch_id":"<batch_id>"}' \
+  http://localhost:8080/api/pipeline/run
+
+# 4. 查詢品質報告與對帳結果
+curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
+```
+
+最後開啟 <http://localhost:8080> 使用工作台。上傳必須用 `--data-binary`（`-d` 會移除換行）。重複上傳同一檔案不會新增資料（回應的 `new_count` 為 0）。
+
+也可以不經 API，改用命令列執行管線，見[資料管線與品質報告](#資料管線與品質報告)。
+
+## REST API
+
+路徑以 `/api` 開頭者由 `web` 服務反向代理到後端。回應為 JSON。標示「擴充」的三個端點不在 [docs/spec/06-rest-api.md](docs/spec/06-rest-api.md) 的清單中。
+
+| 方法與路徑 | 說明 | 參數 |
+|---|---|---|
+| `GET /healthz` | 健康檢查（僅在 `api` 服務上，`web` 不代理） | |
+| `POST /api/ingest/batch` | 匯入原始訊息批次（只做落地），回傳 `batch_id` | 內容為 JSONL，`Content-Type: application/x-ndjson`，上限 50 MiB；`source_name` |
+| `POST /api/pipeline/run` | 對已匯入的批次執行管線，回傳 `run_id` | JSON：`batch_id`、`stage`（選填） |
+| `GET /api/pipeline/runs` | 管線執行紀錄與各階段筆數、耗時 | `batch_id`、`limit`、`offset` |
+| `GET /api/quality/report` | 批次品質報告與對帳結果 | `batch_id`（必填） |
+| `GET /api/vessels` | 船舶清單與最新位置 | |
+| `GET /api/vessels/{mmsi}/track` | 船舶軌跡（含品質標記） | `from`、`to` |
+| `GET /api/detections`（擴充） | RF 偵測與其關聯結果 | `from`、`to`、`correlation_status`、`limit`、`offset` |
+| `GET /api/events` | 事件清單 | `status`、`type`、`batch_id`、`include_superseded`、`limit`、`offset` |
+| `GET /api/events/{event_id}`（擴充） | 事件明細：判定依據、關聯紀錄與原始訊息、軌跡片段、稽核紀錄 | |
+| `POST /api/events/{event_id}/disposition` | 寫入人工處置與稽核紀錄（成功回 201） | JSON：`status`、`expected_status`、`operator_role`、`note` |
+| `GET /api/stations` | 感測站狀態與心跳 | |
+| `GET /api/models` | 模型版本與推論統計 | |
+| `GET /api/dashboard/summary` | 即時計算的總覽指標 | |
+| `GET /api/quarantine`（擴充） | 隔離資料、原因與原始訊息 | `batch_id`、`limit`、`offset` |
+
+`from`、`to` 為含時區的 ISO 8601 時間，兩端皆含。`stage` 可為 `normalize`、`dedupe_validate`、`enrich_correlate`、`serve`；省略時依序執行這四個階段，指定單一階段時，回應的 `stale_stages` 列出之後必須接著重跑的階段。
+
+### 錯誤格式
+
+```json
+{"error": {"code": "pipeline_busy", "message": "另一個管線正在執行中，請稍後再試"}}
+```
+
+| HTTP 狀態 | `code` |
+|---|---|
+| 404 | `not_found`、`batch_not_found`、`vessel_not_found`、`event_not_found` |
+| 405 | `method_not_allowed` |
+| 409 | `pipeline_busy`、`stage_prerequisite`、`event_status_conflict`、`event_not_current` |
+| 413 | `payload_too_large` |
+| 415 | `unsupported_media_type` |
+| 422 | `invalid_request`、`invalid_batch` |
+| 500 | `pipeline_failed`、`ground_truth_invalid`、`internal_error` |
+| 502、503、504 | `upstream_unavailable`、`database_unavailable`、`upstream_timeout` |
+| 其他 HTTP 錯誤 | `http_error` |
+
+同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。使用 SQLite 時這個鎖只在單一行程內有效（例如命令列與 API 同時執行時不會互相回報忙碌）。管線在請求內同步執行，回應時即已完成。
+
+## 工作台
+
+全部頁面都標示「合成資料」。
+
+- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。地圖只載入最新的 500 筆 RF 偵測；尚未完成關聯的偵測顯示為「尚未關聯」。
+- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成、AIS 軌跡片段與稽核軌跡。
+- **示範角色**：頁首可切換值班操作員、資料工程師、系統管理員。角色只會記錄在稽核紀錄中，不是權限控管；系統沒有帳號與登入，請勿對外公開服務。
+
+地圖底圖的圖磚取自 OpenStreetMap，需要瀏覽器能連上網際網路；圖磚無法載入時改顯示經緯度格線。
+
+### 處置與稽核
+
+- 事件初始狀態為待確認（`pending`），可處置為已確認（`confirmed`）、誤報（`false_positive`）或持續觀察（`monitoring`）；新狀態不可與目前狀態相同。
+- 請求須附上操作員看到的 `expected_status`；若事件已被他人變更，回 409 且不寫入。
+- 已失效（非現行）的事件不可處置。
+- 每次處置與狀態變更在同一交易寫入稽核表，稽核紀錄只能新增，不可修改或刪除。備註上限 1000 字。
+- 管線重跑後，事件狀態與稽核紀錄保留。
+
+## 指標定義（API）
+
+- **感測站健康**：取每站最新的心跳。逾時指該心跳比所有站點中最新的心跳早超過 300 秒（以資料時間為基準，不看系統時鐘；門檻為經驗值，見 [apps/api/config/service.toml](apps/api/config/service.toml)）。
+  - `offline`：回報 `offline` 或已逾時。
+  - `degraded`：未逾時且回報 `degraded`。
+  - `healthy`：其餘情況。
+- **資料品質分數**：`valid ÷（valid + quarantined）`，以資料庫中所有批次的相異訊息計算，重複上傳不影響分數；沒有任何訊息時為 `null`。規格未定義此分數，此為本專案的約定。
+- **事件趨勢**：以最新資料時間所在的小時為最後一桶，往前共 24 個小時桶。
+
+## 使用限制
+
+- RF-AIS 關聯與 AIS 空窗偵測以單一批次檔為範圍，一個檔案應涵蓋一段完整的觀測期間。
+- 模擬器的各個種子共用相同的 MMSI 與日期；為了讓地圖可讀，一個資料庫只匯入一個種子。
+- `station_degraded` 事件尚未偵測。
 
 ## 資料管線與品質報告
 
@@ -162,6 +267,22 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
 - 評估資料全部為合成資料；注入的無 AIS 目標產生在遠離一般船舶活動的區域。這些結果不能用來推估真實資料上的表現。
 - `ais_gap` 與 `implausible_jump` 的分數是迴歸檢查，不是準確度估計：注入的異常與正常行為差距很大。
 
+## 不使用 Docker 啟動
+
+需要的工具同下一節。在兩個終端機分別啟動後端與前端（以 SQLite 保存合成資料）：
+
+```bash
+# 後端：http://127.0.0.1:8000，啟動時自動套用 migration
+PYTHONPATH=.:apps DATABASE_URL=sqlite:///data/local.db \
+  uv run --frozen uvicorn api.main:app --port 8000
+
+# 前端開發伺服器：/api 會代理到 127.0.0.1:8000
+npm --prefix apps/web ci
+npm --prefix apps/web run dev
+```
+
+開啟前端開發伺服器顯示的網址（預設 <http://localhost:5173>）。匯入資料的 `curl` 指令與上文相同，將 `http://localhost:8080` 改為 `http://127.0.0.1:8000`。
+
 ## 不使用 Docker 執行測試
 
 需要 [uv](https://docs.astral.sh/uv/)（Python 3.12）與 Node.js（`^20.19.0` 或 `>=22.12.0`；容器與 CI 使用 24）。
@@ -181,6 +302,7 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run
 # 前端型別檢查與建置
 npm --prefix apps/web ci
 npm --prefix apps/web run typecheck
+npm --prefix apps/web run test
 npm --prefix apps/web run build
 ```
 
