@@ -6,7 +6,7 @@ from api.db import Database
 from api.pipeline import dedupe_validate, normalize
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
-from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
+from api.pipeline.runner import rerun_batch, run_landing, run_pipeline, run_single_stage
 from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
 
 CONFIG = load_pipeline_config()
@@ -103,5 +103,34 @@ def test_failed_stage_rolls_back_and_can_rerun(
 def test_unknown_batch_is_recorded_as_failed(database: Database) -> None:
     with pytest.raises(LookupError):
         run_single_stage(database, "normalize", "batch-missing", CONFIG)
+
+    assert _runs(database) == [("normalize", "failed", 1)]
+
+
+def test_rerun_batch_processes_a_landed_batch_under_one_run_id(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _batch(tmp_path)
+    run_landing(database, batch)
+
+    result = rerun_batch(database, batch.batch_id, CONFIG)
+    expected = table_counts(database)
+    repeated = rerun_batch(database, batch.batch_id, CONFIG)
+
+    assert table_counts(database) == expected
+    for run in (result, repeated):
+        rows = database.fetch_all(
+            "SELECT stage, status FROM pipeline_runs WHERE run_id = ? ORDER BY run_seq",
+            (run.run_id,),
+        )
+        assert [(row["stage"], row["status"]) for row in rows] == [
+            (stage, "success")
+            for stage in ("normalize", "dedupe_validate", "enrich_correlate", "serve")
+        ]
+
+
+def test_rerun_of_unknown_batch_is_rejected(database: Database) -> None:
+    with pytest.raises(LookupError):
+        rerun_batch(database, "batch-missing", CONFIG)
 
     assert _runs(database) == [("normalize", "failed", 1)]

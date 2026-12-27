@@ -23,6 +23,7 @@ from api.pipeline.events import (
 )
 from api.pipeline.messages import StageCounts
 from api.pipeline.queries import (
+    StagePrerequisiteError,
     count_rows,
     in_batch_content,
     require_landed_batch,
@@ -126,7 +127,7 @@ def _require_correlated(database: Database, batch_id: str) -> None:
     )
     if rows:
         owner = rows[0]["batch_id"]
-        raise RuntimeError(
+        raise StagePrerequisiteError(
             f"批次 {owner} 持有的 RF 偵測缺少現行關聯，請先對批次 {owner} 執行 enrich_correlate"
         )
 
@@ -263,7 +264,7 @@ def _load_breaks(database: Database, batch_id: str) -> list[TrackBreak]:
         (batch_id,),
     )
     if any(row["before_raw_id"] is None or row["after_raw_id"] is None for row in rows):
-        raise RuntimeError(
+        raise StagePrerequisiteError(
             f"批次 {batch_id} 的軌跡關聯參照到已移出的 AIS 定位，"
             f"請先對批次 {batch_id} 重跑 enrich_correlate"
         )
