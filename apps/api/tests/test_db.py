@@ -17,6 +17,7 @@ def test_migrations_apply_once(database: Database) -> None:
         "0004_events",
         "0005_event_dispositions",
         "0006_event_dispositions_append_only",
+        "0007_station_events",
     ]
 
 
