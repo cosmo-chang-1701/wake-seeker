@@ -1,0 +1,12 @@
+.system-section {
+  margin-bottom: 1.5rem;
+}
+
+/* 限制說明緊鄰分數呈現，避免合成資料的成績被當成實際效能 */
+.system-limits {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #8a5a00;
+  border-radius: 0.25rem;
+  color: #5c3c00;
+  background: #fff1cc;
+}
