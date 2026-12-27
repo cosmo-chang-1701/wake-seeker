@@ -72,6 +72,17 @@ def test_gap_highest_overlap_is_matched_first() -> None:
     assert (both.tp, both.fp, both.fn) == (2, 0, 0)
 
 
+def test_gap_pairs_are_chosen_by_overlap_not_list_order() -> None:
+    truth = [GapSpan("1", 0, 1000), GapSpan("1", 600, 1600)]
+    # 第一個事件與兩個空窗的重疊為 0.43、0.67，第二個事件只能配第一個空窗（0.5）；
+    # 依清單順序配對會讓第一個事件占走第一個空窗，只剩一組
+    events = [GapSpan("1", 400, 1400), GapSpan("1", 0, 500)]
+
+    score = score_gaps(events, truth, 0.4)
+
+    assert (score.tp, score.fp, score.fn) == (2, 0, 0)
+
+
 def test_gap_with_too_little_overlap() -> None:
     score = score_gaps([GapSpan(GAP.mmsi, 600, 1600)], [GAP], 0.5)
     assert (score.tp, score.fp, score.fn) == (0, 1, 1)

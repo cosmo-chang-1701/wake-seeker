@@ -28,7 +28,7 @@ def build_report(database: Database, batch_id: str, ground_truth_dir: Path) -> d
 
 
 def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
-    truth, unreadable = _find_ground_truth(ground_truth_dir, quality.content_sha256)
+    truth, unreadable = find_ground_truth(ground_truth_dir, quality.content_sha256)
     if truth is None:
         return {
             "status": "no_ground_truth",
@@ -80,7 +80,7 @@ def _compare_events(
     }
 
 
-def _find_ground_truth(
+def find_ground_truth(
     directory: Path, content_sha256: str
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """以批次檔雜湊認定對帳檔，不依賴檔名或亂數種子。
