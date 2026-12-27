@@ -11,6 +11,7 @@ BatchId = Annotated[str, Field(pattern=BATCH_ID_PATTERN)]
 # 落地由匯入端點負責，不在可指定的階段內
 ProcessingStage = Literal["normalize", "dedupe_validate", "enrich_correlate", "serve"]
 RunStatus = Literal["success", "failed"]
+BatchStageState = Literal["success", "failed", "stale", "not_run"]
 
 
 class PipelineRunRequest(BaseModel):
@@ -49,3 +50,22 @@ class RunRecord(BaseModel):
     finished_at: str
     duration_ms: int
     stages: list[StageRecord]
+
+
+class BatchStage(BaseModel):
+    stage: StageName
+    state: BatchStageState
+    # 僅 not_run 沒有任何紀錄值
+    input_count: int | None = None
+    output_count: int | None = None
+    new_count: int | None = None
+    duration_ms: int | None = None
+    finished_at: str | None = None
+
+
+class BatchItem(BaseModel):
+    batch_id: str
+    source_name: str
+    message_count: int
+    landed_at: str
+    stages: list[BatchStage]
