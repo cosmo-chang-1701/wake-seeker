@@ -81,6 +81,11 @@ class PipelineConfig:
     cog_max_exclusive: float
     freq_mhz_min_exclusive: float
     position_uncertainty_m_min_exclusive: float
+    text_max_length: int
+    signal_strength_dbm_min: float
+    signal_strength_dbm_max: float
+    freq_mhz_max: float
+    position_uncertainty_m_max: float
     enrichment: EnrichmentConfig
     correlation: CorrelationConfig
     events: EventConfig

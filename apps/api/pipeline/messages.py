@@ -45,22 +45,28 @@ def is_storable_text(value: str) -> bool:
 
 
 def read_batch_file(path: Path) -> RawBatch:
-    """任一行信封不合法即整批失敗，確保寫入前就擋下。"""
-    content = path.read_bytes()
+    return parse_batch(path.read_bytes(), path.name)
+
+
+def parse_batch(content: bytes, source_name: str) -> RawBatch:
+    """任一行信封不合法即整批失敗，確保寫入前就擋下。
+
+    接受原始位元組而非文字：批次識別與對帳檔比對都以位元組的雜湊為準。
+    """
     try:
         text = content.decode("utf-8")
     except UnicodeDecodeError as error:
-        raise ValueError(f"批次檔 {path.name} 不是 UTF-8 編碼：{error}") from error
+        raise ValueError(f"批次檔 {source_name} 不是 UTF-8 編碼：{error}") from error
     # 不用 splitlines：JSON 字串內可合法出現 U+2028 等字元
     lines = text.split("\n")
     if lines[-1] == "":
         lines.pop()
-    messages = [_parse_envelope(line, path.name, number) for number, line in enumerate(lines, 1)]
+    messages = [_parse_envelope(line, source_name, number) for number, line in enumerate(lines, 1)]
     digest = hashlib.sha256(content).hexdigest()
     return RawBatch(
         batch_id=f"batch-{digest[:16]}",
         content_sha256=digest,
-        source_name=path.name,
+        source_name=source_name,
         messages=messages,
     )
 

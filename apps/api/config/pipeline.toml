@@ -23,6 +23,15 @@ cog_max_exclusive = 360.0
 # 經驗值：頻率與定位不確定度必須大於此值（物理上需為正數）
 freq_mhz_min_exclusive = 0.0
 position_uncertainty_m_min_exclusive = 0.0
+# 經驗值：文字欄位字元數上限；UTF-8 至多 512 位元組，遠低於 PostgreSQL btree 索引約 2.7 KB 的限制
+text_max_length = 128
+# 經驗值：訊號強度的合理範圍（dBm），遠寬於接收機實際值；擋下會使特徵統計溢位的極端值
+signal_strength_dbm_min = -200.0
+signal_strength_dbm_max = 100.0
+# 經驗值：無線電頻譜上緣 300 GHz
+freq_mhz_max = 300000.0
+# 經驗值：定位不確定度超過 100 公里即無定位意義，也避免距離門檻溢位為無限大
+position_uncertainty_m_max = 100000.0
 
 [enrichment]
 # SPEC：30 分鐘

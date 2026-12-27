@@ -129,9 +129,29 @@ def test_counts_do_not_depend_on_ground_truth(
         "seed": None,
         "items": [],
         "events": [],
+        "unreadable_files": [],
     }
     for key in ("sources", "total", "correlation"):
         assert without[key] == with_truth[key]
+
+
+def test_unreadable_files_are_listed_only_without_a_match(
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    (path.parent / "b.json").write_bytes(b"\xff")
+    (path.parent / "a.json").write_text("{broken", encoding="utf-8")
+    (path.parent / "other.json").write_text("[]", encoding="utf-8")
+
+    without = build_report(database, batch.batch_id, path.parent)
+    path.write_text(json.dumps(truth), encoding="utf-8")
+    matched = build_report(database, batch.batch_id, path.parent)
+
+    assert without["reconciliation"]["status"] == "no_ground_truth"
+    assert without["reconciliation"]["unreadable_files"] == ["a.json", "b.json"]
+    assert matched["reconciliation"]["status"] == "matched"
+    assert matched["reconciliation"]["unreadable_files"] == []
 
 
 def test_changed_count_is_reported(

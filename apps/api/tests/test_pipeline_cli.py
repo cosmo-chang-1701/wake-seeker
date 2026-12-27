@@ -7,6 +7,7 @@ import pytest
 from api.db import connect
 from api.pipeline.__main__ import main
 from api.pipeline.messages import read_batch_file
+from api.tests.factories import ais, make_batch, message
 from simulator.output import write_batch
 
 
@@ -90,7 +91,7 @@ def test_json_stdout_holds_only_the_report(
     assert set(report["sources"]) == {"ais", "rf", "heartbeat"}
     assert len(report["total"]) == 10
     assert report["correlation"]["status"] == "available"
-    assert set(report["reconciliation"]) == {"status", "seed", "items", "events"}
+    assert set(report["reconciliation"]) == {"status", "seed", "items", "events", "unreadable_files"}
     assert set(report["reconciliation"]["items"][0]) == {
         "source",
         "metric",
@@ -133,6 +134,24 @@ def test_missing_ground_truth_exits_3(
     assert main(_run_args(simulated, tmp_path / "absent")) == 3
 
     assert "找不到對應的對帳檔" in capsys.readouterr().out
+
+
+def test_broken_ground_truth_is_named_in_both_outputs(
+    database_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    batch = make_batch(tmp_path, [message("ais", ais(), "2026-01-01T00:00:01.000Z")])
+    truth = tmp_path / "truth"
+    truth.mkdir()
+    (truth / "broken.json").write_text("{broken", encoding="utf-8")
+    options = ["--ground-truth-dir", str(truth)]
+
+    assert main(["run", "--file", str(tmp_path / "batch.jsonl"), *options]) == 3
+    assert "無法讀取或解析的對帳檔：broken.json" in capsys.readouterr().out
+
+    assert main(["report", "--batch-id", batch.batch_id, *options, "--json"]) == 3
+    reconciliation = json.loads(capsys.readouterr().out)["reconciliation"]
+    assert reconciliation["status"] == "no_ground_truth"
+    assert reconciliation["unreadable_files"] == ["broken.json"]
 
 
 def test_report_requires_dedupe_after_normalize(
