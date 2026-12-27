@@ -36,10 +36,11 @@ def evaluate_seed(
         database = connect(f"sqlite:///{root / 'eval.db'}")
         try:
             apply_migrations(database)
-            run_pipeline(database, read_batch_file(written.raw_path), pipeline_config)
+            batch = read_batch_file(written.raw_path)
+            run_pipeline(database, batch, pipeline_config)
             # 管線完成後才讀答案，評分資料不可能影響偵測結果
             ground_truth = json.loads(written.ground_truth_path.read_text(encoding="utf-8"))
-            return collect_result(database, seed, ground_truth, gap_min_iou)
+            return collect_result(database, batch.batch_id, seed, ground_truth, gap_min_iou)
         finally:
             database.close()
 

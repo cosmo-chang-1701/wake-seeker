@@ -84,6 +84,15 @@ def test_report_reconciles_and_reimport_changes_nothing(workflow: Workflow) -> N
     assert report == workflow.report
 
 
+def test_evaluation_report_passes_for_every_event_type(workflow: Workflow) -> None:
+    report = _get(workflow.client, "/api/evaluation/report", batch_id=workflow.batch_id)
+
+    assert (report["status"], report["seed"]) == ("available", _SEED)
+    assert {s["event_type"] for s in report["scores"]} == _PRODUCED_TYPES
+    assert all(score["passed"] for score in report["scores"]), report["scores"]
+    assert report["untraceable_events"] == 0
+
+
 def test_every_event_traces_back_to_an_uploaded_payload(workflow: Workflow) -> None:
     # raw_id 的序號即上傳檔的行號（自 1 起），逐筆比對才能抓出指到別行原文的錯接
     payloads = {

@@ -12,6 +12,7 @@ from api.errors import register_error_handlers
 from api.routes import (
     dashboard,
     detections,
+    evaluation,
     events,
     ingest,
     models,
@@ -26,6 +27,7 @@ _API_MODULES = (
     ingest,
     pipeline,
     quality,
+    evaluation,
     vessels,
     detections,
     events,
