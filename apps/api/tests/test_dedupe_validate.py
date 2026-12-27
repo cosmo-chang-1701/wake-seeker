@@ -73,6 +73,18 @@ def test_same_message_in_second_batch_adds_nothing(database: Database, tmp_path:
         ("rf", rf(signal_strength_dbm=10**400), ("out_of_range", "signal_strength_dbm")),
         ("rf", rf(fingerprint_id=7), ("invalid_value", "fingerprint_id")),
         ("rf", rf(event_id=None), ("missing_value", "detection_id")),
+        ("rf", rf(signal_strength_dbm=-200.1), ("out_of_range", "signal_strength_dbm")),
+        ("rf", rf(signal_strength_dbm=100.1), ("out_of_range", "signal_strength_dbm")),
+        ("rf", rf(freq_mhz=300000.1), ("out_of_range", "freq_mhz")),
+        (
+            "rf",
+            rf(position_uncertainty_m=100000.1),
+            ("out_of_range", "position_uncertainty_m"),
+        ),
+        ("ais", ais(ship_type="x" * 129), ("too_long", "ship_type")),
+        ("ais", ais(station_id="x" * 129), ("too_long", "station_id")),
+        ("rf", rf(fingerprint_id="x" * 129), ("too_long", "fingerprint_id")),
+        ("heartbeat", heartbeat(station_id="x" * 129), ("too_long", "station_id")),
         ("heartbeat", heartbeat(status="asleep"), ("invalid_value", "status")),
         ("heartbeat", heartbeat(clock_offset_ms=1.0), ("invalid_value", "clock_offset_ms")),
         ("heartbeat", heartbeat(clock_offset_ms=2**63), ("out_of_range", "clock_offset_ms")),
@@ -93,6 +105,67 @@ def test_quarantine_reasons(
     counts = table_counts(database)
     assert counts["quarantine"] == 1
     assert counts["ais_positions"] + counts["rf_detections"] + counts["station_heartbeats"] == 0
+
+
+def test_oversized_values_do_not_fail_the_batch(database: Database, tmp_path: Path) -> None:
+    messages = [
+        message("ais", ais(), _RECEIVED),
+        message("rf", rf(event_id="x" * 3000), _RECEIVED),
+        message("rf", rf(event_id="RF-HUGE", signal_strength_dbm=1e308), _RECEIVED),
+        message("rf", rf(event_id="RF-OK"), _RECEIVED),
+        message("heartbeat", heartbeat(), _RECEIVED),
+    ]
+    batch = make_batch(tmp_path, messages)
+
+    result = run_pipeline(database, batch, CONFIG)
+
+    assert [stage.stage for stage in result.stages] == [
+        "landing",
+        "normalize",
+        "dedupe_validate",
+        "enrich_correlate",
+        "serve",
+    ]
+    reasons = database.fetch_all(
+        "SELECT reason, field FROM quarantine_reasons ORDER BY raw_id"
+    )
+    assert [(row["reason"], row["field"]) for row in reasons] == [
+        ("too_long", "detection_id"),
+        ("out_of_range", "signal_strength_dbm"),
+    ]
+    counts = table_counts(database)
+    assert (counts["ais_positions"], counts["rf_detections"], counts["station_heartbeats"]) == (
+        1,
+        1,
+        1,
+    )
+
+
+def test_values_on_the_bounds_are_accepted(database: Database, tmp_path: Path) -> None:
+    longest = "港" * CONFIG.text_max_length
+    messages = [
+        message(
+            "rf",
+            rf(
+                event_id=longest,
+                station_id=longest,
+                fingerprint_id=longest,
+                signal_strength_dbm=CONFIG.signal_strength_dbm_min,
+                freq_mhz=CONFIG.freq_mhz_max,
+                position_uncertainty_m=CONFIG.position_uncertainty_m_max,
+            ),
+            _RECEIVED,
+        ),
+        message(
+            "rf",
+            rf(event_id="RF-2", signal_strength_dbm=CONFIG.signal_strength_dbm_max),
+            _RECEIVED,
+        ),
+    ]
+    _run(database, tmp_path, messages)
+
+    counts = table_counts(database)
+    assert (counts["rf_detections"], counts["quarantine"]) == (2, 0)
 
 
 def test_two_missing_fields_and_duplicated_invalid(database: Database, tmp_path: Path) -> None:

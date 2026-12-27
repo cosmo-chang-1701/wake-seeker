@@ -50,13 +50,14 @@ def _integer(minimum: int) -> _Check:
 
 
 def _text(value: object, config: PipelineConfig) -> str | None:
-    ok = isinstance(value, str) and value != "" and is_storable_text(value)
-    return None if ok else "invalid_value"
+    return "invalid_value" if value == "" else _optional_text(value, config)
 
 
 def _optional_text(value: object, config: PipelineConfig) -> str | None:
-    ok = isinstance(value, str) and is_storable_text(value)
-    return None if ok else "invalid_value"
+    if not isinstance(value, str) or not is_storable_text(value):
+        return "invalid_value"
+    # 過長的值會超出索引上限，使整批寫入失敗
+    return "too_long" if len(value) > config.text_max_length else None
 
 
 def _mmsi(value: object, config: PipelineConfig) -> str | None:
@@ -94,12 +95,16 @@ _CHECKS: dict[str, dict[str, _Check]] = {
         "detection_id": _text,
         "timestamp": _timestamp,
         "station_id": _text,
-        "freq_mhz": _number(lambda v, c: v > c.freq_mhz_min_exclusive),
-        "signal_strength_dbm": _number(lambda v, c: True),
+        "freq_mhz": _number(lambda v, c: c.freq_mhz_min_exclusive < v <= c.freq_mhz_max),
+        "signal_strength_dbm": _number(
+            lambda v, c: c.signal_strength_dbm_min <= v <= c.signal_strength_dbm_max
+        ),
         "lat": _LATITUDE,
         "lon": _LONGITUDE,
         "position_uncertainty_m": _number(
-            lambda v, c: v > c.position_uncertainty_m_min_exclusive
+            lambda v, c: c.position_uncertainty_m_min_exclusive
+            < v
+            <= c.position_uncertainty_m_max
         ),
         "fingerprint_id": _optional_text,
     },

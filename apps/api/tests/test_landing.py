@@ -6,7 +6,7 @@ import pytest
 
 from api.db import Database
 from api.pipeline.landing import land_batch
-from api.pipeline.messages import read_batch_file
+from api.pipeline.messages import parse_batch, read_batch_file
 from api.tests.factories import make_batch, message, table_counts
 
 _PAYLOAD = '{ "mmsi" : "999000001",\t"note": "港口\u2028x" }'
@@ -34,6 +34,13 @@ def test_batch_identity_comes_from_file_bytes(tmp_path: Path) -> None:
 
     assert batch.batch_id == f"batch-{digest[:16]}"
     assert batch.source_name == "batch.jsonl"
+
+
+def test_parsing_bytes_matches_reading_the_file(tmp_path: Path) -> None:
+    make_batch(tmp_path, [message("ais", _PAYLOAD, "2026-01-01T00:00:01.000Z")])
+    path = tmp_path / "batch.jsonl"
+
+    assert parse_batch(path.read_bytes(), path.name) == read_batch_file(path)
 
 
 @pytest.mark.parametrize(
