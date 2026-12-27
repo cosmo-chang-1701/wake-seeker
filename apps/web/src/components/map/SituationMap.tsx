@@ -37,6 +37,8 @@ export interface LayerVisibility {
 export interface SituationMapHandle {
   /** 將鍵盤焦點移回事件標記；標記不在畫面上時改移到地圖 */
   focusEvent: (eventId: string) => void;
+  /** 將鍵盤焦點移到船舶標記；標記不在畫面上時改移到地圖 */
+  focusVessel: (mmsi: string) => void;
 }
 
 interface SituationMapProps {
@@ -95,19 +97,20 @@ function addBaseMap(map: L.Map, onFallback: () => void): () => void {
   };
 }
 
-/** 一個可開關的圖層：資料改變時重建內容，開關只負責掛上或移除 */
-function useLayer(
-  context: MapContext | null,
-  visible: boolean,
-  build: (group: L.LayerGroup) => void,
-  dependencies: DependencyList,
-): void {
-  const [group] = useState(() => L.layerGroup());
+/**
+ * map.remove() 不會取消 Leaflet 1.9.4 已排程的計時器，之後執行會讀取已移除的圖層而拋出 TypeError。
+ * 只能透過私有欄位處理；升級 Leaflet 時需重新確認欄位名稱。
+ */
+function cancelPendingZoom(map: L.Map): void {
+  // 縮放動畫結束的回呼（250 ms）在此旗標為 false 時直接返回
+  (map as unknown as { _animatingZoom: boolean })._animatingZoom = false;
+  // 滾輪縮放的防抖計時器
+  clearTimeout((map.scrollWheelZoom as unknown as { _timer?: number })._timer);
+}
 
-  useEffect(() => {
-    group.clearLayers();
-    build(group);
-  }, dependencies);
+/** 可開關的圖層群組，開關只負責掛上或移除 */
+function useLayerGroup(context: MapContext | null, visible: boolean): L.LayerGroup {
+  const [group] = useState(() => L.layerGroup());
 
   useEffect(() => {
     if (context === null || !visible) {
@@ -118,6 +121,22 @@ function useLayer(
       group.remove();
     };
   }, [context, group, visible]);
+  return group;
+}
+
+/** 資料改變時整層重建的圖層 */
+function useLayer(
+  context: MapContext | null,
+  visible: boolean,
+  build: (group: L.LayerGroup) => void,
+  dependencies: DependencyList,
+): void {
+  const group = useLayerGroup(context, visible);
+
+  useEffect(() => {
+    group.clearLayers();
+    build(group);
+  }, dependencies);
 }
 
 function markSelected(marker: L.Marker, selected: boolean): void {
@@ -160,6 +179,10 @@ export function SituationMap({
       const marker = eventMarkers.current.get(eventId)?.getElement();
       (marker ?? containerRef.current)?.focus();
     },
+    focusVessel(mmsi) {
+      const marker = vesselMarkers.current.get(mmsi)?.getElement();
+      (marker ?? containerRef.current)?.focus();
+    },
   }));
 
   useEffect(() => {
@@ -181,6 +204,7 @@ export function SituationMap({
     return () => {
       observer?.disconnect();
       removeBaseMap();
+      cancelPendingZoom(map);
       map.remove();
     };
   }, []);
@@ -263,7 +287,6 @@ export function SituationMap({
     context,
     visibility.events,
     (group) => {
-      eventMarkers.current.clear();
       for (const item of describeEvents(events)) {
         if (item.uncertaintyRadiusM !== null) {
           L.circle(item.position, {
@@ -275,19 +298,52 @@ export function SituationMap({
             className: "map-uncertainty",
           }).addTo(group);
         }
+      }
+    },
+    [events],
+  );
+
+  // 事件標記依 event_id 沿用而不重建：移除元素會遺失鍵盤焦點，重新聚焦又會讓 Leaflet 平移視角
+  const eventGroup = useLayerGroup(context, visibility.events);
+  useEffect(() => {
+    const items = describeEvents(events);
+    const listed = new Set(items.map((item) => item.eventId));
+    for (const [eventId, marker] of eventMarkers.current) {
+      if (!listed.has(eventId)) {
+        const element = marker.getElement();
+        // 圖層隱藏時 getElement() 回傳 null（型別宣告只寫 undefined），需以真值判斷
+        if (element && element === document.activeElement) {
+          containerRef.current?.focus();
+        }
+        eventGroup.removeLayer(marker);
+        eventMarkers.current.delete(eventId);
+      }
+    }
+    for (const item of items) {
+      const icon = shapeIcon(`map-shape map-shape-${item.shape}`, 0, item.offset);
+      const existing = eventMarkers.current.get(item.eventId);
+      if (existing === undefined) {
         const marker = L.marker(item.position, {
-          icon: shapeIcon(`map-shape map-shape-${item.shape}`),
+          icon,
           title: item.title,
           // 事件是處置對象，重疊時需壓在船舶之上
           zIndexOffset: 1000,
         });
         onActivate(marker, () => callbacks.current.onSelectEvent(item.eventId));
-        marker.addTo(group);
+        marker.addTo(eventGroup);
         eventMarkers.current.set(item.eventId, marker);
+      } else {
+        existing.setLatLng(item.position);
+        // setIcon 沿用同一個 div，但不會更新其 title
+        existing.setIcon(icon);
+        existing.options.title = item.title;
+        const element = existing.getElement();
+        if (element) {
+          element.title = item.title;
+        }
       }
-    },
-    [events],
-  );
+    }
+  }, [events]);
 
   // 選取狀態直接改 class，重建標記會讓鍵盤焦點遺失
   useEffect(() => {

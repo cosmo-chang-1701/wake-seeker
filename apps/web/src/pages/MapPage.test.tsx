@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import L from "leaflet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DispositionRequest, EventDetail, EventSummary, TrackPoint } from "../api/types";
@@ -71,8 +72,23 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
-function startServer({ failVessels = false } = {}) {
-  const server = { urls: [] as string[], posted: [] as DispositionRequest[], status: summary.status };
+interface ServerOptions {
+  failVessels?: boolean;
+  /** 指定後，第二次起的事件清單要等呼叫 releaseEvents 才回應 */
+  reloadedEvents?: (current: EventSummary) => EventSummary[];
+}
+
+function startServer({ failVessels = false, reloadedEvents }: ServerOptions = {}) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const server = {
+    urls: [] as string[],
+    posted: [] as DispositionRequest[],
+    status: summary.status,
+    releaseEvents: () => act(async () => release()),
+  };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method === "POST") {
       const body = JSON.parse(String(init.body)) as DispositionRequest;
@@ -106,7 +122,13 @@ function startServer({ failVessels = false } = {}) {
     if (url.startsWith("/api/events/")) {
       return json({ ...detail, status: server.status });
     }
-    return json({ items: [{ ...summary, status: server.status }], total: 1 });
+    const current = { ...summary, status: server.status };
+    let items = [current];
+    if (reloadedEvents !== undefined && eventListRequests(server.urls).length > 1) {
+      await held;
+      items = reloadedEvents(current);
+    }
+    return json({ items, total: items.length });
   });
   return server;
 }
@@ -155,10 +177,73 @@ describe("態勢地圖頁", () => {
     expect(server.posted).toHaveLength(1);
     expect(screen.getByRole("region", { name: "事件明細" })).toBeDefined();
 
-    // 事件重新載入後標記已重建，焦點須回到畫面上的那一個
+    // 事件重新載入後，焦點須回到畫面上的那一個標記
     fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
     expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /事件，已確認.*evt-1/ }));
+  });
+
+  async function disposeFirstEvent() {
+    fireEvent.click(await screen.findByRole("button", { name: /evt-1/ }));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    fireEvent.click(await within(panel).findByRole("radio", { name: "已確認" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "送出處置" }));
+    await within(panel).findByText(/已記錄處置：已確認/);
+    return panel;
+  }
+
+  it("關閉明細後事件才重新載入，焦點仍在同一事件的標記上", async () => {
+    const server = startServer({ reloadedEvents: (current) => [current] });
+    renderPage();
+    const panel = await disposeFirstEvent();
+    fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
+    await server.releaseEvents();
+    const marker = await screen.findByRole("button", { name: /事件，已確認.*evt-1/ });
+    expect(document.activeElement).toBe(marker);
+  });
+
+  it("焦點所在的事件重新載入後消失，焦點改到地圖", async () => {
+    const server = startServer({ reloadedEvents: () => [] });
+    renderPage();
+    const panel = await disposeFirstEvent();
+    fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
+    await server.releaseEvents();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /evt-1/ })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "海域態勢圖" }));
+  });
+
+  it("焦點在他處時重新載入不搶焦點，也不移動地圖", async () => {
+    const create = vi.spyOn(L, "map");
+    // 新位置遠在畫面外，標記若被聚焦就會平移地圖
+    const server = startServer({ reloadedEvents: (current) => [{ ...current, lat: 30 }] });
+    renderPage();
+    await disposeFirstEvent();
+    const map = create.mock.results[0].value as L.Map;
+    const center = map.getCenter();
+    const layer = screen.getByRole("checkbox", { name: "航跡" });
+    layer.focus();
+    await server.releaseEvents();
+    await screen.findByRole("button", { name: /事件，已確認.*evt-1/ });
+    expect(document.activeElement).toBe(layer);
+    expect(map.getCenter()).toEqual(center);
+  });
+
+  it("清除航跡後焦點移到該船舶標記", async () => {
+    startServer();
+    renderPage();
+    const marker = await screen.findByRole("button", { name: /船舶 416000001/ });
+    fireEvent.click(marker);
+    fireEvent.click(screen.getByRole("button", { name: "清除航跡" }));
+    expect(document.activeElement).toBe(marker);
+  });
+
+  it("船舶圖層關閉時清除航跡，焦點移到地圖", async () => {
+    startServer();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "船舶" }));
+    fireEvent.click(screen.getByRole("button", { name: "清除航跡" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "海域態勢圖" }));
   });
 
   it("事件圖層關閉時關閉明細，焦點回到地圖", async () => {
