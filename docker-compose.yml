@@ -1,5 +1,27 @@
 # 不設定 name 與 container_name，讓不同工作目錄的堆疊彼此隔離
 # 預設值僅供本機開發，使未建立 .env 時也能啟動
+# api 與 demo-data 共用同一套建置與執行設定，避免兩邊各自修改而不一致
+x-api-base: &api-base
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  # 以本機使用者的 UID/GID 執行（仍非 root），才能寫入掛載目錄，產出檔案也歸本機使用者所有
+  user: "${APP_UID:-1000}:${APP_GID:-1000}"
+  volumes:
+    # run --rm 的容器結束即丟棄檔案系統，原始批次與對帳檔需保存在本機
+    - ./data/raw:/app/data/raw
+    - ./data/ground_truth:/app/data/ground_truth
+
+x-api-environment: &api-environment
+  # 連線資訊以 PG* 變數個別傳入，密碼含特殊字元時不需做網址跳脫
+  DATABASE_URL: postgresql://
+  # 測試僅使用臨時 schema，結束即刪除，不會動到正式資料表
+  TEST_DATABASE_URL: postgresql://
+  PGHOST: db
+  PGUSER: ${POSTGRES_USER:-harbor}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+  PGDATABASE: ${POSTGRES_DB:-harbor_signal}
+
 services:
   db:
     image: postgres:17-alpine
@@ -18,24 +40,8 @@ services:
       retries: 20
 
   api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    # 以本機使用者的 UID/GID 執行（仍非 root），才能寫入掛載目錄，產出檔案也歸本機使用者所有
-    user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    volumes:
-      # run --rm 的容器結束即丟棄檔案系統，原始批次與對帳檔需保存在本機
-      - ./data/raw:/app/data/raw
-      - ./data/ground_truth:/app/data/ground_truth
-    environment:
-      # 連線資訊以 PG* 變數個別傳入，密碼含特殊字元時不需做網址跳脫
-      DATABASE_URL: postgresql://
-      # 測試僅使用臨時 schema，結束即刪除，不會動到正式資料表
-      TEST_DATABASE_URL: postgresql://
-      PGHOST: db
-      PGUSER: ${POSTGRES_USER:-harbor}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
-      PGDATABASE: ${POSTGRES_DB:-harbor_signal}
+    <<: *api-base
+    environment: *api-environment
     depends_on:
       db:
         condition: service_healthy
@@ -49,6 +55,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  demo-data:
+    <<: *api-base
+    command: ["python", "-m", "api.demo"]
+    environment:
+      <<: *api-environment
+      # 不加冒號：明確設為空字串時保持空值，藉此停用載入
+      DEMO_SEED: ${DEMO_SEED-42}
+    depends_on:
+      api:
+        condition: service_healthy
+    # 一次性工作，結束後不重啟
+    restart: "no"
 
   web:
     build:
