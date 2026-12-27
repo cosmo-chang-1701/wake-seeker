@@ -6,17 +6,16 @@
 
 ## 目前狀態
 
-已完成里程碑 M1、M2 與 M3：
+已完成里程碑 M1 至 M4：
 
 - 模擬器：以固定亂數種子產生 24 小時合成批次（含異常注入）與 ground truth 對帳檔。
 - 管線：Landing、Normalize、Dedupe & Validate、Enrich & Correlate、Serve 五個階段；不合格資料移入 `quarantine`。
 - 事件：`dark_target`、`ais_gap`、`implausible_jump` 候選事件（系統只提出候選，不自動處置），以及規則式分類器與推論紀錄。
 - 品質報告：可由命令列或 API 取得，並與 ground truth 對帳。
-- 評估腳本：以多個種子量測事件偵測的 precision 與 recall。
+- 評估：多種子評估腳本量測事件偵測的 precision 與 recall，API 另提供單一批次的評估報告。
 - `api`：REST API，涵蓋匯入、管線執行、查詢與人工處置。
-- `web`：工作台的態勢地圖與事件清單，可處置事件並查閱稽核紀錄。
-
-尚未完成（M4）：態勢總覽、資料管線頁與系統狀態頁。
+- `web`：工作台的態勢總覽（首頁）、態勢地圖、事件清單、資料管線與系統狀態五個頁面。
+- 交付：`docker compose up --build` 一鍵啟動並自動載入示範用合成資料；CI 驗證測試、建置與啟動。
 
 完整需求與里程碑見 [docs/SPEC.md](docs/SPEC.md)。
 
@@ -45,7 +44,7 @@ docker compose run --rm api python -m simulator --seed 42  # 產生合成資料
 docker compose run --rm api python -m eval.run             # 執行評估報告
 ```
 
-啟動後開啟 <http://localhost:8080>。如需改用其他 port，可設定 `WEB_PORT`：
+啟動後開啟 <http://localhost:8080>，首頁為態勢總覽；示範用合成資料的載入方式見下節。如需改用其他 port，可設定 `WEB_PORT`：
 
 ```bash
 WEB_PORT=9090 docker compose up --build
@@ -55,9 +54,37 @@ WEB_PORT=9090 docker compose up --build
 
 `data/raw/` 與 `data/ground_truth/` 會掛載至 `api` 容器，模擬器寫出的批次與對帳檔可直接在本機查看。容器預設以 UID/GID `1000` 執行；若 `id -u` 的結果不是 1000，請在 `.env` 設定 `APP_UID` 與 `APP_GID`。
 
-## 將資料匯入工作台
+## 啟動時自動載入的示範資料
 
-以下資料皆為合成資料。系統啟動後（`docker compose up --build`），在另一個終端機依序執行：
+`docker compose up --build` 啟動後，一次性服務 `demo-data` 會在 `api` 健康後檢查資料庫：若為空，就以亂數種子 `DEMO_SEED`（預設 `42`）產生合成資料並執行完整管線，同時寫出兩個檔案：
+
+- `data/raw/seed-42.jsonl`：合成原始批次。
+- `data/ground_truth/seed-42.json`：對帳檔，品質報告對帳與評估報告需要它。
+
+檔名中的數字隨種子而變。載入完成前工作台是空的；若一直沒有資料，請查看 `docker compose logs demo-data`。資料庫已有其他資料時不會載入。
+
+背景啟動可用 `docker compose up --build -d`。請不要加上不指定服務的 `--wait`：`demo-data` 執行完即結束，Compose 可能因此回報失敗。
+
+停用自動載入（空字串）或改用其他種子：
+
+```bash
+DEMO_SEED= docker compose up --build    # 停用
+DEMO_SEED=7 docker compose up --build   # 改用種子 7
+```
+
+也可寫在 `.env`。**切換種子需要空的資料庫**，已載入資料時改 `DEMO_SEED` 不會有任何作用。下列指令會刪除資料庫 volume，**本機資料庫內的所有資料（含匯入批次、事件處置與稽核紀錄）都會消失**：
+
+```bash
+docker compose down -v
+```
+
+若本機使用者的 UID 不是 `1000` 且未設定 `APP_UID`／`APP_GID`，資料仍會載入資料庫，但上述兩個檔案寫不進 `data/`，品質報告對帳與評估報告因此無法使用。依[標準指令](#標準指令)一節設定後重新執行 `docker compose up --build`，即會補回檔案。
+
+不使用 Docker 啟動時不會自動載入資料。
+
+## 匯入自己的批次
+
+示範資料之外的批次可經 API 手動匯入。以下以合成資料示範；因一個資料庫建議只放一個種子，請先以 `DEMO_SEED= docker compose up --build` 在空資料庫上啟動，再於另一個終端機依序執行：
 
 ```bash
 # 1. 產生合成批次（寫到 data/raw/seed-42.jsonl）
@@ -77,21 +104,23 @@ curl -H 'Content-Type: application/json' \
 curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 ```
 
-最後開啟 <http://localhost:8080> 使用工作台。上傳必須用 `--data-binary`（`-d` 會移除換行）。重複上傳同一檔案不會新增資料（回應的 `new_count` 為 0）。
+最後開啟 <http://localhost:8080> 使用工作台。自己的批次沒有對應的對帳檔時，品質報告仍可取得，但對帳狀態為 `no_ground_truth`。上傳必須用 `--data-binary`（`-d` 會移除換行）。重複上傳同一檔案不會新增資料（回應的 `new_count` 為 0）。
 
 也可以不經 API，改用命令列執行管線，見[資料管線與品質報告](#資料管線與品質報告)。
 
 ## REST API
 
-路徑以 `/api` 開頭者由 `web` 服務反向代理到後端。回應為 JSON。標示「擴充」的三個端點不在 [docs/spec/06-rest-api.md](docs/spec/06-rest-api.md) 的清單中。
+路徑以 `/api` 開頭者由 `web` 服務反向代理到後端。回應為 JSON。標示「擴充」的五個端點不在 [docs/spec/06-rest-api.md](docs/spec/06-rest-api.md) 的清單中。
 
 | 方法與路徑 | 說明 | 參數 |
 |---|---|---|
 | `GET /healthz` | 健康檢查（僅在 `api` 服務上，`web` 不代理） | |
 | `POST /api/ingest/batch` | 匯入原始訊息批次（只做落地），回傳 `batch_id` | 內容為 JSONL，`Content-Type: application/x-ndjson`，上限 50 MiB；`source_name` |
 | `POST /api/pipeline/run` | 對已匯入的批次執行管線，回傳 `run_id` | JSON：`batch_id`、`stage`（選填） |
-| `GET /api/pipeline/runs` | 管線執行紀錄與各階段筆數、耗時 | `batch_id`、`limit`、`offset` |
+| `GET /api/pipeline/runs` | 管線執行紀錄與各階段筆數、耗時；失敗訊息僅回傳可公開的內容 | `batch_id`、`limit`、`offset` |
+| `GET /api/batches`（擴充） | 已匯入批次與各階段最新狀態（`success`、`failed`、`stale`、`not_run`），新者在前 | `limit`（1–200，預設 20）、`offset` |
 | `GET /api/quality/report` | 批次品質報告與對帳結果 | `batch_id`（必填） |
+| `GET /api/evaluation/report`（擴充） | 單一批次的事件偵測評估（合成資料）：各事件類型的 TP、FP、FN、precision、recall 與是否達門檻；沒有對帳檔時 `status` 為 `no_ground_truth` | `batch_id`（必填） |
 | `GET /api/vessels` | 船舶清單與最新位置 | |
 | `GET /api/vessels/{mmsi}/track` | 船舶軌跡（含品質標記） | `from`、`to` |
 | `GET /api/detections`（擴充） | RF 偵測與其關聯結果 | `from`、`to`、`correlation_status`、`limit`、`offset` |
@@ -129,8 +158,11 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 
 全部頁面都標示「合成資料」。
 
-- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。地圖只載入最新的 500 筆 RF 偵測；尚未完成關聯的偵測顯示為「尚未關聯」。
-- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成、AIS 軌跡片段與稽核軌跡。
+- **態勢總覽**（`#/overview`，首頁）：監測船舶數、待確認事件、感測站健康與資料品質分數等指標卡、事件趨勢圖，以及待處理事件的快速跳轉。
+- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。地圖只載入最新的 500 筆 RF 偵測；尚未完成關聯的偵測顯示為「尚未關聯」。（`#/map`）
+- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成、AIS 軌跡片段與稽核軌跡。（`#/events`）
+- **資料管線**（`#/pipeline`）：批次清單、各階段筆數與耗時、品質報告對帳結果、`quarantine` 隔離資料檢視，以及單階段重跑。
+- **系統狀態**（`#/system`）：感測站心跳與時鐘偏移、模型版本與推論統計，以及合成資料的評估報告（precision／recall）。
 - **示範角色**：頁首可切換值班操作員、資料工程師、系統管理員。角色只會記錄在稽核紀錄中，不是權限控管；系統沒有帳號與登入，請勿對外公開服務。
 
 地圖底圖的圖磚取自 OpenStreetMap，需要瀏覽器能連上網際網路；圖磚無法載入時改顯示經緯度格線。
@@ -157,6 +189,7 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 - RF-AIS 關聯與 AIS 空窗偵測以單一批次檔為範圍，一個檔案應涵蓋一段完整的觀測期間。
 - 模擬器的各個種子共用相同的 MMSI 與日期；為了讓地圖可讀，一個資料庫只匯入一個種子。
 - `station_degraded` 事件尚未偵測。
+- 頁面與 `GET /api/evaluation/report` 的評估只涵蓋一個批次；是否通過多種子門檻以 `python -m eval.run` 為準。
 
 ## 資料管線與品質報告
 
@@ -266,6 +299,17 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
 
 - 評估資料全部為合成資料；注入的無 AIS 目標產生在遠離一般船舶活動的區域。這些結果不能用來推估真實資料上的表現。
 - `ais_gap` 與 `implausible_jump` 的分數是迴歸檢查，不是準確度估計：注入的異常與正常行為差距很大。
+
+## 持續整合
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) 在推送到 `main` 與 pull request 時執行（資料皆為合成資料）：
+
+- `backend`：分三個分片平行執行 `pytest`，每個分片都帶 PostgreSQL 服務，工作上限 6 分鐘。
+  - `core`：排除另外兩個分片後的所有測試。
+  - `reconcile`：`apps/api/tests/test_reconcile.py`。
+  - `simulator-eval`：`apps/simulator` 與 `eval` 的測試，並執行 `python -m eval.run` 多種子關卡。
+- `frontend`：型別檢查、測試與建置。
+- `images`：在 3 分鐘上限內執行 `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件出現，確認該批次對帳結果為 `matched` 且首頁可開啟；之後執行 `docker compose build`。失敗時印出 Compose 日誌。
 
 ## 不使用 Docker 啟動
 

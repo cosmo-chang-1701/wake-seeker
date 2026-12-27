@@ -64,12 +64,9 @@ def _mismatches(report: dict[str, Any]) -> list[dict[str, Any]]:
     return [item for item in report["reconciliation"]["items"] if not item["matched"]]
 
 
-@pytest.mark.parametrize("seed", _SEEDS)
-def test_simulator_output_reconciles(database: Database, simulated: Path, seed: int) -> None:
-    if seed != 42:
-        _skip_on_postgresql(database, "其他種子只差在資料內容，由 SQLite 驗證")
-    batch = _load(database, simulated, seed)
-
+def _assert_simulator_batch_reconciles(
+    database: Database, batch: RawBatch, simulated: Path, seed: int
+) -> None:
     report = build_report(database, batch.batch_id, simulated / "ground_truth")
 
     _assert_matched(report, seed)
@@ -88,6 +85,21 @@ def test_simulator_output_reconciles(database: Database, simulated: Path, seed: 
         assert entry["detected"] > 0
         assert entry["detected"] == report["correlation"]["events"][name]
         assert entry["difference"] == entry["detected"] - entry["injected"]
+
+
+def test_default_seed_reconciles(loaded: tuple[Database, RawBatch], simulated: Path) -> None:
+    # 兩種方言都要驗證；沿用 loaded 的匯入結果，省去在 PostgreSQL 上再匯入一次
+    database, batch = loaded
+
+    _assert_simulator_batch_reconciles(database, batch, simulated, 42)
+
+
+@pytest.mark.parametrize("seed", [seed for seed in _SEEDS if seed != 42])
+def test_simulator_output_reconciles(database: Database, simulated: Path, seed: int) -> None:
+    _skip_on_postgresql(database, "其他種子只差在資料內容，由 SQLite 驗證")
+    batch = _load(database, simulated, seed)
+
+    _assert_simulator_batch_reconciles(database, batch, simulated, seed)
 
 
 def test_running_the_same_batch_twice_gives_an_identical_report(
