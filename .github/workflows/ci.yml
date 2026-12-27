@@ -10,7 +10,25 @@ permissions:
 
 jobs:
   backend:
+    name: backend (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    # 分片後每個工作應遠低於此上限；超過代表測試耗時退化
+    timeout-minutes: 6
+    strategy:
+      # 某一分片失敗時仍跑完其他分片，一次看到所有失敗
+      fail-fast: false
+      matrix:
+        include:
+          # core 以排除法定義，新增的測試檔不會被漏掉
+          - shard: core
+            args: >-
+              --ignore=apps/api/tests/test_reconcile.py
+              --ignore=apps/simulator
+              --ignore=eval/tests
+          - shard: reconcile
+            args: apps/api/tests/test_reconcile.py
+          - shard: simulator-eval
+            args: apps/simulator eval
     services:
       postgres:
         image: postgres:17-alpine
@@ -36,7 +54,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install uv==0.10.12
-      - run: uv run --frozen pytest --durations=25
+      - run: uv run --frozen pytest --durations=25 ${{ matrix.args }}
+      # pytest 只驗證評估腳本本身；多種子的通過門檻要實際執行才會檢查
+      - if: matrix.shard == 'simulator-eval'
+        run: uv run --frozen python -m eval.run
+        env:
+          PYTHONPATH: .:apps
 
   frontend:
     runs-on: ubuntu-latest
@@ -58,4 +81,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # 在全新環境驗證一鍵啟動：建置也算在時限內，故不可先行建置
+      - name: 啟動完整系統並確認合成資料可用
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          # demo-data 要寫入掛載的 data/ 目錄，須以 runner 本身的 UID/GID 執行
+          APP_UID="$(id -u)"
+          APP_GID="$(id -g)"
+          export APP_UID APP_GID
+          # 不用 --wait：demo-data 是一次性服務，正常結束也可能被判為失敗
+          docker compose up --build --detach
+          base=http://localhost:8080
+          get() { curl --fail --silent --show-error --max-time 10 "$base$1"; }
+          # 事件寫入後 serve 階段的紀錄才落地，兩者都成立才能查品質報告
+          until total="$(get /api/events | jq -er '.total')" && [ "$total" -gt 0 ] &&
+            batch_id="$(get /api/batches | jq -er '.items[0]
+              | select(any(.stages[]; .stage == "serve" and .state == "success"))
+              | .batch_id')"; do
+            sleep 2
+          done
+          status="$(get "/api/quality/report?batch_id=$batch_id" | jq -er '.reconciliation.status')"
+          echo "events=$total batch_id=$batch_id reconciliation=$status"
+          [ "$status" = matched ]
+          get / | grep 'id="root"' > /dev/null
       - run: docker compose build
+      - if: failure()
+        run: docker compose logs --no-color
