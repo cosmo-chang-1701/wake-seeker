@@ -11,6 +11,7 @@ from api.dependencies import get_database
 from api.errors import ApiError
 from api.pipeline.queries import (
     StagePrerequisiteError,
+    in_batch_content,
     require_landed_batch,
     require_stages_current,
 )
@@ -47,6 +48,7 @@ def evaluation_report(
     # 階段檢查與評分須看到同一份資料，避免評到重跑中的結果
     with database.snapshot():
         _require_processed(database, batch_id)
+        _require_owners_processed(database, batch_id)
         document, unreadable = find_ground_truth(
             ground_truth_dir, _content_sha256(database, batch_id)
         )
@@ -66,6 +68,25 @@ def _require_processed(database: Database, batch_id: str) -> None:
         # 共用檢查的訊息以品質報告為對象，此處改用評估報告的說法
         message = f"批次 {batch_id} 的管線階段尚未全部成功或已過期，請重跑管線後再取得評估報告"
         raise ApiError(409, "stage_prerequisite", message) from None
+
+
+def _require_owners_processed(database: Database, batch_id: str) -> None:
+    """共用內容的事件只由持有批次寫入，持有批次未就緒時本批次會把這些事件誤算為漏報。"""
+    rows = database.fetch_all(
+        "SELECT DISTINCT batch_id FROM raw_messages"
+        f" WHERE {in_batch_content('raw_id')} AND batch_id <> ? ORDER BY batch_id",
+        (batch_id, batch_id),
+    )
+    for row in rows:
+        owner = str(row["batch_id"])
+        try:
+            require_stages_current(database, owner, _STAGES)
+        except StagePrerequisiteError:
+            message = (
+                f"批次 {owner} 持有本批次的部分內容，其管線階段尚未全部成功或已過期，"
+                "請重跑該批次的管線後再取得評估報告"
+            )
+            raise ApiError(409, "stage_prerequisite", message) from None
 
 
 def _content_sha256(database: Database, batch_id: str) -> str:

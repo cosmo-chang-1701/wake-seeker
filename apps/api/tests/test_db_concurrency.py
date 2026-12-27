@@ -7,12 +7,15 @@ from pathlib import Path
 
 import pytest
 
+from api import dispositions
 from api.db import Database, connect
+from api.errors import ApiError
 from api.pipeline import runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import PipelineBusyError, run_landing, run_pipeline
-from api.tests.factories import ais, make_batch, message
+from api.schemas.events import DispositionRecord, DispositionRequest
+from api.tests.factories import ais, make_batch, message, rf
 
 CONFIG = load_pipeline_config()
 _INSERT = "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)"
@@ -128,3 +131,63 @@ def test_sqlite_connection_works_in_another_thread(database: Database) -> None:
     thread.join()
 
     assert results == [_total(database)]
+
+
+def test_overlapping_dispositions_let_exactly_one_win(
+    database: Database, other: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    received = "2026-01-01T00:00:05.000Z"
+    dark = rf(timestamp="2026-01-01T05:00:00Z", signal_strength_dbm=-70.0)
+    messages = [message("ais", ais(), received), message("rf", dark, received)]
+    run_pipeline(database, make_batch(tmp_path, messages), CONFIG)
+    event_id = str(database.fetch_all("SELECT event_id FROM events")[0]["event_id"])
+
+    paused, resume, second_started = threading.Event(), threading.Event(), threading.Event()
+    insert_record = dispositions._insert_record
+
+    def pause_first(
+        connection: Database, target: str, request: DispositionRequest
+    ) -> DispositionRecord:
+        if connection is database:
+            paused.set()
+            assert resume.wait(10)
+        return insert_record(connection, target, request)
+
+    monkeypatch.setattr(dispositions, "_insert_record", pause_first)
+    outcomes: dict[str, str] = {}
+
+    def dispose(connection: Database, status: str) -> None:
+        request = DispositionRequest.model_validate(
+            {"status": status, "expected_status": "pending", "operator_role": "duty_operator"}
+        )
+        if connection is other:
+            second_started.set()
+        try:
+            dispositions.record_disposition(connection, event_id, request)
+            outcomes[status] = "success"
+        except ApiError as error:
+            outcomes[status] = f"{error.status_code} {error.code}"
+
+    first = threading.Thread(target=dispose, args=(database, "confirmed"))
+    second = threading.Thread(target=dispose, args=(other, "false_positive"))
+    first.start()
+    try:
+        assert paused.wait(10)
+        second.start()
+        assert second_started.wait(10)
+        # 第一筆尚未提交時第二筆必須被擋住，否則兩者並未真正重疊
+        second.join(0.5)
+        assert second.is_alive()
+    finally:
+        resume.set()
+        first.join(10)
+        if second.ident is not None:
+            second.join(10)
+
+    assert outcomes == {"confirmed": "success", "false_positive": "409 event_status_conflict"}
+    assert database.fetch_all("SELECT status FROM events WHERE event_id = ?", (event_id,)) == [
+        {"status": "confirmed"}
+    ]
+    assert database.fetch_all("SELECT new_status FROM event_dispositions") == [
+        {"new_status": "confirmed"}
+    ]

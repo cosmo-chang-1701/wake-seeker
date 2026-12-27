@@ -8,6 +8,7 @@ import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from api import db
 from api.db import Database, connect
 from api.dependencies import get_database, get_pipeline_config, get_service_config
 from api.errors import ApiError
@@ -41,6 +42,14 @@ def _app_with_temporary_routes() -> FastAPI:
     def use_database(database: Annotated[Database, Depends(get_database)]) -> str:
         # 只讀屬性不查詢：SQLite 連線尚不可跨執行緒
         return database.dialect
+
+    @app.get("/temporary/write")
+    def write(database: Annotated[Database, Depends(get_database)]) -> None:
+        database.execute("CREATE TABLE temporary_write (id INTEGER)")
+
+    @app.get("/temporary/operational-error")
+    def fail_query(database: Annotated[Database, Depends(get_database)]) -> None:
+        database.fetch_all("SELECT * FROM missing_table_7f3a")
 
     return app
 
@@ -110,6 +119,40 @@ def test_unreachable_database_returns_503_without_url(
     assert response.json()["error"]["code"] == "database_unavailable"
     for fragment in (url, _SECRET, "127.0.0.1", str(port)):
         assert fragment not in response.text
+
+
+def test_locked_sqlite_returns_503_without_driver_text(
+    temporary_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "busy.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path}")
+    monkeypatch.setattr(db, "SQLITE_BUSY_TIMEOUT_S", 0.05)
+    holder = sqlite3.connect(path, isolation_level=None)
+    try:
+        holder.execute("BEGIN IMMEDIATE")
+        response = temporary_client.get("/temporary/write")
+    finally:
+        holder.close()
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "database_unavailable"
+    assert "忙碌" in response.json()["error"]["message"]
+    assert "locked" not in response.text
+
+
+def test_other_sqlite_operational_error_stays_500_and_reaches_the_server(
+    temporary_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'broken.db'}")
+
+    response = temporary_client.get("/temporary/operational-error")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "missing_table" not in response.text
+    # 例外須繼續往伺服器拋出，才會記入日誌
+    with pytest.raises(sqlite3.OperationalError, match="missing_table"):
+        TestClient(temporary_client.app).get("/temporary/operational-error")
 
 
 def test_get_database_closes_the_connection(

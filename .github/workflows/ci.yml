@@ -94,8 +94,22 @@ jobs:
           docker compose up --build --detach
           base=http://localhost:8080
           get() { curl --fail --silent --show-error --max-time 10 "$base$1"; }
+          # demo-data 失敗後資料永遠不會齊全，不必等到逾時；容器尚未建立不算失敗
+          check_demo() {
+            local container state
+            container="$(docker compose ps --all --quiet demo-data)"
+            [ -n "$container" ] || return 0
+            state="$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$container")"
+            case "$state" in
+              "exited 0") ;;
+              "exited "*)
+                echo "demo-data 載入失敗（ExitCode ${state#exited }）"
+                exit 1
+                ;;
+            esac
+          }
           # 事件寫入後 serve 階段的紀錄才落地，兩者都成立才能查品質報告
-          until total="$(get /api/events | jq -er '.total')" && [ "$total" -gt 0 ] &&
+          until check_demo && total="$(get /api/events | jq -er '.total')" && [ "$total" -gt 0 ] &&
             batch_id="$(get /api/batches | jq -er '.items[0]
               | select(any(.stages[]; .stage == "serve" and .state == "success"))
               | .batch_id')"; do
