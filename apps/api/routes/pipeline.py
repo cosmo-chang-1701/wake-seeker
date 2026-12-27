@@ -1,10 +1,12 @@
-"""管線執行與執行紀錄端點。"""
+"""管線執行、執行紀錄與批次清單端點。"""
 
 import logging
+import re
 from typing import Annotated, Any, get_args
 
 from fastapi import APIRouter, Depends, Query
 
+from api.batch_queries import list_batches
 from api.db import Database
 from api.dependencies import get_database, get_pipeline_config
 from api.errors import ApiError
@@ -19,6 +21,7 @@ from api.pipeline.runner import (
 from api.schemas.common import ItemList
 from api.schemas.pipeline import (
     BATCH_ID_PATTERN,
+    BatchItem,
     PipelineRunRequest,
     PipelineRunResponse,
     ProcessingStage,
@@ -31,6 +34,11 @@ router = APIRouter()
 
 _logger = logging.getLogger(__name__)
 _STAGE_ORDER: tuple[ProcessingStage, ...] = get_args(ProcessingStage)
+# 超過資料庫整數範圍的 offset 會變成寫入錯誤而非參數錯誤
+_MAX_OFFSET = 2**63 - 1
+# 僅這些例外的訊息由本專案撰寫；其他例外訊息可能含主機名稱或資料列內容
+_PUBLIC_ERROR_TYPES = frozenset({StagePrerequisiteError.__name__, LookupError.__name__})
+_STORED_ERROR = re.compile(r"(?P<type_name>[A-Za-z_]\w*): (?P<message>.*)", re.DOTALL)
 
 
 @router.post("/pipeline/run")
@@ -120,8 +128,7 @@ def list_runs(
     database: Annotated[Database, Depends(get_database)],
     batch_id: Annotated[str | None, Query(pattern=BATCH_ID_PATTERN)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
-    # 上限為資料庫整數範圍，超過會變成寫入錯誤而非參數錯誤
-    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,
 ) -> ItemList[RunRecord]:
     where = "" if batch_id is None else " WHERE batch_id = ?"
     params: tuple[str, ...] = () if batch_id is None else (batch_id,)
@@ -159,10 +166,23 @@ def _load_stages(database: Database, run_ids: list[str]) -> dict[str, list[dict[
     return grouped
 
 
+def _public_error(stored: str | None) -> str | None:
+    """資料庫保留原文供除錯，對外僅回傳可公開的內容。"""
+    if stored is None:
+        return None
+    parsed = _STORED_ERROR.fullmatch(stored)
+    if parsed is not None and parsed["type_name"] in _PUBLIC_ERROR_TYPES:
+        return _without_report_hint(parsed["message"])
+    type_name = "" if parsed is None else f"（{parsed['type_name']}）"
+    return f"執行失敗{type_name}，詳情請查看伺服器日誌"
+
+
 def _to_record(rows: list[dict[str, Any]]) -> RunRecord:
     """rows 為同一次執行的各階段，依執行順序排列。"""
     # 多出的 run_id 等欄位由 Pydantic 忽略
-    stages = [StageRecord.model_validate(row) for row in rows]
+    stages = [
+        StageRecord.model_validate({**row, "error": _public_error(row["error"])}) for row in rows
+    ]
     return RunRecord(
         run_id=rows[0]["run_id"],
         batch_id=rows[0]["batch_id"],
@@ -173,3 +193,12 @@ def _to_record(rows: list[dict[str, Any]]) -> RunRecord:
         duration_ms=sum(stage.duration_ms for stage in stages),
         stages=stages,
     )
+
+
+@router.get("/batches")
+def get_batches(
+    database: Annotated[Database, Depends(get_database)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 20,
+    offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,
+) -> ItemList[BatchItem]:
+    return list_batches(database, limit=limit, offset=offset)
