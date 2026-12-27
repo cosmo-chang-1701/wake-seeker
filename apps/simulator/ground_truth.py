@@ -87,6 +87,15 @@ def _injections(scenario: Scenario) -> dict:
         }
         for jump, message in sorted(scenario.jumps, key=lambda pair: pair[0].mmsi)
     ]
+    # 中斷窗取自注入計畫（真實時間）；end 不含在窗內，即第一筆恢復的心跳
+    station_degraded = [
+        {
+            "station_id": outage.station_id,
+            "start": _true_time(outage.start_s),
+            "end": _true_time(outage.start_s + settings.OUTAGE_DURATION_S),
+        }
+        for outage in sorted(scenario.outages, key=lambda o: o.start_s)
+    ]
     return {
         "clock_offset": [
             {
@@ -99,6 +108,7 @@ def _injections(scenario: Scenario) -> dict:
         "ais_gap": ais_gap,
         "dark_target": dark_target,
         "implausible_jump": jumps,
+        "station_degraded": station_degraded,
     }
 
 
