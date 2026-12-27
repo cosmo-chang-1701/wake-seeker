@@ -1,0 +1,64 @@
+:root {
+  font-family: system-ui, "Noto Sans TC", sans-serif;
+  line-height: 1.5;
+  color: #14212b;
+  background: #f5f7f9;
+}
+
+body {
+  margin: 0;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #c9d3db;
+  background: #ffffff;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.synthetic-badge {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #8a5a00;
+  border-radius: 0.25rem;
+  color: #5c3c00;
+  background: #fff1cc;
+}
+
+.app-header nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.app-header nav a {
+  color: #0b5394;
+}
+
+.app-header nav a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration-thickness: 3px;
+}
+
+.role-select {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+main {
+  padding: 1rem;
+}
+
+/* 鍵盤操作時焦點必須清楚可見 */
+:focus-visible {
+  outline: 3px solid #1a73e8;
+  outline-offset: 2px;
+}
