@@ -7,7 +7,7 @@ from typing import Annotated, Any, get_args
 from fastapi import APIRouter, Depends, Query
 
 from api.batch_queries import list_batches
-from api.db import Database
+from api.db import Database, is_sqlite_busy
 from api.dependencies import get_database, get_pipeline_config
 from api.errors import ApiError
 from api.pipeline.config import PipelineConfig
@@ -83,7 +83,10 @@ def _execute(
         raise ApiError(409, "pipeline_busy", str(error)) from None
     except StagePrerequisiteError as error:
         raise ApiError(409, "stage_prerequisite", _without_report_hint(str(error))) from None
-    except Exception:
+    except Exception as error:
+        # 鎖等待逾時可重試，交給統一錯誤處理回應 503
+        if is_sqlite_busy(error):
+            raise
         _logger.exception("批次 %s 的管線執行失敗", request.batch_id)
         stage = request.stage or _failed_stage(database, request.batch_id, previous_seq)
         where = "" if stage is None else f" {stage} 階段"

@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -213,6 +214,27 @@ def test_busy_pipeline_is_reported(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "pipeline_busy"
+
+
+@pytest.mark.parametrize("stage", [None, "normalize"])
+def test_locked_sqlite_run_is_reported_as_unavailable(
+    client: TestClient, database: Database, batch_id: str, stage: str | None
+) -> None:
+    if database.dialect != "sqlite":
+        pytest.skip("僅 SQLite 有鎖等待逾時")
+    database.execute("PRAGMA busy_timeout = 50")
+    holder = sqlite3.connect(
+        database.fetch_all("PRAGMA database_list")[0]["file"], isolation_level=None
+    )
+    try:
+        holder.execute("BEGIN IMMEDIATE")
+        response = client.post(_RUN, json={"batch_id": batch_id, "stage": stage})
+    finally:
+        holder.close()
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "database_unavailable"
+    assert "locked" not in response.text
 
 
 def test_run_list_is_newest_first_and_paged(

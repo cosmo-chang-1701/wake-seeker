@@ -21,6 +21,8 @@ _SQLITE_PREFIX = "sqlite:///"
 _POSTGRESQL_PREFIX = "postgresql://"
 
 _MIGRATION_LOCK = "migrations"
+# 等待其他寫入者釋放 SQLite 鎖的秒數；經驗值，沿用 sqlite3 模組的預設
+SQLITE_BUSY_TIMEOUT_S = 5.0
 # SQLite 沒有 advisory lock，以行程內共用的鎖代替
 _SQLITE_LOCKS: dict[str, threading.Lock] = {}
 
@@ -242,11 +244,22 @@ def _connect_postgresql(url: str, search_path: str | None) -> Database:
 def _connect_sqlite(path: str) -> Database:
     # API 的每個請求各用一條連線，開啟、使用、關閉可能落在不同工作執行緒，
     # 但同一時間只有一個請求使用，故可安全關閉執行緒檢查
-    connection = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    connection = sqlite3.connect(
+        path, timeout=SQLITE_BUSY_TIMEOUT_S, isolation_level=None, check_same_thread=False
+    )
     connection.execute("PRAGMA foreign_keys = ON")
     # 讓 REPLACE 隱含的刪除也會觸發唯讀保護的 trigger
     connection.execute("PRAGMA recursive_triggers = ON")
     return Database("sqlite", connection)
+
+
+def is_sqlite_busy(error: BaseException) -> bool:
+    """鎖等待逾時可稍後重試，須與其他操作錯誤區分。"""
+    if not isinstance(error, sqlite3.OperationalError):
+        return False
+    code = getattr(error, "sqlite_errorcode", None)
+    # 延伸錯誤碼的低位元組才是主要錯誤碼
+    return code is not None and code & 0xFF == sqlite3.SQLITE_BUSY
 
 
 def database_url_from_env() -> str:
