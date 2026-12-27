@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from fastapi import FastAPI
@@ -17,6 +17,7 @@ from api.tests.factories import ais, make_batch, message, rf
 from eval.config import load_eval_config
 
 CONFIG = load_pipeline_config()
+Stage = Literal["normalize", "dedupe_validate", "enrich_correlate", "serve"]
 _URL = "/api/evaluation/report"
 _RECEIVED = "2026-01-01T00:00:05.000Z"
 _GAP = {
@@ -310,3 +311,52 @@ def test_stale_downstream_stage_is_a_prerequisite_error(
     run_single_stage(database, "enrich_correlate", batch.batch_id, CONFIG)
 
     _assert_prerequisite_error(client, batch)
+
+
+def _land_and_run(database: Database, batch: RawBatch, *stages: Stage) -> None:
+    run_landing(database, batch)
+    for stage in stages:
+        run_single_stage(database, stage, batch.batch_id, CONFIG)
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_unready_owner_of_shared_content_is_a_prerequisite_error(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path, stale: bool
+) -> None:
+    shared = [*_gap_and_dark(), *_jump()]
+    owner = make_batch(tmp_path, shared)
+    _land_and_run(database, owner, "normalize", "dedupe_validate", "enrich_correlate")
+    if stale:
+        run_single_stage(database, "serve", owner.batch_id, CONFIG)
+        run_single_stage(database, "enrich_correlate", owner.batch_id, CONFIG)
+    later = _load(database, tmp_path, [*shared, _rf("RF-NEW", "2026-02-01T00:00:00Z")], "b.jsonl")
+    jump = {"content_hash": _content_hash(database, owner, 6), "mmsi": "999000002"}
+    _write_truth(truth_dir, later, dark=("RF-DARK", "RF-NEW"), gaps=(_GAP,), jumps=(jump,))
+
+    response = client.get(_URL, params={"batch_id": later.batch_id})
+
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "stage_prerequisite"
+    assert owner.batch_id in error["message"]
+    assert "重跑該批次的管線" in error["message"]
+
+    run_single_stage(database, "serve", owner.batch_id, CONFIG)
+
+    assert [(s["tp"], s["fp"], s["fn"]) for s in _report(client, later)["scores"]] == [
+        (2, 0, 0),
+        (1, 0, 0),
+        (1, 0, 0),
+    ]
+
+
+def test_unready_batch_without_shared_content_has_no_effect(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    unready = make_batch(tmp_path, _gap_and_dark())
+    # 未就緒批次須持有內容，否則檢查所有批次的錯誤寫法也會通過
+    _land_and_run(database, unready, "normalize", "dedupe_validate", "enrich_correlate")
+    other = _load(database, tmp_path, [_rf("RF-B", "2026-02-01T00:00:00Z")], "b.jsonl")
+    _write_truth(truth_dir, other, dark=("RF-B",))
+
+    assert _report(client, other)["dark_targets_found"] == 1

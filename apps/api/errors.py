@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from api.db import is_sqlite_busy
+
 
 class ErrorDetail(BaseModel):
     code: str
@@ -68,5 +70,7 @@ async def _handle_http_error(request: Request, error: StarletteHTTPException) ->
 
 
 async def _handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    if is_sqlite_busy(error):
+        return _error_response(503, "database_unavailable", "資料庫忙碌中，請稍後再試")
     # 例外內容可能含連線資訊；回應只給通用訊息，細節由伺服器重新拋出後記入日誌
     return _error_response(500, "internal_error", "伺服器發生未預期的錯誤")
