@@ -105,6 +105,61 @@ def test_failed_prerequisite_message_omits_the_report(
     assert "品質報告" not in message_text
 
 
+def test_run_list_hides_unexpected_error_text(
+    client: TestClient, database: Database, batch_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "normalize_batch", _explode)
+    client.post(_RUN, json={"batch_id": batch_id, "stage": "normalize"})
+
+    response = client.get(_RUNS)
+
+    failed = response.json()["items"][0]["stages"][0]
+    assert failed["error"] == "執行失敗（RuntimeError），詳情請查看伺服器日誌"
+    assert _SECRET not in response.text
+    stored = database.fetch_all("SELECT error FROM pipeline_runs WHERE status = 'failed'")
+    assert stored == [{"error": f"RuntimeError: {_SECRET}"}]
+
+
+def test_run_list_keeps_project_error_messages(
+    client: TestClient, database: Database, batch_id: str
+) -> None:
+    client.post(_RUN, json={"batch_id": batch_id, "stage": "serve"})
+    unknown = "batch-0000000000000000"
+    with pytest.raises(LookupError):
+        runner.run_single_stage(database, "normalize", unknown, load_pipeline_config())
+
+    lookup, prerequisite, landing = client.get(_RUNS).json()["items"]
+
+    assert lookup["stages"][0]["error"] == f"批次 {unknown} 尚未落地"
+    message_text = prerequisite["stages"][0]["error"]
+    assert message_text.startswith(f"批次 {batch_id} 尚未執行")
+    assert message_text.endswith("階段")
+    assert landing["stages"][0]["error"] is None
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        (f"KeyError: {_SECRET}", "執行失敗（KeyError），詳情請查看伺服器日誌"),
+        (
+            f"OperationalError: {_SECRET}\nLookupError: x",
+            "執行失敗（OperationalError），詳情請查看伺服器日誌",
+        ),
+        (f"{_SECRET} 沒有型別前綴", "執行失敗，詳情請查看伺服器日誌"),
+    ],
+)
+def test_run_list_sanitizes_stored_errors(
+    client: TestClient, database: Database, batch_id: str, stored: str, shown: str
+) -> None:
+    with database.transaction():
+        database.execute("UPDATE pipeline_runs SET error = ?, status = 'failed'", (stored,))
+
+    response = client.get(_RUNS)
+
+    assert response.json()["items"][0]["stages"][0]["error"] == shown
+    assert _SECRET not in response.text
+
+
 @pytest.mark.parametrize(
     ("stage", "function", "failed"),
     [
