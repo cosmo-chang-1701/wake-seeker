@@ -1,0 +1,162 @@
+"""事件清單、事件明細與人工處置的 Schema。"""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from api.pipeline.messages import is_storable_text
+from api.schemas.common import ConfidenceLevel, EventStatus, EventTypeName
+
+DispositionStatus = Literal["confirmed", "false_positive", "monitoring"]
+OperatorRole = Literal["duty_operator", "data_engineer", "system_admin"]
+DarkTargetLabel = Literal["known_vessel", "unknown_target", "noise"]
+TrackSide = Literal["before", "after"]
+
+NOTE_MAX_LENGTH = 1000
+
+
+class EventSummary(BaseModel):
+    event_id: str
+    batch_id: str
+    event_type: EventTypeName
+    status: EventStatus
+    mmsi: str | None
+    started_at: str
+    ended_at: str
+    lat: float
+    lon: float
+    position_uncertainty_m: float | None
+    confidence: float | None
+    detected_at: str
+    is_current: bool
+
+
+class DarkTargetDetails(BaseModel):
+    kind: Literal["dark_target"]
+    signal_strength_dbm: float
+    threshold_dbm: float
+    gate_m: float
+    candidate_count: int
+    label: DarkTargetLabel
+    probabilities: dict[DarkTargetLabel, float]
+    model_name: str
+    model_version: str
+
+
+class GapEvidence(BaseModel):
+    raw_id: str
+    detection_id: str
+    basis: Literal["fingerprint", "nearby"]
+
+
+class AisGapDetails(BaseModel):
+    kind: Literal["ais_gap"]
+    duration_s: float
+    threshold_s: float
+    evidence: list[GapEvidence]
+
+
+class ImplausibleJumpDetails(BaseModel):
+    kind: Literal["implausible_jump"]
+    implied_speed_kn: float | None
+    speed_limit_kn: float
+    distance_m: float
+    elapsed_s: float
+
+
+EventDetails = Annotated[
+    DarkTargetDetails | AisGapDetails | ImplausibleJumpDetails, Field(discriminator="kind")
+]
+
+
+class TrackFragmentPoint(BaseModel):
+    raw_id: str
+    event_time: str
+    lat: float
+    lon: float
+    sog: float
+    cog: float
+    side: TrackSide
+
+
+class ScoreComponent(BaseModel):
+    name: Literal["spatial", "temporal", "fingerprint", "course"]
+    value: float
+    weight: float
+
+
+class RecordTrace(BaseModel):
+    """回溯到 raw_messages 原文的關聯紀錄；後兩欄為儲存的原文，不重新序列化。"""
+
+    raw_id: str
+    batch_id: str
+    source: Literal["ais", "rf", "heartbeat"]
+    content_hash: str
+    received_at: str
+    reported_time: str | None
+    event_time: str | None
+    clock_offset_ms: int
+    late_arrival: bool
+    station_id: str | None
+    lat: float | None
+    lon: float | None
+    position_uncertainty_m: float | None
+    normalized_json: str
+    raw_payload: str
+
+
+class CorrelationEvidence(BaseModel):
+    correlation_id: str
+    role: Literal["subject", "evidence"]
+    kind: Literal["rf_ais", "ais_track"]
+    status: Literal["matched", "unmatched"]
+    mmsi: str | None
+    candidate_count: int
+    time_delta_ms: int | None
+    distance_m: float | None
+    gate_m: float | None
+    confidence: float | None
+    confidence_level: ConfidenceLevel | None
+    components: list[ScoreComponent]
+    fingerprint_mmsi: str | None
+    fingerprint_support: int
+    fingerprint_share: float | None
+    is_current: bool
+    anchor: RecordTrace
+    matched: RecordTrace | None
+
+
+class DispositionRecord(BaseModel):
+    disposition_id: str
+    event_id: str
+    previous_status: EventStatus
+    new_status: DispositionStatus
+    operator_role: OperatorRole
+    note: str
+    disposed_at: str
+
+
+class EventDetail(EventSummary):
+    details: EventDetails
+    track_fragment: list[TrackFragmentPoint]
+    correlations: list[CorrelationEvidence]
+    dispositions: list[DispositionRecord]
+
+
+class DispositionRequest(BaseModel):
+    status: DispositionStatus
+    expected_status: EventStatus
+    operator_role: OperatorRole
+    note: str = Field(default="", max_length=NOTE_MAX_LENGTH)
+
+    @field_validator("note")
+    @classmethod
+    def _require_storable(cls, value: str) -> str:
+        if not is_storable_text(value):
+            raise ValueError("note 不得含 NUL 或落單 surrogate")
+        return value
+
+
+class DispositionResult(BaseModel):
+    event: EventSummary
+    disposition: DispositionRecord
