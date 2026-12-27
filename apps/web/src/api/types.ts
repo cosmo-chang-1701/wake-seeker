@@ -192,7 +192,7 @@ export interface CorrelationEvidence {
 export interface RecordTrace {
   raw_id: string;
   batch_id: string;
-  source: "ais" | "rf" | "heartbeat";
+  source: MessageSource;
   content_hash: string;
   received_at: string;
   reported_time: string | null;
@@ -229,4 +229,255 @@ export interface DispositionRecord {
 export interface DispositionResult {
   event: EventSummary;
   disposition: DispositionRecord;
+}
+
+/** 管線會產生的事件型別；感測站異常不由管線產生 */
+export type PipelineEventType = Exclude<EventType, "station_degraded">;
+
+export type MessageSource = "ais" | "rf" | "heartbeat";
+
+/** 欄位涵蓋全部事件型別 */
+export type EventCounts = Record<EventType, number>;
+
+export interface TrendBucket {
+  bucket_start: string;
+  counts: EventCounts;
+}
+
+/** GET /api/dashboard/summary */
+export interface DashboardSummary {
+  synthetic: boolean;
+  data_time: string | null;
+  vessels_total: number;
+  events_pending: number;
+  stations: { total: number; healthy: number };
+  /** 沒有任何訊息時 score 為 null */
+  quality: { score: number | null; valid: number; quarantined: number };
+  event_trend: TrendBucket[];
+}
+
+export type StationHealth = "healthy" | "degraded" | "offline";
+export type ReportedStationStatus = "online" | "degraded" | "offline";
+
+export interface StationItem {
+  station_id: string;
+  health: StationHealth;
+  reported_status: ReportedStationStatus;
+  is_stale: boolean;
+  last_heartbeat_at: string;
+  reported_clock_offset_ms: number;
+  buffered_records: number;
+  heartbeat_count: number;
+}
+
+/** GET /api/stations */
+export interface StationList extends ItemList<StationItem> {
+  /** 逾時判斷的基準：所有站點中最新的心跳時間 */
+  reference_time: string | null;
+}
+
+/** GET /api/models */
+export interface ModelItem {
+  model_name: string;
+  model_version: string;
+  feature_version: string;
+  is_active: boolean;
+  inference_count: number;
+  label_counts: Record<DarkTargetLabel, number>;
+  avg_duration_ms: number | null;
+  max_duration_ms: number | null;
+  first_inferred_at: string | null;
+  last_inferred_at: string | null;
+}
+
+/** 依管線順序排列 */
+export type StageName =
+  | "landing"
+  | "normalize"
+  | "dedupe_validate"
+  | "enrich_correlate"
+  | "serve";
+/** 可指定重跑的階段；落地由匯入端點負責 */
+export type ProcessingStage = Exclude<StageName, "landing">;
+export type StageState = "success" | "failed" | "stale" | "not_run";
+
+export interface BatchStage {
+  stage: StageName;
+  state: StageState;
+  /** 三個筆數僅在 state 為 not_run 時為 null：未執行與執行後為零筆必須可區分 */
+  input_count: number | null;
+  output_count: number | null;
+  new_count: number | null;
+  duration_ms: number | null;
+  finished_at: string | null;
+}
+
+/** GET /api/batches */
+export interface BatchItem {
+  batch_id: string;
+  source_name: string;
+  message_count: number;
+  landed_at: string;
+  /** 固定五個階段，依管線順序 */
+  stages: BatchStage[];
+}
+
+export interface BatchQuery {
+  limit?: number;
+  offset?: number;
+}
+
+export interface StageSummary {
+  stage: StageName;
+  input_count: number;
+  output_count: number;
+  new_count: number;
+  duration_ms: number;
+}
+
+export interface StageRecord extends StageSummary {
+  status: "success" | "failed";
+  error: string | null;
+  started_at: string;
+  finished_at: string;
+}
+
+/** GET /api/pipeline/runs */
+export interface RunRecord {
+  run_id: string;
+  batch_id: string;
+  source_name: string | null;
+  status: "success" | "failed";
+  started_at: string;
+  finished_at: string;
+  duration_ms: number;
+  stages: StageRecord[];
+}
+
+export interface PipelineRunQuery {
+  batch_id?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** POST /api/pipeline/run */
+export interface PipelineRunResponse {
+  run_id: string;
+  batch_id: string;
+  stages: StageSummary[];
+  /** 單階段重跑後，結果已過期的下游階段 */
+  stale_stages: ProcessingStage[];
+}
+
+export interface SourceCounts {
+  received: number;
+  unique: number;
+  duplicate: number;
+  late_arrival: number;
+  missing_value: number;
+  quarantined: number;
+  time_corrected: number;
+  format_normalized: number;
+  valid: number;
+  balanced: boolean;
+}
+
+export type ReconciliationStatus = "matched" | "mismatched" | "no_ground_truth";
+
+export interface ReconciliationItem {
+  source: string;
+  metric: string;
+  expected: number;
+  actual: number;
+  difference: number;
+  matched: boolean;
+  missing_samples: string[];
+  unexpected_samples: string[];
+}
+
+export interface ReconciliationEvent {
+  injection: PipelineEventType;
+  injected: number;
+  detected: number | null;
+  difference: number | null;
+}
+
+export interface Reconciliation {
+  status: ReconciliationStatus;
+  seed: number | null;
+  items: ReconciliationItem[];
+  events: ReconciliationEvent[];
+  unreadable_files: string[];
+}
+
+export type QualityCorrelation =
+  | {
+      status: "available";
+      /** 沒有可評估的偵測時為 null */
+      success_rate: number | null;
+      evaluated: number;
+      matched: number;
+      unmatched: number;
+      levels: Record<ConfidenceLevel, number>;
+      events: Record<PipelineEventType, number>;
+      reason: null;
+    }
+  | { status: "not_available"; success_rate: null; reason: string };
+
+/** GET /api/quality/report */
+export interface QualityReport {
+  batch_id: string;
+  content_sha256: string;
+  synthetic: boolean;
+  sources: Record<MessageSource, SourceCounts>;
+  total: SourceCounts;
+  correlation: QualityCorrelation;
+  reconciliation: Reconciliation;
+}
+
+export interface QuarantineReason {
+  reason: string;
+  /** 沒有單一欄位可指時為空字串 */
+  field: string;
+}
+
+/** GET /api/quarantine */
+export interface QuarantineItem {
+  raw_id: string;
+  batch_id: string;
+  source: MessageSource;
+  received_at: string;
+  quarantined_at: string;
+  reasons: QuarantineReason[];
+  raw_payload: string;
+}
+
+export interface QuarantineQuery {
+  batch_id?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface EvaluationScore {
+  event_type: PipelineEventType;
+  tp: number;
+  fp: number;
+  fn: number;
+  precision: number | null;
+  recall: number | null;
+  passed: boolean;
+}
+
+/** GET /api/evaluation/report */
+export interface EvaluationReport {
+  synthetic: boolean;
+  batch_id: string;
+  status: "available" | "no_ground_truth";
+  seed: number | null;
+  thresholds: { min_precision: number; min_recall: number; gap_min_iou: number };
+  scores: EvaluationScore[];
+  dark_targets_injected: number | null;
+  dark_targets_found: number | null;
+  untraceable_events: number | null;
+  unreadable_files: string[];
 }

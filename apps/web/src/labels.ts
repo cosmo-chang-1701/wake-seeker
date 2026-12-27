@@ -2,8 +2,14 @@ import type {
   ConfidenceLevel,
   EventStatus,
   EventType,
+  MessageSource,
   OperatorRole,
+  ReconciliationStatus,
+  ReportedStationStatus,
   ScoreComponentName,
+  StageName,
+  StageState,
+  StationHealth,
 } from "./api/types";
 
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -37,6 +43,45 @@ export const SCORE_COMPONENT_LABELS: Record<ScoreComponentName, string> = {
   temporal: "時間差",
   fingerprint: "射頻指紋",
   course: "航向",
+};
+
+export const STAGE_LABELS: Record<StageName, string> = {
+  landing: "原始落地",
+  normalize: "正規化",
+  dedupe_validate: "去重與驗證",
+  enrich_correlate: "特徵與關聯",
+  serve: "服務與事件",
+};
+
+export const STAGE_STATE_LABELS: Record<StageState, string> = {
+  success: "成功",
+  failed: "失敗",
+  stale: "已過期",
+  not_run: "未執行",
+};
+
+export const MESSAGE_SOURCE_LABELS: Record<MessageSource, string> = {
+  ais: "AIS",
+  rf: "RF 偵測",
+  heartbeat: "感測站心跳",
+};
+
+export const STATION_HEALTH_LABELS: Record<StationHealth, string> = {
+  healthy: "正常",
+  degraded: "降級",
+  offline: "離線",
+};
+
+export const REPORTED_STATUS_LABELS: Record<ReportedStationStatus, string> = {
+  online: "連線",
+  degraded: "降級",
+  offline: "離線",
+};
+
+export const RECONCILIATION_STATUS_LABELS: Record<ReconciliationStatus, string> = {
+  matched: "一致",
+  mismatched: "不一致",
+  no_ground_truth: "找不到對帳檔",
 };
 
 /** 一律以 UTC 顯示，避免操作員的瀏覽器時區造成時間判讀不一致 */

@@ -1,13 +1,26 @@
 import type {
   ApiErrorBody,
+  BatchItem,
+  BatchQuery,
+  DashboardSummary,
   Detection,
   DetectionQuery,
   DispositionRequest,
   DispositionResult,
+  EvaluationReport,
   EventDetail,
   EventQuery,
   EventSummary,
   ItemList,
+  ModelItem,
+  PipelineRunQuery,
+  PipelineRunResponse,
+  ProcessingStage,
+  QualityReport,
+  QuarantineItem,
+  QuarantineQuery,
+  RunRecord,
+  StationList,
   TrackQuery,
   Vessel,
   VesselTrack,
@@ -94,6 +107,15 @@ function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { signal, headers: { Accept: "application/json" } });
 }
 
+function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
 export function fetchVessels(signal?: AbortSignal): Promise<ItemList<Vessel>> {
   return get("/api/vessels", signal);
 }
@@ -129,10 +151,59 @@ export function submitDisposition(
   disposition: DispositionRequest,
   signal?: AbortSignal,
 ): Promise<DispositionResult> {
-  return request(`/api/events/${encodeURIComponent(eventId)}/disposition`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify(disposition),
-    signal,
-  });
+  return post(`/api/events/${encodeURIComponent(eventId)}/disposition`, disposition, signal);
+}
+
+export function fetchDashboardSummary(signal?: AbortSignal): Promise<DashboardSummary> {
+  return get("/api/dashboard/summary", signal);
+}
+
+export function fetchStations(signal?: AbortSignal): Promise<StationList> {
+  return get("/api/stations", signal);
+}
+
+export function fetchModels(signal?: AbortSignal): Promise<ItemList<ModelItem>> {
+  return get("/api/models", signal);
+}
+
+export function fetchBatches(
+  query: BatchQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<BatchItem>> {
+  return get(withQuery("/api/batches", { ...query }), signal);
+}
+
+export function fetchPipelineRuns(
+  query: PipelineRunQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<RunRecord>> {
+  return get(withQuery("/api/pipeline/runs", { ...query }), signal);
+}
+
+/** 未指定階段時重跑落地之後的所有階段 */
+export function runPipeline(
+  batchId: string,
+  stage?: ProcessingStage,
+  signal?: AbortSignal,
+): Promise<PipelineRunResponse> {
+  // JSON.stringify 會略去 undefined，未指定階段時請求不帶 stage
+  return post("/api/pipeline/run", { batch_id: batchId, stage }, signal);
+}
+
+export function fetchQualityReport(batchId: string, signal?: AbortSignal): Promise<QualityReport> {
+  return get(withQuery("/api/quality/report", { batch_id: batchId }), signal);
+}
+
+export function fetchQuarantine(
+  query: QuarantineQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<QuarantineItem>> {
+  return get(withQuery("/api/quarantine", { ...query }), signal);
+}
+
+export function fetchEvaluationReport(
+  batchId: string,
+  signal?: AbortSignal,
+): Promise<EvaluationReport> {
+  return get(withQuery("/api/evaluation/report", { batch_id: batchId }), signal);
 }
