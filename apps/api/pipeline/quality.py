@@ -94,8 +94,8 @@ class BatchQuality:
 
 
 def measure_batch(database: Database, batch_id: str) -> BatchQuality:
-    # 同一交易內讀取，避免統計到一半時資料被重跑改寫
-    with database.transaction():
+    # 在同一快照內讀取，避免統計到一半時資料被重跑改寫；唯讀故不阻擋寫入鎖的取得
+    with database.snapshot():
         content_sha256 = _require_batch(database, batch_id)
         require_stages_current(database, batch_id, _STAGES)
         sources = {source: _measure_source(database, batch_id, source) for source in SOURCES}

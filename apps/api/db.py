@@ -2,6 +2,8 @@
 
 import os
 import sqlite3
+import threading
+import zlib
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -18,6 +20,10 @@ Dialect = Literal["postgresql", "sqlite"]
 _SQLITE_PREFIX = "sqlite:///"
 _POSTGRESQL_PREFIX = "postgresql://"
 
+_MIGRATION_LOCK = "migrations"
+# SQLite 沒有 advisory lock，以行程內共用的鎖代替
+_SQLITE_LOCKS: dict[str, threading.Lock] = {}
+
 
 class Database:
     """以 autocommit 搭配明確交易運作，讓兩種方言的交易邊界一致。"""
@@ -28,6 +34,8 @@ class Database:
         self.dialect = dialect
         self._connection = connection
         self._depth = 0
+        # advisory lock 在同一 session 內可重複取得，需自行記錄才能擋下重入
+        self._held_locks: set[str] = set()
 
     def execute(self, sql: str, params: Sequence[object] = ()) -> int:
         cursor = self._connection.cursor()
@@ -69,8 +77,79 @@ class Database:
             return self._postgresql_transaction()
         return self._sqlite_transaction()
 
+    def snapshot(self) -> ContextManager[None]:
+        """唯讀交易：區塊內所有查詢看到同一份資料狀態。"""
+        # 併入既有交易會沿用其隔離層級，無法保證一致性，故直接拒絕
+        if self._in_transaction():
+            raise RuntimeError("已在交易中，無法開啟唯讀快照")
+        if self.dialect == "postgresql":
+            return self._postgresql_snapshot()
+        return self._sqlite_snapshot()
+
+    @contextmanager
+    def exclusive(self, name: str) -> Iterator[bool]:
+        """不等待的具名互斥鎖，回傳是否取得。"""
+        if name in self._held_locks or not self._try_lock(name):
+            yield False
+            return
+        self._held_locks.add(name)
+        try:
+            with self._releasing(name):
+                yield True
+        finally:
+            self._held_locks.discard(name)
+
     def close(self) -> None:
         self._connection.close()
+
+    def _in_transaction(self) -> bool:
+        if self.dialect == "sqlite":
+            return bool(self._connection.in_transaction)
+        return self._connection.info.transaction_status != psycopg.pq.TransactionStatus.IDLE
+
+    def _try_lock(self, name: str) -> bool:
+        if self.dialect == "sqlite":
+            # 跨行程的寫入者已由各階段的 BEGIN IMMEDIATE 序列化
+            return _SQLITE_LOCKS.setdefault(name, threading.Lock()).acquire(blocking=False)
+        rows = self.fetch_all(
+            "SELECT pg_try_advisory_lock(hashtext(current_schema()), ?) AS acquired",
+            (_lock_key(name),),
+        )
+        return bool(rows[0]["acquired"])
+
+    def _unlock(self, name: str) -> None:
+        if self.dialect == "sqlite":
+            _SQLITE_LOCKS[name].release()
+            return
+        self.fetch_all(
+            "SELECT pg_advisory_unlock(hashtext(current_schema()), ?)", (_lock_key(name),)
+        )
+
+    @contextmanager
+    def _releasing(self, name: str) -> Iterator[None]:
+        """離開區塊時釋放已取得的鎖。"""
+        try:
+            yield
+        except BaseException as error:
+            try:
+                self._unlock(name)
+            except Exception as release_error:
+                # 連線中斷時鎖隨 session 結束釋放，不可蓋掉原始錯誤
+                error.add_note(f"釋放鎖 {name} 失敗：{release_error}")
+            raise
+        self._unlock(name)
+
+    @contextmanager
+    def _blocking_lock(self, name: str) -> Iterator[None]:
+        """等待到取得為止；僅 PostgreSQL 需要，SQLite 由寫入交易序列化。"""
+        if self.dialect == "sqlite":
+            yield
+            return
+        self.fetch_all(
+            "SELECT pg_advisory_lock(hashtext(current_schema()), ?)", (_lock_key(name),)
+        )
+        with self._releasing(name):
+            yield
 
     def _translate(self, sql: str) -> str:
         return sql.replace("?", "%s") if self.dialect == "postgresql" else sql
@@ -88,6 +167,28 @@ class Database:
     def _postgresql_transaction(self) -> Iterator[None]:
         with self._connection.transaction():
             yield
+
+    @contextmanager
+    def _postgresql_snapshot(self) -> Iterator[None]:
+        with self._connection.transaction():
+            # 預設的 READ COMMITTED 每句各取快照，重跑中的資料會混在一起
+            self.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            yield
+
+    @contextmanager
+    def _sqlite_snapshot(self) -> Iterator[None]:
+        # 延遲交易不取寫入鎖，其他連線正在寫入時仍可讀取
+        self._connection.execute("BEGIN")
+        self._depth += 1
+        try:
+            yield
+            self._connection.execute("COMMIT")
+        except BaseException:
+            if self._connection.in_transaction:
+                self._connection.execute("ROLLBACK")
+            raise
+        finally:
+            self._depth -= 1
 
     @contextmanager
     def _sqlite_transaction(self) -> Iterator[None]:
@@ -124,6 +225,11 @@ def connect(url: str, *, search_path: str | None = None) -> Database:
     )
 
 
+def _lock_key(name: str) -> int:
+    # 同名在不同行程須得到相同鍵值（內建 hash 每次啟動都不同），且要落在 int4 範圍
+    return zlib.crc32(name.encode("utf-8")) & 0x7FFFFFFF
+
+
 def _connect_postgresql(url: str, search_path: str | None) -> Database:
     connection = psycopg.connect(url, autocommit=True, row_factory=dict_row)
     database = Database("postgresql", connection)
@@ -134,7 +240,9 @@ def _connect_postgresql(url: str, search_path: str | None) -> Database:
 
 
 def _connect_sqlite(path: str) -> Database:
-    connection = sqlite3.connect(path, isolation_level=None)
+    # API 的每個請求各用一條連線，開啟、使用、關閉可能落在不同工作執行緒，
+    # 但同一時間只有一個請求使用，故可安全關閉執行緒檢查
+    connection = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     connection.execute("PRAGMA foreign_keys = ON")
     # 讓 REPLACE 隱含的刪除也會觸發唯讀保護的 trigger
     connection.execute("PRAGMA recursive_triggers = ON")
@@ -149,6 +257,12 @@ def database_url_from_env() -> str:
 
 
 def apply_migrations(database: Database) -> list[str]:
+    # API 啟動與 CLI 可能同時執行；連建立版本表也可能相撞，故整段上鎖
+    with database._blocking_lock(_MIGRATION_LOCK):
+        return _apply_pending_migrations(database)
+
+
+def _apply_pending_migrations(database: Database) -> list[str]:
     database.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations ("
         "version TEXT NOT NULL PRIMARY KEY, applied_at TEXT NOT NULL)"

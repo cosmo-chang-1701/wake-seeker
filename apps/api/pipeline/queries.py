@@ -6,6 +6,10 @@ from itertools import pairwise
 from api.db import Database
 
 
+class StagePrerequisiteError(RuntimeError):
+    """前置階段尚未完成或已過期；呼叫端依此與非預期錯誤區分。"""
+
+
 def count_rows(database: Database, sql: str, batch_id: str) -> int:
     """sql 需為單一參數（batch_id）且結果欄位名為 total 的計數查詢。"""
     return int(database.fetch_all(sql, (batch_id,))[0]["total"])
@@ -43,14 +47,14 @@ def require_stages_current(database: Database, batch_id: str, stages: Sequence[s
     latest = {row["stage"]: row for row in rows}
     for stage in stages:
         if stage not in latest:
-            raise RuntimeError(f"批次 {batch_id} 尚未執行 {stage} 階段，無法產生品質報告")
+            raise StagePrerequisiteError(f"批次 {batch_id} 尚未執行 {stage} 階段，無法產生品質報告")
         if latest[stage]["status"] != "success":
-            raise RuntimeError(
+            raise StagePrerequisiteError(
                 f"批次 {batch_id} 最近一次 {stage} 階段失敗，請重跑成功後再產生品質報告"
             )
     # landing 只增不改，重跑不會使下游結果過期
     for earlier, later in pairwise(stage for stage in stages if stage != "landing"):
         if latest[earlier]["run_seq"] > latest[later]["run_seq"]:
-            raise RuntimeError(
+            raise StagePrerequisiteError(
                 f"批次 {batch_id} 在最近一次 {later} 之後重跑過 {earlier}，請先重跑 {later}"
             )
