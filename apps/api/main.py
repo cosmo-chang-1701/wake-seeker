@@ -1,17 +1,69 @@
+"""API 應用程式組裝。"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
+
+from api.db import apply_migrations, connect, database_url_from_env
+from api.errors import register_error_handlers
+from api.routes import (
+    dashboard,
+    detections,
+    events,
+    ingest,
+    models,
+    pipeline,
+    quality,
+    quarantine,
+    stations,
+    vessels,
+)
+
+_API_MODULES = (
+    ingest,
+    pipeline,
+    quality,
+    vessels,
+    detections,
+    events,
+    stations,
+    models,
+    dashboard,
+    quarantine,
+)
 
 
 class HealthStatus(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-app = FastAPI(title="Harbor Signal Platform API")
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # 啟動即套用 migration：API 不應依賴使用者先跑過 CLI；失敗時寧可無法啟動
+    database = connect(database_url_from_env())
+    try:
+        apply_migrations(database)
+    finally:
+        database.close()
+    yield
 
 
-# 供容器 healthcheck 使用；web 服務需待此端點通過後才啟動
-@app.get("/healthz")
 def healthz() -> HealthStatus:
     return HealthStatus()
+
+
+def create_app() -> FastAPI:
+    # 關閉斜線轉址：多打或少打斜線應得到統一格式的 404，而非 307
+    app = FastAPI(title="Harbor Signal Platform API", lifespan=_lifespan, redirect_slashes=False)
+    register_error_handlers(app)
+    # 供容器 healthcheck 使用；web 服務需待此端點通過後才啟動
+    app.get("/healthz")(healthz)
+    for module in _API_MODULES:
+        app.include_router(module.router, prefix="/api")
+    return app
+
+
+app = create_app()
