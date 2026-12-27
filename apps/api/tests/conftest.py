@@ -5,8 +5,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api.db import Database, apply_migrations, connect
+from api.dependencies import get_database
+from api.main import create_app
 
 
 @contextmanager
@@ -55,3 +58,30 @@ def module_database(
     """整個模組共用一個資料庫，供只讀測試重複使用同一次匯入的結果。"""
     with _migrated_database(request.param, tmp_path_factory.mktemp("shared")) as migrated:
         yield migrated
+
+
+@contextmanager
+def _api_client(database: Database) -> Iterator[TestClient]:
+    app = create_app()
+    # 覆寫後由資料庫 fixture 負責關閉連線
+    app.dependency_overrides[get_database] = lambda: database
+    # 不以 context manager 進入，避免執行 lifespan 去連 DATABASE_URL
+    client = TestClient(app, raise_server_exceptions=False)
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture
+def client(database: Database) -> Iterator[TestClient]:
+    """連到 database fixture 的測試用戶端。"""
+    with _api_client(database) as api_client:
+        yield api_client
+
+
+@pytest.fixture(scope="module")
+def module_client(module_database: Database) -> Iterator[TestClient]:
+    """連到 module_database fixture 的測試用戶端。"""
+    with _api_client(module_database) as api_client:
+        yield api_client

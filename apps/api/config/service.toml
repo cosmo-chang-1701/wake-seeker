@@ -1,0 +1,13 @@
+# API 服務設定
+
+[ingest]
+# 經驗值：單次上傳上限 50 MiB；須與 apps/web/nginx.conf 的 client_max_body_size 50m 一致
+max_upload_bytes = 52428800
+
+[stations]
+# 經驗值：心跳每 60 秒一次，連續漏掉 5 次視為逾時
+heartbeat_stale_after_s = 300
+
+[dashboard]
+# 經驗值：一個合成資料期間的長度（小時）
+trend_window_h = 24
