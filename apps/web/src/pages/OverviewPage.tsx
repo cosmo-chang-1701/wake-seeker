@@ -1,7 +1,84 @@
+import { fetchDashboardSummary, fetchEvents } from "../api/client";
+import type { ApiError } from "../api/client";
+import { useApiData } from "../api/useApiData";
+import { MetricCards } from "../components/overview/MetricCards";
+import { PendingEvents } from "../components/overview/PendingEvents";
+import { TrendChart } from "../components/overview/TrendChart";
+import { formatTime } from "../labels";
+import "../components/overview/overview.css";
+
+/** 總覽只放快速跳轉用的最新幾筆（經驗值），完整清單在事件頁 */
+const PENDING_LIMIT = 10;
+
+interface LoadErrorProps {
+  label: string;
+  error: ApiError | null;
+  /** 畫面上是否仍留有先前的資料 */
+  stale: boolean;
+}
+
+function LoadError({ label, error, stale }: LoadErrorProps) {
+  if (error === null) {
+    return null;
+  }
+  return (
+    <p role="alert">
+      無法載入{label}：{error.message}
+      {stale && <span> 以下為上次成功載入的資料。</span>}
+    </p>
+  );
+}
+
 export function OverviewPage() {
+  const summary = useApiData("summary", fetchDashboardSummary);
+  const pending = useApiData("pending", (signal) =>
+    fetchEvents({ status: "pending", limit: PENDING_LIMIT }, signal),
+  );
+  const loading = summary.loading || pending.loading;
+
+  function reload() {
+    summary.reload();
+    pending.reload();
+  }
+
   return (
     <section>
       <h2>態勢總覽</h2>
+      <button type="button" onClick={reload} disabled={loading}>
+        重新載入
+      </button>
+      <p role="status">{loading && "總覽資料載入中…"}</p>
+
+      <LoadError label="總覽指標" error={summary.error} stale={summary.data !== null} />
+      {summary.data !== null && (
+        <>
+          {summary.data.data_time !== null ? (
+            <p>指標依合成資料時間 {formatTime(summary.data.data_time)} 計算。</p>
+          ) : summary.data.quality.valid + summary.data.quality.quarantined > 0 ? (
+            // 訊息全數遭隔離時也沒有資料時間，請使用者載入資料無法解決問題
+            <p>
+              目前還沒有有效資料。請至<a href="#/pipeline">資料管線頁面</a>查看隔離原因。
+            </p>
+          ) : (
+            <p>
+              目前沒有任何資料。執行 <code>docker compose up</code> 會自動載入 demo
+              合成資料，通常在啟動後不久即可就緒，請稍候再按「重新載入」。若仍沒有資料，可用{" "}
+              <code>docker compose logs demo-data</code> 查看載入紀錄。
+            </p>
+          )}
+          <MetricCards summary={summary.data} />
+          {summary.data.data_time !== null && (
+            <>
+              <h3>事件趨勢</h3>
+              <TrendChart buckets={summary.data.event_trend} />
+            </>
+          )}
+        </>
+      )}
+
+      <h3>待處理事件</h3>
+      <LoadError label="待處理事件" error={pending.error} stale={pending.data !== null} />
+      {pending.data !== null && <PendingEvents events={pending.data} />}
     </section>
   );
 }
