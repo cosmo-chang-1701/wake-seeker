@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+
+import type { EventSummary, TrackPoint } from "../../api/types";
+import { describeEvents } from "./eventLayers";
+import { formatLatitude, formatLongitude, gridPositions, gridStep } from "./grid";
+import { nextTileStatus } from "./tileStatus";
+import { trackSegments } from "./track";
+
+function point(lat: number, segmentBreak: boolean): TrackPoint {
+  return {
+    raw_id: `raw-${lat}`,
+    event_time: "2026-01-01T00:00:00Z",
+    lat,
+    lon: 122,
+    sog: 8,
+    cog: 90,
+    station_id: "station-1",
+    late_arrival: false,
+    clock_offset_ms: 0,
+    is_gap: null,
+    is_jump: null,
+    segment_break: segmentBreak,
+  };
+}
+
+describe("軌跡分段", () => {
+  it("只在 segment_break 處斷線，孤立點自成一段", () => {
+    const points = [point(1, false), point(2, false), point(3, true), point(4, true), point(5, false)];
+    expect(trackSegments(points).map((segment) => segment.map(([lat]) => lat))).toEqual([
+      [1, 2],
+      [3],
+      [4, 5],
+    ]);
+  });
+
+  it("沒有點時沒有線段；第一點標記斷線不產生空段", () => {
+    expect(trackSegments([])).toEqual([]);
+    expect(trackSegments([point(1, true)])).toEqual([[[1, 122]]]);
+  });
+});
+
+describe("事件圖層描述", () => {
+  const event: EventSummary = {
+    event_id: "evt-1",
+    batch_id: "batch-1",
+    event_type: "dark_target",
+    status: "pending",
+    mmsi: null,
+    started_at: "2026-01-01T00:00:00Z",
+    ended_at: "2026-01-01T00:01:00Z",
+    lat: 24,
+    lon: 122,
+    position_uncertainty_m: 300,
+    confidence: null,
+    detected_at: "2026-01-01T00:02:00Z",
+    is_current: true,
+  };
+
+  it("僅 dark_target 有不確定範圍，各類型形狀不同", () => {
+    const items = describeEvents(
+      (["dark_target", "ais_gap", "implausible_jump", "station_degraded"] as const).map(
+        (event_type) => ({ ...event, event_type }),
+      ),
+    );
+    expect(items.map((item) => item.uncertaintyRadiusM)).toEqual([300, null, null, null]);
+    expect(new Set(items.map((item) => item.shape)).size).toBe(4);
+  });
+});
+
+describe("圖磚降級判斷", () => {
+  it("成功前的錯誤或逾時降級，成功後忽略", () => {
+    expect(nextTileStatus("waiting", "error")).toBe("fallback");
+    expect(nextTileStatus("waiting", "timeout")).toBe("fallback");
+    expect(nextTileStatus("waiting", "load")).toBe("online");
+    expect(nextTileStatus("online", "error")).toBe("online");
+    expect(nextTileStatus("online", "timeout")).toBe("online");
+    expect(nextTileStatus("fallback", "load")).toBe("fallback");
+  });
+});
+
+describe("格線位置", () => {
+  it("依範圍選間距並列出整數倍位置", () => {
+    expect(gridStep(1.2)).toBe(0.2);
+    expect(gridPositions(121.9, 122.5, 0.2)).toEqual([122, 122.2, 122.4]);
+    expect(formatLatitude(-1.5)).toBe("1.5°S");
+    expect(formatLongitude(190)).toBe("170°W");
+    expect(formatLongitude(122.3)).toBe("122.3°E");
+  });
+
+  it("最大縮放下的小範圍仍有多條格線且不失精度", () => {
+    const step = gridStep(0.0015);
+    expect(step).toBe(0.0002);
+    expect(gridPositions(122.3001, 122.3009, step)).toEqual([122.3002, 122.3004, 122.3006, 122.3008]);
+    expect(formatLongitude(122.3002)).toBe("122.3002°E");
+  });
+});

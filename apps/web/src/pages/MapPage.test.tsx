@@ -1,0 +1,198 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DispositionRequest, EventDetail, EventSummary, TrackPoint } from "../api/types";
+import { DETECTION_LIMIT } from "../components/map/config";
+import { RoleProvider } from "../role";
+import { MapPage } from "./MapPage";
+
+const summary: EventSummary = {
+  event_id: "evt-1",
+  batch_id: "batch-1",
+  event_type: "dark_target",
+  status: "pending",
+  mmsi: null,
+  started_at: "2026-01-01T00:00:00Z",
+  ended_at: "2026-01-01T00:01:00Z",
+  lat: 24.7,
+  lon: 122.3,
+  position_uncertainty_m: 300,
+  confidence: null,
+  detected_at: "2026-01-01T00:02:00Z",
+  is_current: true,
+};
+
+const detail: EventDetail = {
+  ...summary,
+  details: {
+    kind: "dark_target",
+    signal_strength_dbm: -60,
+    threshold_dbm: -90,
+    gate_m: 1500,
+    candidate_count: 0,
+    label: "unknown_target",
+    probabilities: { known_vessel: 0.1, unknown_target: 0.8, noise: 0.1 },
+    model_name: "rule-baseline",
+    model_version: "1.0",
+  },
+  track_fragment: [],
+  correlations: [],
+  dispositions: [],
+};
+
+const vessel = {
+  mmsi: "416000001",
+  ship_type: "cargo",
+  last_raw_id: "raw-1",
+  batch_id: "batch-1",
+  last_event_time: "2026-01-01T00:00:00Z",
+  lat: 24.8,
+  lon: 122.4,
+  sog: 8,
+  cog: 90,
+};
+
+const trackPoint: TrackPoint = {
+  raw_id: "raw-1",
+  event_time: "2026-01-01T00:00:00Z",
+  lat: 24.8,
+  lon: 122.4,
+  sog: 8,
+  cog: 90,
+  station_id: "station-1",
+  late_arrival: false,
+  clock_offset_ms: 0,
+  is_gap: null,
+  is_jump: null,
+  segment_break: false,
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+function startServer({ failVessels = false } = {}) {
+  const server = { urls: [] as string[], posted: [] as DispositionRequest[], status: summary.status };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      const body = JSON.parse(String(init.body)) as DispositionRequest;
+      server.posted.push(body);
+      server.status = body.status;
+      return json({
+        event: { ...summary, status: body.status },
+        disposition: {
+          disposition_id: "dsp-1",
+          event_id: "evt-1",
+          previous_status: "pending",
+          new_status: body.status,
+          operator_role: body.operator_role,
+          note: body.note,
+          disposed_at: "2026-01-01T01:00:00Z",
+        },
+      });
+    }
+    server.urls.push(url);
+    if (url === "/api/vessels") {
+      return failVessels
+        ? json({ error: { code: "boom", message: "服務暫停" } }, 500)
+        : json({ items: [vessel], total: 1 });
+    }
+    if (url.startsWith("/api/vessels/")) {
+      return json({ mmsi: vessel.mmsi, points: [trackPoint] });
+    }
+    if (url.startsWith("/api/detections")) {
+      return json({ items: [], total: 1200 });
+    }
+    if (url.startsWith("/api/events/")) {
+      return json({ ...detail, status: server.status });
+    }
+    return json({ items: [{ ...summary, status: server.status }], total: 1 });
+  });
+  return server;
+}
+
+function renderPage() {
+  render(
+    <RoleProvider>
+      <MapPage />
+    </RoleProvider>,
+  );
+}
+
+const eventListRequests = (urls: string[]) => urls.filter((url) => url.startsWith("/api/events?"));
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("態勢地圖頁", () => {
+  it("啟動事件標記、開啟明細、處置後重新載入事件", async () => {
+    const server = startServer();
+    renderPage();
+
+    const marker = await screen.findByRole("button", { name: /無 AIS 目標事件，待確認.*evt-1/ });
+    expect(document.querySelectorAll(".map-uncertainty")).toHaveLength(1);
+    expect(server.urls).toContain(`/api/detections?limit=${DETECTION_LIMIT}`);
+    fireEvent.keyDown(marker, { key: "Enter", keyCode: 13 });
+
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    await within(panel).findByText("人工處置");
+    const wrapper = screen.getByRole("group", { name: "事件處置面板" });
+    expect(document.activeElement).toBe(wrapper);
+    expect(marker.getAttribute("aria-current")).toBe("true");
+    const before = eventListRequests(server.urls).length;
+    fireEvent.click(within(panel).getByRole("radio", { name: "已確認" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "送出處置" }));
+
+    expect(await within(panel).findByText(/已記錄處置：已確認/)).toBeDefined();
+    await waitFor(() => expect(eventListRequests(server.urls).length).toBe(before + 1));
+    expect(await screen.findByRole("button", { name: /事件，已確認.*evt-1/ })).toBeDefined();
+    expect(server.posted).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "事件明細" })).toBeDefined();
+
+    // 事件重新載入後標記已重建，焦點須回到畫面上的那一個
+    fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
+    expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /事件，已確認.*evt-1/ }));
+  });
+
+  it("事件圖層關閉時關閉明細，焦點回到地圖", async () => {
+    startServer();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /evt-1/ }));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "事件" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "海域態勢圖" }));
+  });
+
+  it("選取船舶載入航跡；圖層開關與超量提示", async () => {
+    const server = startServer();
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
+    await waitFor(() => expect(document.querySelectorAll(".map-track-point")).toHaveLength(1));
+    expect(server.urls).toContain("/api/vessels/416000001/track");
+    expect(screen.getByText("RF 偵測：顯示最近 0／共 1200 筆")).toBeDefined();
+
+    const events = screen.getByRole("checkbox", { name: "事件" });
+    fireEvent.click(events);
+    expect(document.querySelectorAll(".map-uncertainty, .map-marker .map-shape-diamond")).toHaveLength(0);
+    fireEvent.click(events);
+    expect(document.querySelectorAll(".map-marker .map-shape-diamond")).toHaveLength(1);
+  });
+
+  it("單一來源失敗時仍顯示地圖與其他資料", async () => {
+    startServer({ failVessels: true });
+    renderPage();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("無法載入船舶：服務暫停");
+    expect(await screen.findByRole("button", { name: /evt-1/ })).toBeDefined();
+    expect(screen.getByRole("region", { name: "海域態勢圖" })).toBeDefined();
+  });
+});
