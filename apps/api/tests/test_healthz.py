@@ -1,9 +1,12 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
 
 
-def test_healthz_returns_ok() -> None:
+def test_healthz_returns_ok_without_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
     response = TestClient(app).get("/healthz")
 
     assert response.status_code == 200
