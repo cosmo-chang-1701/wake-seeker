@@ -116,3 +116,35 @@ def test_disposition_and_superseded_events_are_not_pending(
     body = _summary(client)
     assert body["events_pending"] == 1
     assert body["event_trend"][-1]["counts"] == _NO_EVENTS
+
+
+def test_station_event_counts_as_pending_in_its_start_bucket(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    outage = [
+        message(
+            "heartbeat",
+            heartbeat(timestamp=f"2026-01-02T03:{minute}:00Z", status="degraded"),
+            _RECEIVED,
+        )
+        for minute in (58, 59)
+    ]
+    # 期間跨越整點，事件仍須歸入開始時間所在的桶
+    outage.append(
+        message(
+            "heartbeat",
+            heartbeat(timestamp="2026-01-02T04:00:00Z", status="degraded"),
+            _RECEIVED,
+        )
+    )
+    _load(database, tmp_path, [*_first_batch(), *outage], "station.jsonl")
+
+    body = _summary(client)
+
+    assert body["events_pending"] == 4
+    counted = {
+        bucket["bucket_start"]: bucket["counts"]["station_degraded"]
+        for bucket in body["event_trend"]
+        if bucket["counts"]["station_degraded"]
+    }
+    assert counted == {"2026-01-02T03:00:00.000Z": 1}

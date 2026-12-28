@@ -98,7 +98,12 @@ def test_hand_written_batch_gives_expected_counts(database: Database, tmp_path: 
         "matched": 1,
         "unmatched": 0,
         "levels": {"high": 0, "medium": 1, "low": 0},
-        "events": {"ais_gap": 0, "dark_target": 0, "implausible_jump": 0},
+        "events": {
+            "ais_gap": 0,
+            "dark_target": 0,
+            "implausible_jump": 0,
+            "station_degraded": 0,
+        },
         "reason": None,
     }
     members = quality.sources["ais"].members

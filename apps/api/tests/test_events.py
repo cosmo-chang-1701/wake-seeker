@@ -15,6 +15,8 @@ from api.pipeline.events import (
     detect_dark_targets,
     detect_jumps,
 )
+from api.service_config import load_service_config
+from simulator.settings import STATIONS
 
 CONFIG = load_pipeline_config()
 _GAP_MS = 31 * 60_000
@@ -140,6 +142,11 @@ def test_jump_reports_the_applied_limit() -> None:
         ("gap_min_rf = 1\n", "gap_min_rf = 1\nextra = 1\n"),
         ("noise_floor_dbm = -95.0\n", ""),
         ("noise_floor_dbm = -95.0\n", "noise_floor_dbm = -95.0\nextra = 1\n"),
+        ("heartbeat_silence_s = 300\n", ""),
+        ("heartbeat_silence_s = 300\n", "heartbeat_silence_s = 300\nextra = 1\n"),
+        ("station_min_heartbeats = 3\n", ""),
+        ("station_min_heartbeats = 3\n", "station_min_heartbeats = 3\nextra = 1\n"),
+        ("[events.station_positions]\n", "[unused]\n"),
     ],
 )
 def test_missing_or_extra_config_key_raises(tmp_path: Path, old: str, new: str) -> None:
@@ -149,4 +156,36 @@ def test_missing_or_extra_config_key_raises(tmp_path: Path, old: str, new: str) 
     path.write_text(text.replace(old, new), encoding="utf-8")
 
     with pytest.raises(TypeError):
+        load_pipeline_config(path)
+
+
+def test_station_settings_match_the_simulator_and_service_config() -> None:
+    assert CONFIG.events.station_positions == {
+        station_id: (lat, lon) for station_id, lat, lon in STATIONS
+    }
+    assert (
+        CONFIG.enrichment.heartbeat_silence_s
+        == load_service_config().stations.heartbeat_stale_after_s
+    )
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        "[24.95]",
+        "[24.95, 121.92, 0.0]",
+        "[90.5, 121.92]",
+        "[24.95, -180.5]",
+        "[nan, 121.92]",
+        "[24.95, inf]",
+    ],
+)
+def test_invalid_station_position_raises(tmp_path: Path, position: str) -> None:
+    text = DEFAULT_CONFIG_PATH.read_text(encoding="utf-8")
+    old = "ST-01 = [24.95, 121.92]"
+    assert old in text
+    path = tmp_path / "pipeline.toml"
+    path.write_text(text.replace(old, f"ST-01 = {position}"), encoding="utf-8")
+
+    with pytest.raises(ValueError):
         load_pipeline_config(path)

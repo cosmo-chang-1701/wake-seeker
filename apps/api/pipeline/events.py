@@ -9,10 +9,16 @@ from api.pipeline.classifier import Prediction
 from api.pipeline.config import EnrichmentConfig, EventConfig
 from api.pipeline.enrich import speed_limit_kn
 from api.pipeline.geo import haversine_m
+from api.pipeline.station_episodes import OwnedEpisode
 
-EventType = Literal["dark_target", "ais_gap", "implausible_jump"]
+EventType = Literal["dark_target", "ais_gap", "implausible_jump", "station_degraded"]
 Role = Literal["subject", "evidence"]
-EVENT_TYPES: tuple[EventType, ...] = ("ais_gap", "dark_target", "implausible_jump")
+EVENT_TYPES: tuple[EventType, ...] = (
+    "ais_gap",
+    "dark_target",
+    "implausible_jump",
+    "station_degraded",
+)
 
 
 @dataclass(frozen=True)
@@ -75,12 +81,13 @@ class EventDraft:
     started_at_ms: int
     ended_at: str
     ended_at_ms: int
-    lat: float
-    lon: float
+    lat: float | None
+    lon: float | None
     position_uncertainty_m: float | None
     confidence: float | None
     details: dict[str, Any]
     links: tuple[Link, ...]
+    station_id: str | None = None
 
     @property
     def event_id(self) -> str:
@@ -253,4 +260,47 @@ def _jump_draft(jump: TrackBreak, enrichment: EnrichmentConfig) -> EventDraft:
             "previous_raw_id": jump.before.raw_id,
         },
         links=(Link(jump.correlation_id, "subject"),),
+    )
+
+
+def detect_station_degraded(
+    episodes: Sequence[OwnedEpisode], config: EventConfig
+) -> list[EventDraft]:
+    """門檻以整段期間的異常心跳計算，跨批次延續的期間才不會因切分而漏報。"""
+    return [
+        _station_draft(owned, config)
+        for owned in episodes
+        if len(owned.episode.abnormal) >= config.station_min_heartbeats
+    ]
+
+
+def _station_draft(owned: OwnedEpisode, config: EventConfig) -> EventDraft:
+    episode, anchor = owned.episode, owned.anchor
+    closing = episode.closing
+    # 未列於設定的站台沒有座標，仍須提出事件
+    lat, lon = config.station_positions.get(episode.station_id, (None, None))
+    return EventDraft(
+        event_type="station_degraded",
+        anchor_raw_id=anchor.raw_id,
+        mmsi=None,
+        started_at=anchor.event_time,
+        started_at_ms=anchor.event_time_ms,
+        ended_at=closing.event_time,
+        ended_at_ms=closing.event_time_ms,
+        lat=lat,
+        lon=lon,
+        position_uncertainty_m=None,
+        confidence=None,
+        details={
+            # duration_s 自本批次的 anchor 起算；下列心跳筆數與最大緩衝量則涵蓋整段期間
+            # （含先前批次持有者），跨批次延續時兩者的範圍不同
+            "duration_s": (closing.event_time_ms - anchor.event_time_ms) / 1000,
+            "abnormal_heartbeats": len(episode.abnormal),
+            "offline_heartbeats": sum(h.status == "offline" for h in episode.abnormal),
+            "min_heartbeats": config.station_min_heartbeats,
+            "max_buffered_records": max(h.buffered_records for h in episode.abnormal),
+            "recovered": episode.recovery is not None,
+        },
+        links=(Link(owned.correlation_id, "subject"),),
+        station_id=episode.station_id,
     )

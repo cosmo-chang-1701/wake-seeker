@@ -234,3 +234,48 @@ def test_full_batch_matches_the_emitting_vessel(
     assert counts.new_count == 0
     assert len(matched) >= 0.95 * len(rows)
     assert len(correct) >= 0.95 * len(matched)
+
+
+def _heartbeat(minute: int, status: str, station_id: str = "ST-01") -> RawMessage:
+    payload = heartbeat(
+        station_id=station_id, timestamp=f"2026-01-01T00:{minute:02d}:00Z", status=status
+    )
+    return message("heartbeat", payload, _RECEIVED)
+
+
+def test_writes_one_correlation_per_station_episode(database: Database, tmp_path: Path) -> None:
+    messages = [
+        _heartbeat(0, "online"),
+        _heartbeat(1, "degraded"),
+        _heartbeat(2, "offline"),
+        _heartbeat(3, "online"),
+        _heartbeat(1, "degraded", "ST-02"),
+    ]
+    batch = _load(database, tmp_path, messages, "a.jsonl")
+    ids = [f"{batch.batch_id}:{n:06d}" for n in range(1, 6)]
+    before = _snapshot(database)
+
+    counts = enrich_correlate_batch(database, batch.batch_id, CONFIG)
+
+    assert (counts.input_count, counts.output_count, counts.new_count) == (5, 2, 0)
+    assert _snapshot(database) == before
+    rows = {row["correlation_id"]: row for row in before["correlations"]}
+    assert set(rows) == {f"station:{ids[1]}", f"station:{ids[4]}"}
+    recovered = rows[f"station:{ids[1]}"]
+    assert (recovered["kind"], recovered["status"]) == ("station_heartbeat", "matched")
+    assert (recovered["anchor_raw_id"], recovered["matched_raw_id"]) == (ids[1], ids[3])
+    assert (recovered["candidate_count"], recovered["time_delta_ms"]) == (2, 120_000)
+    assert (recovered["components_json"], recovered["fingerprint_support"]) == ("{}", 0)
+    for column in (
+        "mmsi",
+        "distance_m",
+        "gate_m",
+        "confidence",
+        "confidence_level",
+        "fingerprint_mmsi",
+        "fingerprint_share",
+    ):
+        assert recovered[column] is None
+    lone = rows[f"station:{ids[4]}"]
+    assert (lone["status"], lone["candidate_count"]) == ("unmatched", 1)
+    assert (lone["matched_raw_id"], lone["time_delta_ms"]) == (None, None)

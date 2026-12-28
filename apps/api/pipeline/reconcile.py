@@ -43,7 +43,11 @@ def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
             for source in SOURCES
             for metric in RECONCILED_METRICS
         ]
-        events = [_compare_events(quality, truth, event_type) for event_type in EVENT_TYPES]
+        events = [
+            _compare_events(quality, truth, event_type)
+            for event_type in EVENT_TYPES
+            if not _predates_labels(truth, event_type)
+        ]
         seed = truth["seed"]
     except (KeyError, TypeError) as error:
         raise ValueError(f"對帳檔結構不符，缺少或無法解讀欄位：{error}") from error
@@ -59,12 +63,18 @@ def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
     }
 
 
+def _predates_labels(truth: dict[str, Any], event_type: EventType) -> bool:
+    """舊版模擬器產生的對帳檔沒有站台標籤，不可因此讓整份品質報告失敗。"""
+    return event_type == "station_degraded" and event_type not in truth["injections"]
+
+
 def _compare_events(
     quality: BatchQuality, truth: dict[str, Any], event_type: EventType
 ) -> dict[str, Any]:
     """僅並列筆數供檢視，不影響對帳結果；逐筆準確度由評估腳本計算。"""
     injections = truth["injections"][event_type]
-    # 每筆暗目標偵測各自成立一個事件，其他類型則一次注入對應一個事件
+    # 每筆暗目標偵測各自成立一個事件，其他類型以一次注入計一個事件；
+    # 但內容重疊的批次延續同一次站台中斷時，每個批次可能各有一個事件
     injected = (
         sum(len(target["rf_event_ids"]) for target in injections)
         if event_type == "dark_target"

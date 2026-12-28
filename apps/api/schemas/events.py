@@ -21,10 +21,11 @@ class EventSummary(BaseModel):
     event_type: EventTypeName
     status: EventStatus
     mmsi: str | None
+    station_id: str | None
     started_at: str
     ended_at: str
-    lat: float
-    lon: float
+    lat: float | None
+    lon: float | None
     position_uncertainty_m: float | None
     confidence: float | None
     detected_at: str
@@ -64,8 +65,21 @@ class ImplausibleJumpDetails(BaseModel):
     elapsed_s: float
 
 
+class StationDegradedDetails(BaseModel):
+    """duration_s 自本批次的 anchor 起算；心跳筆數與 max_buffered_records 涵蓋整段期間。"""
+
+    kind: Literal["station_degraded"]
+    duration_s: float
+    abnormal_heartbeats: int
+    offline_heartbeats: int
+    min_heartbeats: int
+    max_buffered_records: int
+    recovered: bool
+
+
 EventDetails = Annotated[
-    DarkTargetDetails | AisGapDetails | ImplausibleJumpDetails, Field(discriminator="kind")
+    DarkTargetDetails | AisGapDetails | ImplausibleJumpDetails | StationDegradedDetails,
+    Field(discriminator="kind"),
 ]
 
 
@@ -108,7 +122,7 @@ class RecordTrace(BaseModel):
 class CorrelationEvidence(BaseModel):
     correlation_id: str
     role: Literal["subject", "evidence"]
-    kind: Literal["rf_ais", "ais_track"]
+    kind: Literal["rf_ais", "ais_track", "station_heartbeat"]
     status: Literal["matched", "unmatched"]
     mmsi: str | None
     candidate_count: int
