@@ -29,7 +29,7 @@ function EventTable({ events, selectedId, onSelect }: EventTableProps) {
           <th scope="col">類型</th>
           <th scope="col">狀態</th>
           <th scope="col">開始時間</th>
-          <th scope="col">MMSI</th>
+          <th scope="col">MMSI／感測站</th>
           <th scope="col">信心值</th>
           <th scope="col">有效性</th>
           <th scope="col">操作</th>
@@ -41,7 +41,7 @@ function EventTable({ events, selectedId, onSelect }: EventTableProps) {
             <td>{EVENT_TYPE_LABELS[event.event_type]}</td>
             <td>{EVENT_STATUS_LABELS[event.status]}</td>
             <td>{formatTime(event.started_at)}</td>
-            <td>{event.mmsi ?? "無"}</td>
+            <td>{event.mmsi ?? event.station_id ?? "無"}</td>
             <td>{formatScore(event.confidence)}</td>
             <td>{event.is_current ? "有效" : <span className="event-stale">已失效</span>}</td>
             <td>

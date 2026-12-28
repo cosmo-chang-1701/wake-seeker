@@ -5,6 +5,7 @@ import type { ItemList } from "../api/types";
 import { useApiData, type ApiData } from "../api/useApiData";
 import { EventDetailPanel } from "../components/events/EventDetailPanel";
 import { DETECTION_LIMIT, EVENT_LIMIT } from "../components/map/config";
+import { hasPosition } from "../components/map/eventLayers";
 import { MapLegend } from "../components/map/MapLegend";
 import {
   SituationMap,
@@ -89,6 +90,7 @@ export function MapPage() {
   const sources = [vessels, detections, events];
   const loading = sources.some((source) => source.loading);
   const empty = sources.every((source) => source.data !== null && source.data.items.length === 0);
+  const unpositioned = events.data?.items.filter((event) => !hasPosition(event)).length ?? 0;
 
   return (
     <section>
@@ -120,6 +122,11 @@ export function MapPage() {
           {empty && <p>目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。</p>}
           {truncation("RF 偵測", detections.data)}
           {truncation("事件", events.data)}
+          {unpositioned > 0 && (
+            <p>
+              {unpositioned} 筆事件沒有位置，未顯示在地圖上；請至<a href="#/events">事件清單</a>查看。
+            </p>
+          )}
           {mmsi === null ? (
             <p>選取船舶即可顯示航跡。</p>
           ) : (

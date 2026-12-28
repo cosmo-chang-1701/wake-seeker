@@ -4,7 +4,7 @@ import { StrictMode, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Detection, EventSummary, TrackPoint, Vessel } from "../../api/types";
-import { TILE_TIMEOUT_MS } from "./config";
+import { INITIAL_VIEW, TILE_TIMEOUT_MS } from "./config";
 import { MapLegend } from "./MapLegend";
 import { SituationMap } from "./SituationMap";
 
@@ -47,6 +47,7 @@ const event: EventSummary = {
   event_type: "dark_target",
   status: "pending",
   mmsi: null,
+  station_id: null,
   started_at: "2026-01-01T00:00:00Z",
   ended_at: "2026-01-01T00:01:00Z",
   lat: 24.7,
@@ -246,6 +247,64 @@ describe("SituationMap", () => {
 
   const marker = (eventId: string) =>
     document.querySelector(`[title*="${eventId}"]`) as HTMLElement;
+
+  const stationEvent: EventSummary = {
+    ...event,
+    event_type: "station_degraded",
+    station_id: "station-7",
+    position_uncertainty_m: null,
+  };
+  const unpositioned: EventSummary = { ...stationEvent, event_id: "evt-9", lat: null, lon: null };
+
+  it("只有無位置事件時不畫標記，也不移動地圖", () => {
+    const create = vi.spyOn(L, "map");
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    render(<SituationMap {...props} vessels={[]} detections={[]} track={[]} events={[unpositioned]} />);
+    const map = create.mock.results[0].value as L.Map;
+    expect(count(".map-marker")).toBe(0);
+    expect(fit).not.toHaveBeenCalled();
+    expect(map.getCenter()).toEqual(L.latLng(INITIAL_VIEW.center));
+    expect(map.getZoom()).toBe(INITIAL_VIEW.zoom);
+  });
+
+  it("初始視角只依有位置的資料決定", () => {
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    render(
+      <SituationMap {...props} vessels={[]} detections={[]} events={[stationEvent, unpositioned]} />,
+    );
+    expect(fit).toHaveBeenCalledTimes(1);
+    const bounds = fit.mock.calls[0][0] as L.LatLngBounds;
+    expect(bounds.getSouthWest()).toEqual(L.latLng(24.7, 122.3));
+    expect(bounds.getNorthEast()).toEqual(L.latLng(24.7, 122.3));
+  });
+
+  it("事件重新載入後失去位置時移除標記，焦點改到地圖", () => {
+    const view = render(<SituationMap {...props} events={[stationEvent]} />);
+    marker("evt-1").focus();
+    view.rerender(
+      <SituationMap {...props} events={[{ ...stationEvent, lat: null, lon: null }]} />,
+    );
+    expect(marker("evt-1")).toBeNull();
+    expect(document.activeElement).toBe(view.getByRole("region", { name: "海域態勢圖" }));
+  });
+
+  it("同一位置的兩筆感測站事件偏移錯開，且都能以鍵盤開啟", () => {
+    const onSelectEvent = vi.fn();
+    render(
+      <SituationMap
+        {...props}
+        events={[stationEvent, { ...stationEvent, event_id: "evt-2" }]}
+        onSelectEvent={onSelectEvent}
+      />,
+    );
+    const anchor = (id: string) => `${marker(id).style.marginLeft},${marker(id).style.marginTop}`;
+    expect(anchor("evt-1")).not.toBe(anchor("evt-2"));
+    for (const id of ["evt-1", "evt-2"]) {
+      expect(marker(id).querySelector(".map-shape-hexagon")).not.toBeNull();
+      fireEvent.keyDown(marker(id), { key: "Enter", keyCode: 13 });
+    }
+    expect(onSelectEvent.mock.calls.flat()).toEqual(["evt-1", "evt-2"]);
+  });
 
   it("同一點的事件各自偏移圖示錨點，且都能以鍵盤開啟", () => {
     const onSelectEvent = vi.fn();

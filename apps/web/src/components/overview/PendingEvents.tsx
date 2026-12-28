@@ -18,7 +18,7 @@ export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
             <tr>
               <th scope="col">類型</th>
               <th scope="col">開始時間</th>
-              <th scope="col">MMSI</th>
+              <th scope="col">MMSI／感測站</th>
               <th scope="col">操作</th>
             </tr>
           </thead>
@@ -27,7 +27,7 @@ export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
               <tr key={event.event_id}>
                 <td>{EVENT_TYPE_LABELS[event.event_type]}</td>
                 <td>{formatTime(event.started_at)}</td>
-                <td>{event.mmsi ?? "無"}</td>
+                <td>{event.mmsi ?? event.station_id ?? "無"}</td>
                 <td>
                   <a
                     href={`#/events/${event.event_id}`}

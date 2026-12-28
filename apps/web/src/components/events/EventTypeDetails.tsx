@@ -95,5 +95,22 @@ export function EventTypeDetails({ details }: { details: EventDetails }) {
           <dd>{formatNumber(details.elapsed_s, "秒")}</dd>
         </dl>
       );
+    case "station_degraded":
+      return (
+        <dl className="event-facts">
+          <dt>異常持續時間</dt>
+          <dd>{formatNumber(details.duration_s / 60, "分鐘")}</dd>
+          <dt>異常心跳數</dt>
+          <dd>{details.abnormal_heartbeats}</dd>
+          <dt>其中離線心跳數</dt>
+          <dd>{details.offline_heartbeats}</dd>
+          <dt>判定門檻（最少異常心跳數）</dt>
+          <dd>{details.min_heartbeats}</dd>
+          <dt>最高緩衝筆數</dt>
+          <dd>{formatNumber(details.max_buffered_records, "筆")}</dd>
+          <dt>恢復情形</dt>
+          <dd>{details.recovered ? "已恢復" : "未觀測到恢復（心跳中斷或資料結束）"}</dd>
+        </dl>
+      );
   }
 }

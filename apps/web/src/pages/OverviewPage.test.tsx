@@ -45,6 +45,7 @@ function event(id: string, mmsi: string | null): EventSummary {
     event_type: "dark_target",
     status: "pending",
     mmsi,
+    station_id: null,
     started_at: "2026-01-01T00:00:00Z",
     ended_at: "2026-01-01T00:01:00Z",
     lat: 10,
@@ -191,6 +192,29 @@ describe("OverviewPage", () => {
     expect(within(table).getByText("無")).toBeTruthy();
     expect(within(table).getByText("999000001")).toBeTruthy();
     expect(screen.queryByText(/顯示 \d+ 筆/)).toBeNull();
+  });
+
+  it("待處理事件以 MMSI／感測站欄識別感測站事件與船舶事件", async () => {
+    const station: EventSummary = {
+      ...event("evt-s1", null),
+      event_type: "station_degraded",
+      station_id: "station-7",
+      lat: null,
+      lon: null,
+    };
+    stubApi(summary, {
+      items: [station, event("evt-b2", "999000001"), event("evt-a1", null)],
+      total: 3,
+    });
+    render(<OverviewPage />);
+    const table = await screen.findByRole("table", { name: "待處理事件" });
+    expect(within(table).getByRole("columnheader", { name: "MMSI／感測站" })).toBeTruthy();
+    const identity = (id: string) =>
+      within(table).getByRole("link", { name: new RegExp(id) }).closest("tr")?.children[2]
+        .textContent;
+    expect(identity("evt-s1")).toBe("station-7");
+    expect(identity("evt-b2")).toBe("999000001");
+    expect(identity("evt-a1")).toBe("無");
   });
 
   it("截斷時顯示兩個筆數", async () => {

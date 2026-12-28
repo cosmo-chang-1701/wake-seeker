@@ -3,7 +3,7 @@ import L from "leaflet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DispositionRequest, EventDetail, EventSummary, TrackPoint } from "../api/types";
-import { DETECTION_LIMIT } from "../components/map/config";
+import { DETECTION_LIMIT, INITIAL_VIEW } from "../components/map/config";
 import { RoleProvider } from "../role";
 import { MapPage } from "./MapPage";
 
@@ -13,6 +13,7 @@ const summary: EventSummary = {
   event_type: "dark_target",
   status: "pending",
   mmsi: null,
+  station_id: null,
   started_at: "2026-01-01T00:00:00Z",
   ended_at: "2026-01-01T00:01:00Z",
   lat: 24.7,
@@ -72,13 +73,25 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
+const stationDetails: EventDetail["details"] = {
+  kind: "station_degraded",
+  duration_s: 900,
+  abnormal_heartbeats: 6,
+  offline_heartbeats: 2,
+  min_heartbeats: 3,
+  max_buffered_records: 48,
+  recovered: true,
+};
+
 interface ServerOptions {
   failVessels?: boolean;
+  /** 指定事件清單內容，且不回傳任何船舶 */
+  eventItems?: EventSummary[];
   /** 指定後，第二次起的事件清單要等呼叫 releaseEvents 才回應 */
   reloadedEvents?: (current: EventSummary) => EventSummary[];
 }
 
-function startServer({ failVessels = false, reloadedEvents }: ServerOptions = {}) {
+function startServer({ failVessels = false, eventItems, reloadedEvents }: ServerOptions = {}) {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -111,7 +124,7 @@ function startServer({ failVessels = false, reloadedEvents }: ServerOptions = {}
     if (url === "/api/vessels") {
       return failVessels
         ? json({ error: { code: "boom", message: "服務暫停" } }, 500)
-        : json({ items: [vessel], total: 1 });
+        : json({ items: eventItems === undefined ? [vessel] : [], total: 1 });
     }
     if (url.startsWith("/api/vessels/")) {
       return json({ mmsi: vessel.mmsi, points: [trackPoint] });
@@ -120,10 +133,13 @@ function startServer({ failVessels = false, reloadedEvents }: ServerOptions = {}
       return json({ items: [], total: 1200 });
     }
     if (url.startsWith("/api/events/")) {
-      return json({ ...detail, status: server.status });
+      const listed = eventItems?.find((item) => url.endsWith(`/${item.event_id}`));
+      // 明細的判定依據須與事件類型一致
+      const details = listed?.event_type === "station_degraded" ? stationDetails : detail.details;
+      return json({ ...detail, ...listed, details, status: server.status });
     }
     const current = { ...summary, status: server.status };
-    let items = [current];
+    let items = eventItems ?? [current];
     if (reloadedEvents !== undefined && eventListRequests(server.urls).length > 1) {
       await held;
       items = reloadedEvents(current);
@@ -153,6 +169,51 @@ afterEach(() => {
 });
 
 describe("態勢地圖頁", () => {
+  const positioned: EventSummary = {
+    ...summary,
+    event_type: "station_degraded",
+    station_id: "station-7",
+    position_uncertainty_m: null,
+  };
+  const unpositioned: EventSummary = { ...positioned, event_id: "evt-2", lat: null, lon: null };
+
+  it("無位置事件不畫標記並說明筆數；有位置者可用鍵盤開啟", async () => {
+    startServer({ eventItems: [positioned, unpositioned] });
+    renderPage();
+
+    const marker = await screen.findByRole("button", { name: /感測站異常事件.*station-7.*evt-1/ });
+    expect(document.querySelectorAll(".leaflet-marker-icon")).toHaveLength(1);
+    const notice = screen.getByText(/1 筆事件沒有位置，未顯示在地圖上/);
+    expect(within(notice).getByRole("link", { name: "事件清單" }).getAttribute("href")).toBe(
+      "#/events",
+    );
+    fireEvent.keyDown(marker, { key: "Enter", keyCode: 13 });
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    expect(await within(panel).findByText("evt-1")).toBeDefined();
+    expect(within(panel).getByText("最高緩衝筆數").nextElementSibling?.textContent).toBe("48 筆");
+  });
+
+  it("只有無位置事件時地圖停在初始視角", async () => {
+    const create = vi.spyOn(L, "map");
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    startServer({ eventItems: [unpositioned] });
+    renderPage();
+
+    expect(await screen.findByText(/1 筆事件沒有位置/)).toBeDefined();
+    const map = create.mock.results[0].value as L.Map;
+    expect(document.querySelectorAll(".leaflet-marker-icon")).toHaveLength(0);
+    expect(fit).not.toHaveBeenCalled();
+    expect(map.getCenter()).toEqual(L.latLng(INITIAL_VIEW.center));
+    expect(screen.queryByText(/目前沒有可顯示的資料/)).toBeNull();
+  });
+
+  it("事件都有位置時不顯示缺位置說明", async () => {
+    startServer({ eventItems: [positioned] });
+    renderPage();
+    await screen.findByRole("button", { name: /evt-1/ });
+    expect(screen.queryByText(/沒有位置/)).toBeNull();
+  });
+
   it("啟動事件標記、開啟明細、處置後重新載入事件", async () => {
     const server = startServer();
     renderPage();
