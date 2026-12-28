@@ -1,20 +1,20 @@
 """手寫案例驗證比對、彙總與通過判定。"""
 
 from eval.metrics import (
-    GapSpan,
     Score,
     SeedResult,
     Thresholds,
+    TimeSpan,
     count_found_targets,
     find_failures,
     pool,
-    score_gaps,
+    score_spans,
     score_units,
 )
 
 THRESHOLDS = Thresholds(min_precision=0.8, min_recall=0.8)
 TRUTH = {"RF-1": "RF-1", "RF-2": "RF-2"}
-GAP = GapSpan("999000001", 0, 1000)
+GAP = TimeSpan("999000001", 0, 1000)
 PERFECT = Score(10, 0, 0)
 
 
@@ -25,7 +25,12 @@ def detected(*ids: str) -> list[tuple[str, str]]:
 def seed_result(seed: int, dark: Score = PERFECT, untraceable: int = 0) -> SeedResult:
     return SeedResult(
         seed=seed,
-        scores={"dark_target": dark, "ais_gap": PERFECT, "implausible_jump": PERFECT},
+        scores={
+            "dark_target": dark,
+            "ais_gap": PERFECT,
+            "implausible_jump": PERFECT,
+            "station_degraded": PERFECT,
+        },
         dark_targets_injected=1,
         dark_targets_found=1,
         correlation_success_rate=1.0,
@@ -58,40 +63,51 @@ def test_dark_target_on_gap_rf_is_false_positive() -> None:
 
 
 def test_gap_match_and_duplicate() -> None:
-    assert score_gaps([GAP], [GAP], 0.5) == Score(1, 0, 0)
-    duplicated = score_gaps([GapSpan(GAP.mmsi, 0, 900), GAP], [GAP], 0.5)
+    assert score_spans([GAP], [GAP], 0.5) == Score(1, 0, 0)
+    duplicated = score_spans([TimeSpan(GAP.identity, 0, 900), GAP], [GAP], 0.5)
     assert (duplicated.tp, duplicated.fp, duplicated.fn) == (1, 1, 0)
 
 
 def test_gap_highest_overlap_is_matched_first() -> None:
-    first, second = GapSpan("1", 0, 1000), GapSpan("1", 400, 1400)
+    first, second = TimeSpan("1", 0, 1000), TimeSpan("1", 400, 1400)
     # 事件與 second 重疊最高，不可被清單中較前面的 first 先占用
-    score = score_gaps([GapSpan("1", 350, 1350)], [first, second], 0.4)
+    score = score_spans([TimeSpan("1", 350, 1350)], [first, second], 0.4)
     assert (score.tp, score.fn) == (1, 1)
-    both = score_gaps([GapSpan("1", 350, 1350), GapSpan("1", 0, 1000)], [second, first], 0.4)
+    both = score_spans([TimeSpan("1", 350, 1350), TimeSpan("1", 0, 1000)], [second, first], 0.4)
     assert (both.tp, both.fp, both.fn) == (2, 0, 0)
 
 
 def test_gap_pairs_are_chosen_by_overlap_not_list_order() -> None:
-    truth = [GapSpan("1", 0, 1000), GapSpan("1", 600, 1600)]
+    truth = [TimeSpan("1", 0, 1000), TimeSpan("1", 600, 1600)]
     # 第一個事件與兩個空窗的重疊為 0.43、0.67，第二個事件只能配第一個空窗（0.5）；
     # 依清單順序配對會讓第一個事件占走第一個空窗，只剩一組
-    events = [GapSpan("1", 400, 1400), GapSpan("1", 0, 500)]
+    events = [TimeSpan("1", 400, 1400), TimeSpan("1", 0, 500)]
 
-    score = score_gaps(events, truth, 0.4)
+    score = score_spans(events, truth, 0.4)
 
     assert (score.tp, score.fp, score.fn) == (2, 0, 0)
 
 
 def test_gap_with_too_little_overlap() -> None:
-    score = score_gaps([GapSpan(GAP.mmsi, 600, 1600)], [GAP], 0.5)
+    score = score_spans([TimeSpan(GAP.identity, 600, 1600)], [GAP], 0.5)
     assert (score.tp, score.fp, score.fn) == (0, 1, 1)
 
 
 def test_gap_with_wrong_mmsi() -> None:
-    score = score_gaps([GapSpan("999000002", 0, 1000)], [GAP], 0.5)
+    score = score_spans([TimeSpan("999000002", 0, 1000)], [GAP], 0.5)
     assert score.false_positives == ("999000002",)
-    assert score.false_negatives == (GAP.mmsi,)
+    assert score.false_negatives == (GAP.identity,)
+
+
+def test_two_outages_at_one_station_are_scored_separately() -> None:
+    truth = [TimeSpan("ST-01", 0, 1000), TimeSpan("ST-01", 5000, 6000)]
+
+    assert score_spans(truth, truth, 0.5) == Score(2, 0, 0)
+    one_found = score_spans(truth[:1], truth, 0.5)
+    assert (one_found.tp, one_found.fp, one_found.fn) == (1, 0, 1)
+    # 涵蓋兩次中斷的單一事件與任一次的重疊都不足
+    merged = score_spans([TimeSpan("ST-01", 0, 6000)], truth, 0.5)
+    assert (merged.tp, merged.fp, merged.fn) == (0, 1, 2)
 
 
 def test_zero_denominators() -> None:

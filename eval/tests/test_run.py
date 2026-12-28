@@ -10,6 +10,7 @@ from api.pipeline.config import load_pipeline_config
 from eval import run
 from eval.config import load_eval_config
 from eval.metrics import EVENT_TYPES, Score, SeedResult
+from simulator.output import Result, write_batch
 
 SEED = "505"
 
@@ -18,7 +19,12 @@ def stub_result(dark: Score) -> SeedResult:
     perfect = Score(10, 0, 0)
     return SeedResult(
         seed=1,
-        scores={"dark_target": dark, "ais_gap": perfect, "implausible_jump": perfect},
+        scores={
+            "dark_target": dark,
+            "ais_gap": perfect,
+            "implausible_jump": perfect,
+            "station_degraded": perfect,
+        },
         dark_targets_injected=1,
         dark_targets_found=1,
         correlation_success_rate=None,
@@ -45,6 +51,23 @@ def test_error_exits_2(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "故意失敗" in captured.err
+
+
+def test_missing_station_label_exits_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def without_label(seed: int, raw_dir: Path, ground_truth_dir: Path) -> Result:
+        written = write_batch(seed, raw_dir, ground_truth_dir)
+        document = json.loads(written.ground_truth_path.read_text(encoding="utf-8"))
+        del document["injections"]["station_degraded"]
+        written.ground_truth_path.write_text(json.dumps(document), encoding="utf-8")
+        return written
+
+    monkeypatch.setattr(run, "write_batch", without_label)
+    assert run.main(["--seeds", SEED, "--json"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "缺少注入標籤：station_degraded" in captured.err
 
 
 def test_duplicate_seeds_exit_2() -> None:
@@ -88,7 +111,9 @@ def test_broken_pipeline_config_fails(capsys: pytest.CaptureFixture[str]) -> Non
     config = load_pipeline_config()
     broken = replace(
         config,
-        events=replace(config.events, dark_signal_threshold_dbm=-50.0),
+        events=replace(
+            config.events, dark_signal_threshold_dbm=-50.0, station_min_heartbeats=1000
+        ),
         enrichment=replace(
             config.enrichment, ais_gap_threshold_s=3 * 3600, jump_speed_factor=10.0
         ),
@@ -101,3 +126,17 @@ def test_broken_pipeline_config_fails(capsys: pytest.CaptureFixture[str]) -> Non
     assert degraded["passed"] is False
     for name in EVENT_TYPES:
         assert degraded["pooled"][name]["recall"] < baseline["pooled"][name]["recall"]
+
+
+def test_broken_station_threshold_alone_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    """只弄壞站台門檻：其他類型照常達標時，評估仍須失敗。"""
+    config = load_pipeline_config()
+    broken = replace(config, events=replace(config.events, station_min_heartbeats=1000))
+
+    assert run.main(["--seeds", SEED, "--json"], pipeline_config=broken) == 1
+
+    pooled = json.loads(capsys.readouterr().out)["pooled"]
+    assert pooled["station_degraded"]["recall"] == 0
+    for name in EVENT_TYPES:
+        if name != "station_degraded":
+            assert pooled[name]["recall"] >= load_eval_config().min_recall
