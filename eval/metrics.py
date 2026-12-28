@@ -3,7 +3,7 @@
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-EVENT_TYPES = ("dark_target", "ais_gap", "implausible_jump")
+EVENT_TYPES = ("dark_target", "ais_gap", "implausible_jump", "station_degraded")
 # SPEC 驗收重點：dark_target 必須每個種子都達標，不得靠彙總值掩蓋
 PER_SEED_TYPES = ("dark_target",)
 
@@ -26,8 +26,10 @@ class Score:
 
 
 @dataclass(frozen=True)
-class GapSpan:
-    mmsi: str
+class TimeSpan:
+    """一段可配對的時間區間；identity 為 AIS 空窗的 MMSI 或站台中斷的站台代號。"""
+
+    identity: str
     start_ms: int
     end_ms: int
 
@@ -76,19 +78,21 @@ def score_units(detected: Iterable[tuple[str, str]], truth: Mapping[str, str]) -
     )
 
 
-def interval_iou(first: GapSpan, second: GapSpan) -> float:
+def interval_iou(first: TimeSpan, second: TimeSpan) -> float:
     overlap = min(first.end_ms, second.end_ms) - max(first.start_ms, second.start_ms)
     union = (first.end_ms - first.start_ms) + (second.end_ms - second.start_ms) - max(overlap, 0)
     return max(overlap, 0) / union if union > 0 else 0.0
 
 
-def score_gaps(detected: Sequence[GapSpan], truth: Sequence[GapSpan], min_iou: float) -> Score:
-    """重疊度高者優先配對，每個空窗與事件最多使用一次。"""
+def score_spans(
+    detected: Sequence[TimeSpan], truth: Sequence[TimeSpan], min_iou: float
+) -> Score:
+    """重疊度高者優先配對，每個注入區間與事件最多使用一次。"""
     pairs = sorted(
         (-iou, truth_index, event_index)
-        for truth_index, gap in enumerate(truth)
+        for truth_index, span in enumerate(truth)
         for event_index, event in enumerate(detected)
-        if gap.mmsi == event.mmsi and (iou := interval_iou(gap, event)) >= min_iou
+        if span.identity == event.identity and (iou := interval_iou(span, event)) >= min_iou
     )
     used_truth: set[int] = set()
     used_events: set[int] = set()
@@ -96,8 +100,8 @@ def score_gaps(detected: Sequence[GapSpan], truth: Sequence[GapSpan], min_iou: f
         if truth_index not in used_truth and event_index not in used_events:
             used_truth.add(truth_index)
             used_events.add(event_index)
-    false_positives = [e.mmsi for i, e in enumerate(detected) if i not in used_events]
-    missed = [g.mmsi for i, g in enumerate(truth) if i not in used_truth]
+    false_positives = [e.identity for i, e in enumerate(detected) if i not in used_events]
+    missed = [s.identity for i, s in enumerate(truth) if i not in used_truth]
     return Score(
         len(used_truth),
         len(false_positives),

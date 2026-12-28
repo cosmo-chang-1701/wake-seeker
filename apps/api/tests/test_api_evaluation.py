@@ -13,7 +13,7 @@ from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
 from api.routes.quality import get_ground_truth_dir
-from api.tests.factories import ais, make_batch, message, rf
+from api.tests.factories import ais, heartbeat, make_batch, message, rf
 from eval.config import load_eval_config
 
 CONFIG = load_pipeline_config()
@@ -55,6 +55,29 @@ def _jump() -> list[RawMessage]:
     ]
 
 
+_OUTAGE = {
+    "station_id": "ST-1",
+    "start": "2026-01-01T03:00:00Z",
+    "end": "2026-01-01T03:03:00Z",
+}
+
+
+def _heartbeats(*statuses: str) -> list[RawMessage]:
+    """自 03:00 起每分鐘一筆心跳。"""
+    return [
+        message(
+            "heartbeat",
+            heartbeat(timestamp=f"2026-01-01T03:{minute:02d}:00Z", status=status),
+            _RECEIVED,
+        )
+        for minute, status in enumerate(statuses)
+    ]
+
+
+def _outage() -> list[RawMessage]:
+    return _heartbeats("degraded", "degraded", "degraded", "online")
+
+
 def _load(
     database: Database, tmp_path: Path, messages: list[RawMessage], name: str = "a.jsonl"
 ) -> RawBatch:
@@ -80,9 +103,11 @@ def _write_truth(
     dark: tuple[str, ...] = (),
     gaps: tuple[dict[str, str], ...] = (),
     jumps: tuple[dict[str, str], ...] = (),
+    stations: tuple[dict[str, str], ...] | None = None,
     seed: int = 7,
 ) -> None:
-    document = {
+    """stations 為 None 時省略該鍵，即舊版對帳檔。"""
+    document: dict[str, Any] = {
         "seed": seed,
         "raw_sha256": batch.content_sha256,
         "injections": {
@@ -91,6 +116,8 @@ def _write_truth(
             "implausible_jump": list(jumps),
         },
     }
+    if stations is not None:
+        document["injections"]["station_degraded"] = list(stations)
     path = directory / f"{batch.batch_id}.json"
     path.write_text(json.dumps(document), encoding="utf-8")
 
@@ -131,7 +158,7 @@ def _score(
 def test_scores_match_hand_computed_values(
     client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
 ) -> None:
-    batch = _load(database, tmp_path, [*_gap_and_dark(), *_jump()])
+    batch = _load(database, tmp_path, [*_gap_and_dark(), *_jump(), *_outage()])
     # 跳變事件錨定在第二筆跳變軌跡點，即本批次第 6 行
     jumped = _content_hash(database, batch, 6)
     _write_truth(
@@ -140,6 +167,7 @@ def test_scores_match_hand_computed_values(
         dark=("RF-DARK", "RF-ABSENT"),
         gaps=(_GAP,),
         jumps=({"content_hash": jumped, "mmsi": "999000002"},),
+        stations=(_OUTAGE,),
     )
     config = load_eval_config()
 
@@ -157,12 +185,171 @@ def test_scores_match_hand_computed_values(
             _score("dark_target", (1, 0, 1), 1.0, 0.5, False),
             _score("ais_gap", (1, 0, 0), 1.0, 1.0, True),
             _score("implausible_jump", (1, 0, 0), 1.0, 1.0, True),
+            _score("station_degraded", (1, 0, 0), 1.0, 1.0, True),
         ],
         "dark_targets_injected": 2,
         "dark_targets_found": 1,
         "untraceable_events": 0,
         "unreadable_files": [],
     }
+
+
+def test_old_ground_truth_omits_station_scores(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    batch = _load(database, tmp_path, [*_gap_and_dark(), *_outage()])
+    _write_truth(truth_dir, batch, dark=("RF-DARK",), gaps=(_GAP,))
+
+    report = _report(client, batch)
+
+    assert report["status"] == "available"
+    assert [s["event_type"] for s in report["scores"]] == [
+        "dark_target",
+        "ais_gap",
+        "implausible_jump",
+    ]
+
+
+def test_empty_station_label_scores_the_event_as_false_positive(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    batch = _load(database, tmp_path, [*_gap_and_dark(), *_outage()])
+    _write_truth(truth_dir, batch, dark=("RF-DARK",), gaps=(_GAP,), stations=())
+
+    scores = _report(client, batch)["scores"]
+
+    assert scores[3] == _score("station_degraded", (0, 1, 0), 0.0, None, False)
+
+
+@pytest.mark.parametrize(
+    "stations",
+    [
+        None,
+        {},
+        [{"start": _OUTAGE["start"], "end": _OUTAGE["end"]}],
+        [_OUTAGE | {"end": "later"}],
+        [_OUTAGE | {"end": _OUTAGE["start"]}],
+        [_OUTAGE | {"start": _OUTAGE["end"], "end": _OUTAGE["start"]}],
+    ],
+)
+def test_malformed_station_label_is_reported(
+    client: TestClient,
+    database: Database,
+    tmp_path: Path,
+    truth_dir: Path,
+    stations: object,
+) -> None:
+    batch = _load(database, tmp_path, _gap_and_dark())
+    _write_truth(truth_dir, batch, stations=())
+    path = truth_dir / f"{batch.batch_id}.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["injections"]["station_degraded"] = stations
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    response = client.get(_URL, params={"batch_id": batch.batch_id})
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "ground_truth_invalid"
+    assert "station_degraded" in response.json()["error"]["message"]
+
+
+@pytest.mark.parametrize("end", [_GAP["last_ais_before"], "2025-12-31T23:00:00Z"])
+def test_gap_label_must_start_before_it_ends(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path, end: str
+) -> None:
+    batch = _load(database, tmp_path, _gap_and_dark())
+    _write_truth(truth_dir, batch, gaps=(_GAP | {"first_ais_after": end},))
+
+    response = client.get(_URL, params={"batch_id": batch.batch_id})
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "ground_truth_invalid"
+    assert "ais_gap" in response.json()["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("first_beats", "counts"),
+    [
+        # 後到批次的事件自 03:03 起算，與標籤重疊足夠；先前批次的事件成為誤報
+        (3, (1, 1, 0)),
+        # 兩個事件各只涵蓋一半，重疊都不足
+        (4, (0, 2, 1)),
+    ],
+)
+def test_overlapping_batches_split_one_outage_and_lower_the_score(
+    client: TestClient,
+    database: Database,
+    tmp_path: Path,
+    truth_dir: Path,
+    first_beats: int,
+    counts: tuple[int, int, int],
+) -> None:
+    statuses = ["degraded"] * 7 + ["online"]
+    _load(database, tmp_path, _heartbeats(*statuses[:first_beats]))
+    later = _load(database, tmp_path, _heartbeats(*statuses), "b.jsonl")
+    outage = _OUTAGE | {"end": "2026-01-01T03:07:00Z"}
+    _write_truth(truth_dir, later, stations=(outage,))
+
+    score = _report(client, later)["scores"][3]
+
+    assert (score["tp"], score["fp"], score["fn"]) == counts
+
+
+def test_unrelated_batch_without_station_correlations_does_not_block(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    _load(database, tmp_path, _outage())
+    _drop_station_processing(database)
+    other = _load(database, tmp_path, [_rf("RF-B", "2026-02-01T00:00:00Z")], "b.jsonl")
+    _write_truth(truth_dir, other, dark=("RF-B",))
+
+    assert _report(client, other)["dark_targets_found"] == 1
+
+
+def _drop_station_processing(database: Database) -> None:
+    """模擬升級前處理過的資料庫：階段紀錄成功，但沒有站台關聯與事件。"""
+    with database.transaction():
+        database.execute(
+            "DELETE FROM event_correlations WHERE event_id IN"
+            " (SELECT event_id FROM events WHERE event_type = 'station_degraded')"
+        )
+        database.execute("DELETE FROM events WHERE event_type = 'station_degraded'")
+        database.execute("DELETE FROM correlations WHERE kind = 'station_heartbeat'")
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_batch_without_station_correlations_is_a_prerequisite_error(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path, shared: bool
+) -> None:
+    owner = _load(database, tmp_path, [*_gap_and_dark(), *_outage()])
+    target = owner
+    if shared:
+        messages = [*_gap_and_dark(), *_outage(), _rf("RF-NEW", "2026-02-01T00:00:00Z")]
+        target = _load(database, tmp_path, messages, "b.jsonl")
+    _write_truth(truth_dir, target, dark=("RF-DARK",), gaps=(_GAP,), stations=(_OUTAGE,))
+    _drop_station_processing(database)
+
+    response = client.get(_URL, params={"batch_id": target.batch_id})
+
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "stage_prerequisite"
+    assert owner.batch_id in error["message"]
+    assert "enrich_correlate 與 serve" in error["message"]
+
+    run_single_stage(database, "enrich_correlate", owner.batch_id, CONFIG)
+    run_single_stage(database, "serve", owner.batch_id, CONFIG)
+
+    assert _report(client, target)["scores"][3]["tp"] == 1
+
+
+def test_online_only_heartbeats_need_no_station_correlation(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    batch = _load(database, tmp_path, [*_gap_and_dark(), *_heartbeats("online", "online")])
+    _write_truth(truth_dir, batch, dark=("RF-DARK",), gaps=(_GAP,), stations=())
+
+    assert _report(client, batch)["status"] == "available"
 
 
 def test_type_without_injection_or_detection_does_not_pass(

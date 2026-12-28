@@ -74,7 +74,7 @@ def format_report(
         "事件偵測評估報告（合成資料）",
         f"模型：{model.name} {model.version}（特徵版本 {model.feature_version}）",
         f"門檻：precision ≥ {config.min_precision}、recall ≥ {config.min_recall}、"
-        f"ais_gap 時間重疊 ≥ {config.gap_min_iou}",
+        f"ais_gap 與 station_degraded 時間重疊 ≥ {config.gap_min_iou}",
     ]
     for result in results:
         lines += _format_seed(result)

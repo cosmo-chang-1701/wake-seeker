@@ -6,11 +6,11 @@ from typing import Any
 from api.db import Database
 from api.pipeline.queries import in_batch_content
 from eval.metrics import (
-    GapSpan,
     Score,
     SeedResult,
+    TimeSpan,
     count_found_targets,
-    score_gaps,
+    score_spans,
     score_units,
 )
 
@@ -23,8 +23,13 @@ _DARK_EVENTS = (
     f" AND {_EVENT_IN_BATCH} ORDER BY e.event_id"
 )
 _GAP_EVENTS = (
-    "SELECT e.mmsi, e.started_at_ms, e.ended_at_ms FROM events e"
+    "SELECT e.mmsi AS identity, e.started_at_ms, e.ended_at_ms FROM events e"
     " WHERE e.is_current = 1 AND e.event_type = 'ais_gap'"
+    f" AND {_EVENT_IN_BATCH} ORDER BY e.event_id"
+)
+_STATION_EVENTS = (
+    "SELECT e.station_id AS identity, e.started_at_ms, e.ended_at_ms FROM events e"
+    " WHERE e.is_current = 1 AND e.event_type = 'station_degraded'"
     f" AND {_EVENT_IN_BATCH} ORDER BY e.event_id"
 )
 _JUMP_EVENTS = (
@@ -61,13 +66,35 @@ def collect_result(
     injections = ground_truth["injections"]
     targets = [target["rf_event_ids"] for target in injections["dark_target"]]
     dark_ids = [row["unit"] for row in database.fetch_all(_DARK_EVENTS, (batch_id,))]
+    scores = {
+        "dark_target": _score_dark(dark_ids, targets),
+        "ais_gap": _score_time_events(
+            database,
+            batch_id,
+            _GAP_EVENTS,
+            [
+                _span(g["mmsi"], g["last_ais_before"], g["first_ais_after"])
+                for g in injections["ais_gap"]
+            ],
+            gap_min_iou,
+        ),
+        "implausible_jump": _score_jumps(database, batch_id, injections["implausible_jump"]),
+    }
+    # 舊版對帳檔沒有站台標籤：沒有答案可比，不評分，而非全數視為漏報或誤報
+    if "station_degraded" in injections:
+        scores["station_degraded"] = _score_time_events(
+            database,
+            batch_id,
+            _STATION_EVENTS,
+            [
+                _span(o["station_id"], o["start"], o["end"])
+                for o in injections["station_degraded"]
+            ],
+            gap_min_iou,
+        )
     return SeedResult(
         seed=seed,
-        scores={
-            "dark_target": _score_dark(dark_ids, targets),
-            "ais_gap": _score_gap_events(database, batch_id, injections["ais_gap"], gap_min_iou),
-            "implausible_jump": _score_jumps(database, batch_id, injections["implausible_jump"]),
-        },
+        scores=scores,
         dark_targets_injected=len(targets),
         dark_targets_found=count_found_targets(targets, set(dark_ids)),
         correlation_success_rate=_correlation_success_rate(database, batch_id),
@@ -80,18 +107,18 @@ def _score_dark(detected_ids: list[str], targets: list[list[str]]) -> Score:
     return score_units([(i, i) for i in detected_ids], truth)
 
 
-def _score_gap_events(
-    database: Database, batch_id: str, gaps: list[dict[str, Any]], min_iou: float
+def _score_time_events(
+    database: Database, batch_id: str, query: str, truth: list[TimeSpan], min_iou: float
 ) -> Score:
     detected = [
-        GapSpan(row["mmsi"], row["started_at_ms"], row["ended_at_ms"])
-        for row in database.fetch_all(_GAP_EVENTS, (batch_id,))
+        TimeSpan(row["identity"], row["started_at_ms"], row["ended_at_ms"])
+        for row in database.fetch_all(query, (batch_id,))
     ]
-    truth = [
-        GapSpan(g["mmsi"], _to_ms(g["last_ais_before"]), _to_ms(g["first_ais_after"]))
-        for g in gaps
-    ]
-    return score_gaps(detected, truth, min_iou)
+    return score_spans(detected, truth, min_iou)
+
+
+def _span(identity: str, start: str, end: str) -> TimeSpan:
+    return TimeSpan(identity, _to_ms(start), _to_ms(end))
 
 
 def _score_jumps(database: Database, batch_id: str, jumps: list[dict[str, Any]]) -> Score:
