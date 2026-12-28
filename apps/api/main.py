@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from api.db import apply_migrations, connect, database_url_from_env
 from api.errors import register_error_handlers
+from api.hosts import HostGuardMiddleware, allowed_hosts_from_env
 from api.routes import (
     dashboard,
     detections,
@@ -61,6 +62,8 @@ def create_app() -> FastAPI:
     # 關閉斜線轉址：多打或少打斜線應得到統一格式的 404，而非 307
     app = FastAPI(title="Harbor Signal Platform API", lifespan=_lifespan, redirect_slashes=False)
     register_error_handlers(app)
+    # 在組裝時就讀取設定：middleware 要到第一個請求才建立，設定錯誤必須讓啟動直接失敗
+    app.add_middleware(HostGuardMiddleware, allowed_hosts=allowed_hosts_from_env())
     # 供容器 healthcheck 使用；web 服務需待此端點通過後才啟動
     app.get("/healthz")(healthz)
     for module in _API_MODULES:
