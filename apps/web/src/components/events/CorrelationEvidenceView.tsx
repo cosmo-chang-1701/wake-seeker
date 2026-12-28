@@ -50,7 +50,45 @@ function fingerprintHistory(correlation: CorrelationEvidence): string {
   return `${subject}，${correlation.fingerprint_support} 筆，占比 ${formatScore(correlation.fingerprint_share)}`;
 }
 
+/** 心跳紀錄不是配對結果，不沿用配對欄位（MMSI、距離、信心值），避免誤讀 */
+function HeartbeatEvidence({ correlation }: { correlation: CorrelationEvidence }) {
+  const title = "感測站心跳紀錄";
+  return (
+    <article className="event-correlation" aria-label={`${title} ${correlation.correlation_id}`}>
+      <h5>
+        {title}（{correlation.role === "subject" ? "事件主體" : "佐證"}）
+        {!correlation.is_current && <span className="event-stale">已失效</span>}
+      </h5>
+      <p>此類事件依感測站回報的心跳判定，不計算信心值。</p>
+      {/* 異常區段可能跨批次，下方原始紀錄的起點不一定是整段的起點 */}
+      <p>異常心跳數涵蓋整段異常期間，不限於本批次。</p>
+      <dl className="event-facts">
+        <dt>異常心跳數</dt>
+        <dd>{correlation.candidate_count}</dd>
+        <dt>本批次首筆異常至收尾心跳</dt>
+        <dd>
+          {formatNumber(
+            correlation.time_delta_ms === null ? null : correlation.time_delta_ms / 60_000,
+            "分鐘",
+          )}
+        </dd>
+      </dl>
+      <RecordTraceView title="本批次首筆異常心跳原始紀錄" trace={correlation.anchor} />
+      {correlation.matched === null ? (
+        <p>收尾心跳即為上列心跳，沒有另一筆可對照。</p>
+      ) : (
+        <RecordTraceView
+          title="收尾心跳（恢復心跳，或最後一筆異常心跳）原始紀錄"
+          trace={correlation.matched} />
+      )}
+    </article>
+  );
+}
+
 export function CorrelationEvidenceView({ correlation }: { correlation: CorrelationEvidence }) {
+  if (correlation.kind === "station_heartbeat") {
+    return <HeartbeatEvidence correlation={correlation} />;
+  }
   const isRfAis = correlation.kind === "rf_ais";
   const title = isRfAis ? "RF 與 AIS 關聯" : "AIS 前後定位連結";
   const level = correlation.confidence_level;

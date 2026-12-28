@@ -46,6 +46,7 @@ describe("事件圖層描述", () => {
     event_type: "dark_target",
     status: "pending",
     mmsi: null,
+    station_id: null,
     started_at: "2026-01-01T00:00:00Z",
     ended_at: "2026-01-01T00:01:00Z",
     lat: 24,
@@ -64,6 +65,24 @@ describe("事件圖層描述", () => {
     );
     expect(items.map((item) => item.uncertaintyRadiusM)).toEqual([300, null, null, null]);
     expect(new Set(items.map((item) => item.shape)).size).toBe(4);
+  });
+
+  it("標記標題在有感測站時包含感測站編號", () => {
+    const [station, other] = describeEvents([
+      { ...event, event_type: "station_degraded", station_id: "station-7" },
+      { ...event, event_id: "evt-2", lat: 25 },
+    ]);
+    expect(station.title).toBe(
+      "感測站異常事件，待確認，感測站 station-7，2026-01-01 00:00:00 UTC，evt-1",
+    );
+    expect(other.title).toBe("無 AIS 目標事件，待確認，2026-01-01 00:00:00 UTC，evt-2");
+  });
+
+  it("沒有位置的事件不產生圖層項目，也不佔用重合事件的偏移", () => {
+    const items = describeEvents([event, { ...event, event_id: "evt-2", lat: null, lon: null }]);
+    expect(items.map((item) => [item.eventId, item.position, item.offset])).toEqual([
+      ["evt-1", [24, 122], [0, 0]],
+    ]);
   });
 
   const at = (count: number) =>

@@ -18,7 +18,7 @@ function Report({ report }: { report: EvaluationReport }) {
     <>
       <p>
         通過門檻：precision ≥ {thresholds.min_precision}、recall ≥ {thresholds.min_recall}
-        ；AIS 中斷比對的最小時間重疊比（IoU）{thresholds.gap_min_iou}。
+        ；AIS 中斷與感測站異常比對的最小時間重疊比（IoU）{thresholds.gap_min_iou}。
       </p>
       {report.status === "no_ground_truth" ? (
         <p>此批次沒有對應的 ground truth 對帳檔，因此無法評分。</p>

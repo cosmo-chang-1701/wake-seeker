@@ -47,8 +47,15 @@ function ringOffset(index: number, count: number): [number, number] {
   return [radius * Math.cos(angle), radius * Math.sin(angle)];
 }
 
+export type PositionedEvent = EventSummary & { lat: number; lon: number };
+
+/** 沒有位置的事件不可畫在地圖上，也不可影響視角 */
+export function hasPosition(event: EventSummary): event is PositionedEvent {
+  return event.lat !== null && event.lon !== null;
+}
+
 /** 座標完全相同的事件依 event_id 分配偏移，重新載入或順序改變時位置不會洗牌 */
-function coincidentOffsets(events: EventSummary[]): Map<string, [number, number]> {
+function coincidentOffsets(events: PositionedEvent[]): Map<string, [number, number]> {
   const groups = new Map<string, string[]>();
   for (const event of events) {
     const key = `${event.lat},${event.lon}`;
@@ -69,8 +76,9 @@ function coincidentOffsets(events: EventSummary[]): Map<string, [number, number]
 }
 
 export function describeEvents(events: EventSummary[]): EventLayerItem[] {
-  const offsets = coincidentOffsets(events);
-  return events.map((event) => ({
+  const positioned = events.filter(hasPosition);
+  const offsets = coincidentOffsets(positioned);
+  return positioned.map((event) => ({
     eventId: event.event_id,
     eventType: event.event_type,
     shape: EVENT_SHAPES[event.event_type],
@@ -79,6 +87,7 @@ export function describeEvents(events: EventSummary[]): EventLayerItem[] {
     title: [
       `${EVENT_TYPE_LABELS[event.event_type]}事件`,
       EVENT_STATUS_LABELS[event.status],
+      ...(event.station_id === null ? [] : [`感測站 ${event.station_id}`]),
       formatTime(event.started_at),
       event.event_id,
     ].join("，"),
