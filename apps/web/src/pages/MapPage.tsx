@@ -12,6 +12,7 @@ import {
   type LayerVisibility,
   type SituationMapHandle,
 } from "../components/map/SituationMap";
+import { useDispositionChanges } from "../dispositions";
 
 const LAYER_LABELS: Record<keyof LayerVisibility, string> = {
   vessels: "船舶",
@@ -83,6 +84,7 @@ export function MapPage() {
     fetchDetections({ limit: DETECTION_LIMIT }, signal),
   );
   const events = useApiData("events", (signal) => fetchEvents({ limit: EVENT_LIMIT }, signal));
+  useDispositionChanges(events.reload);
   const track = useApiData(mmsi ?? "", async (signal) =>
     mmsi === null ? null : fetchVesselTrack(mmsi, {}, signal),
   );
@@ -169,11 +171,7 @@ export function MapPage() {
             aria-label="事件處置面板"
             tabIndex={-1}
           >
-            <EventDetailPanel
-              eventId={eventId}
-              onDisposed={events.reload}
-              onClose={() => closePanel(eventId)}
-            />
+            <EventDetailPanel eventId={eventId} onClose={() => closePanel(eventId)} />
           </div>
         )}
       </div>

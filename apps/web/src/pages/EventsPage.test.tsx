@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -8,6 +9,7 @@ import type {
   EventSummary,
   RecordTrace,
 } from "../api/types";
+import { DispositionProvider } from "../dispositions";
 import { RoleProvider, useRole } from "../role";
 import { EventsPage } from "./EventsPage";
 
@@ -150,12 +152,20 @@ function RoleSwitch() {
   );
 }
 
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <RoleProvider>
+      <DispositionProvider>{children}</DispositionProvider>
+    </RoleProvider>
+  );
+}
+
 async function openDetail() {
   render(
-    <RoleProvider>
+    <Providers>
       <RoleSwitch />
       <EventsPage />
-    </RoleProvider>,
+    </Providers>,
   );
   fireEvent.click(await screen.findByRole("button", { name: /檢視 .*evt-1/ }));
   const panel = await screen.findByRole("region", { name: "事件明細" });
@@ -202,14 +212,14 @@ describe("事件清單", () => {
     expect(within(audit).getByText("目視確認")).toBeDefined();
     // 目前狀態不再列為可選的處置
     expect(screen.queryByRole("radio", { name: "已確認" })).toBeNull();
-    await waitFor(() => expect(server.listUrls.length).toBeGreaterThan(listCount));
+    expect(server.listUrls).toHaveLength(listCount + 1);
     const list = screen.getAllByRole("table")[0];
     await waitFor(() => expect(within(list).getByText("已確認")).toBeDefined());
   });
 
   it("變更篩選條件會帶參數重新查詢", async () => {
     const server = startServer();
-    render(<EventsPage />);
+    render(<EventsPage />, { wrapper: Providers });
     await screen.findByText("共 1 筆");
     expect(server.listUrls).toEqual(["/api/events"]);
 
@@ -230,22 +240,22 @@ describe("事件清單", () => {
 
   it("空清單提示先匯入資料，超過回傳筆數時兩個數字都顯示", async () => {
     vi.stubGlobal("fetch", async () => json({ items: [], total: 0 }));
-    const view = render(<EventsPage />);
+    const view = render(<EventsPage />, { wrapper: Providers });
     expect(await screen.findByText(/請先匯入資料/)).toBeDefined();
     view.unmount();
 
     vi.stubGlobal("fetch", async () => json({ items: [summary], total: 7 }));
-    render(<EventsPage />);
+    render(<EventsPage />, { wrapper: Providers });
     expect(await screen.findByText("顯示 1 筆，共 7 筆")).toBeDefined();
   });
 
   it("清單載入失敗時顯示錯誤", async () => {
     vi.stubGlobal("fetch", async () => json({ error: { code: "x", message: "服務忙碌" } }, 500));
-    render(<EventsPage />);
+    render(<EventsPage />, { wrapper: Providers });
     expect((await screen.findByRole("alert")).textContent).toContain("服務忙碌");
   });
 
-  it("狀態衝突時重新載入明細並保留備註", async () => {
+  it("狀態衝突時重新載入明細與清單、保留備註，且不斷言是他人變更", async () => {
     const server = startServer();
     server.respond = async () => {
       server.detail = { ...server.detail, status: "monitoring" };
@@ -253,55 +263,97 @@ describe("事件清單", () => {
     };
     const panel = await openDetail();
     const detailCount = server.detailCount;
+    const listCount = server.listUrls.length;
 
     fillForm("誤報", "保留這段");
     fireEvent.click(submitButton());
 
-    expect(await within(panel).findByText(/已被他人變更/)).toBeDefined();
+    expect(
+      await within(panel).findByText(/可能是他人處置，或先前送出的處置其實已寫入），本次處置未寫入/),
+    ).toBeDefined();
     await waitFor(() => expect(screen.queryByRole("radio", { name: "持續觀察" })).toBeNull());
     expect(server.detailCount).toBeGreaterThan(detailCount);
+    expect(server.listUrls).toHaveLength(listCount + 1);
+    const list = screen.getAllByRole("table")[0];
+    await waitFor(() => expect(within(list).getByText("持續觀察")).toBeDefined());
     expect(noteValue()).toBe("保留這段");
     expect(submitButton().disabled).toBe(true);
   });
 
-  it("其他錯誤顯示訊息並保留輸入", async () => {
+  it("其他錯誤顯示訊息並保留輸入，不重新載入", async () => {
     const server = startServer();
     server.respond = async () => json({ error: { code: "x", message: "寫入失敗" } }, 500);
     const panel = await openDetail();
+    const detailCount = server.detailCount;
+    const listCount = server.listUrls.length;
 
     fillForm("誤報", "稍後再試");
     fireEvent.click(submitButton());
 
-    expect(await within(panel).findByText(/寫入失敗/)).toBeDefined();
+    expect(await within(panel).findByText(/處置送出失敗：寫入失敗/)).toBeDefined();
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "誤報" }).checked).toBe(true);
     expect(noteValue()).toBe("稍後再試");
+    expect(server.detailCount).toBe(detailCount);
+    expect(server.listUrls).toHaveLength(listCount);
   });
 
   it.each([
     ["network_error", () => Promise.reject(new TypeError("offline"))],
     ["invalid_response", () => Promise.resolve(new Response("<html>", { status: 502 }))],
-  ])("%s：結果不明，重新載入明細並保留輸入", async (_code, respond) => {
+    [
+      "upstream_unavailable",
+      () =>
+        Promise.resolve(
+          new Response(
+            '{"error":{"code":"upstream_unavailable","message":"後端服務暫時無法連線。"}}',
+            { status: 502 },
+          ),
+        ),
+    ],
+    [
+      "upstream_timeout",
+      () =>
+        Promise.resolve(
+          new Response('{"error":{"code":"upstream_timeout","message":"後端處理逾時。"}}', {
+            status: 504,
+          }),
+        ),
+    ],
+    [
+      "internal_error",
+      () =>
+        Promise.resolve(
+          json({ error: { code: "internal_error", message: "伺服器發生未預期的錯誤" } }, 500),
+        ),
+    ],
+    // fetch 回傳非 Response 時，client 拋出的不是 ApiError
+    ["非 ApiError 的例外", () => Promise.resolve(undefined as unknown as Response)],
+  ])("%s：結果不明，重新載入明細與清單並保留輸入", async (_code, respond) => {
     const server = startServer();
     server.respond = respond;
     const panel = await openDetail();
     const detailCount = server.detailCount;
+    const listCount = server.listUrls.length;
 
     fillForm("誤報", "保留這段");
     fireEvent.click(submitButton());
 
     expect(await within(panel).findByText(/無法確認處置是否已寫入/)).toBeDefined();
+    expect(within(panel).queryByText(/處置送出失敗/)).toBeNull();
     await waitFor(() => expect(server.detailCount).toBeGreaterThan(detailCount));
+    expect(server.listUrls).toHaveLength(listCount + 1);
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "誤報" }).checked).toBe(true);
     expect(noteValue()).toBe("保留這段");
   });
 
-  it("事件已失效的衝突會重新載入明細並收起表單", async () => {
+  it("事件已失效的衝突會重新載入明細與清單並收起表單", async () => {
     const server = startServer();
     server.respond = async () => {
       server.detail = { ...server.detail, is_current: false };
       return json({ error: { code: "event_not_current", message: "事件已失效" } }, 409);
     };
     const panel = await openDetail();
+    const listCount = server.listUrls.length;
 
     fillForm("誤報", "");
     fireEvent.click(submitButton());
@@ -309,6 +361,7 @@ describe("事件清單", () => {
     expect(await within(panel).findByText(/僅供查閱/)).toBeDefined();
     expect(within(panel).getByText(/處置送出失敗：事件已失效/)).toBeDefined();
     expect(screen.queryByRole("button", { name: "送出處置" })).toBeNull();
+    expect(server.listUrls).toHaveLength(listCount + 1);
   });
 
   it("切換事件不沿用上一筆的明細與備註", async () => {
@@ -366,7 +419,7 @@ describe("事件清單", () => {
 describe("指定事件開啟", () => {
   it("不需點選即載入指定事件的明細", async () => {
     const server = startServer();
-    render(<EventsPage initialEventId="evt-1" />, { wrapper: RoleProvider });
+    render(<EventsPage initialEventId="evt-1" />, { wrapper: Providers });
 
     const panel = await screen.findByRole("region", { name: "事件明細" });
     expect(await within(panel).findByText("人工處置")).toBeDefined();
@@ -382,7 +435,7 @@ describe("指定事件開啟", () => {
       }
       return json({ items: [summary], total: 1 });
     });
-    const view = render(<EventsPage />, { wrapper: RoleProvider });
+    const view = render(<EventsPage />, { wrapper: Providers });
     fireEvent.click(await screen.findByRole("checkbox", { name: "顯示已失效事件" }));
 
     view.rerender(<EventsPage initialEventId="evt-0a" />);
@@ -562,7 +615,7 @@ describe("感測站異常事件", () => {
       { ...summary, event_id: "evt-3" },
     ];
     vi.stubGlobal("fetch", async () => json({ items, total: items.length }));
-    render(<EventsPage />);
+    render(<EventsPage />, { wrapper: Providers });
     await screen.findByText("共 3 筆");
     expect(screen.getByRole("columnheader", { name: "MMSI／感測站" })).toBeDefined();
     const identity = (id: string) =>

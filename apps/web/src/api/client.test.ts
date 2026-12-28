@@ -15,6 +15,7 @@ import {
   fetchStations,
   fetchVesselTrack,
   fetchVessels,
+  isResultUnknown,
   runPipeline,
   submitDisposition,
 } from "./client";
@@ -70,6 +71,25 @@ describe("API client", () => {
       status: 0,
       code: "network_error",
     });
+  });
+
+  it.each([
+    [502, "upstream_unavailable", "後端服務暫時無法連線。", true],
+    [504, "upstream_timeout", "後端處理逾時。", true],
+    [413, "payload_too_large", "上傳內容超過大小上限。", false],
+    [409, "event_status_conflict", "conflict", false],
+    // 共用定義不含 500：管線重跑仍回報失敗，只有處置流程另行從嚴
+    [500, "internal_error", "伺服器發生未預期的錯誤", false],
+  ])("HTTP %i %s 是否屬於結果不明", async (status, code, message, unknown) => {
+    stubFetch(Response.json({ error: { code, message } }, { status }));
+
+    const error = await fetchVessels().then(
+      () => null,
+      (cause: unknown) => cause,
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(isResultUnknown(error as ApiError)).toBe(unknown);
   });
 
   it("主動取消時保留 AbortError", async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DispositionRequest, EventDetail, EventSummary, TrackPoint } from "../api/types";
 import { DETECTION_LIMIT, INITIAL_VIEW } from "../components/map/config";
+import { DispositionProvider } from "../dispositions";
 import { RoleProvider } from "../role";
 import { MapPage } from "./MapPage";
 
@@ -89,9 +90,12 @@ interface ServerOptions {
   eventItems?: EventSummary[];
   /** 指定後，第二次起的事件清單要等呼叫 releaseEvents 才回應 */
   reloadedEvents?: (current: EventSummary) => EventSummary[];
+  /** 處置回覆狀態衝突，事件已由他處改為持續觀察 */
+  conflict?: boolean;
 }
 
-function startServer({ failVessels = false, eventItems, reloadedEvents }: ServerOptions = {}) {
+function startServer(options: ServerOptions = {}) {
+  const { failVessels = false, eventItems, reloadedEvents, conflict = false } = options;
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -106,6 +110,10 @@ function startServer({ failVessels = false, eventItems, reloadedEvents }: Server
     if (init.method === "POST") {
       const body = JSON.parse(String(init.body)) as DispositionRequest;
       server.posted.push(body);
+      if (conflict) {
+        server.status = "monitoring";
+        return json({ error: { code: "event_status_conflict", message: "conflict" } }, 409);
+      }
       server.status = body.status;
       return json({
         event: { ...summary, status: body.status },
@@ -152,7 +160,9 @@ function startServer({ failVessels = false, eventItems, reloadedEvents }: Server
 function renderPage() {
   render(
     <RoleProvider>
-      <MapPage />
+      <DispositionProvider>
+        <MapPage />
+      </DispositionProvider>
     </RoleProvider>,
   );
 }
@@ -242,6 +252,20 @@ describe("態勢地圖頁", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
     expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /事件，已確認.*evt-1/ }));
+  });
+
+  it("處置衝突後地圖上的事件重新載入為最新狀態", async () => {
+    const server = startServer({ conflict: true });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /事件，待確認.*evt-1/ }));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    fireEvent.click(await within(panel).findByRole("radio", { name: "已確認" }));
+    const before = eventListRequests(server.urls).length;
+    fireEvent.click(within(panel).getByRole("button", { name: "送出處置" }));
+
+    expect(await screen.findByRole("button", { name: /事件，持續觀察.*evt-1/ })).toBeDefined();
+    expect(within(panel).getByText(/本次處置未寫入/)).toBeDefined();
+    expect(eventListRequests(server.urls)).toHaveLength(before + 1);
   });
 
   async function disposeFirstEvent() {

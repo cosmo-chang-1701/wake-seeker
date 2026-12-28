@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import type { OperatorRole } from "./api/types";
+import { DispositionNotices, DispositionProvider } from "./dispositions";
 import { ROLE_LABELS } from "./labels";
 import { EventsPage } from "./pages/EventsPage";
 import { MapPage } from "./pages/MapPage";
@@ -85,6 +86,7 @@ function Workbench() {
   // 頁面少且層級淺，用網址 hash 即可支援重新整理與上一頁，不需引入路由套件
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash);
   const route = parseHash(hash);
+  const mainRef = useRef<HTMLElement>(null);
 
   return (
     <>
@@ -105,9 +107,10 @@ function Workbench() {
         </nav>
         <RoleSelect />
       </header>
-      <main>
+      <main ref={mainRef} tabIndex={-1}>
         <CurrentPage {...route} />
       </main>
+      <DispositionNotices fallbackRef={mainRef} />
     </>
   );
 }
@@ -115,7 +118,9 @@ function Workbench() {
 export function App() {
   return (
     <RoleProvider>
-      <Workbench />
+      <DispositionProvider>
+        <Workbench />
+      </DispositionProvider>
     </RoleProvider>
   );
 }

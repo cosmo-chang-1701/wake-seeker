@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fetchEvents } from "../api/client";
 import type { EventQuery, EventStatus, EventSummary, EventType } from "../api/types";
 import { useApiData } from "../api/useApiData";
 import { EventDetailPanel } from "../components/events/EventDetailPanel";
 import { formatScore } from "../components/events/format";
+import { useDispositionChanges, useDispositions, useOpenEventRequest } from "../dispositions";
 import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime } from "../labels";
 
 function isEventType(value: string): value is EventType {
@@ -85,6 +86,22 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
   const { data, error, loading, reload } = useApiData(JSON.stringify(query), (signal) =>
     fetchEvents(query, signal),
   );
+  useDispositionChanges(reload);
+
+  const { takeOpenRequest } = useDispositions();
+  const panelRef = useRef<HTMLElement>(null);
+  // 重複啟動同一則通知時選取不變，需另以次數觸發移動焦點
+  const [openCount, setOpenCount] = useState(0);
+  const openFromNotice = useCallback((eventId: string) => {
+    setSelectedId(eventId);
+    setOpenCount((previous) => previous + 1);
+  }, []);
+  useOpenEventRequest(openFromNotice);
+  useEffect(() => {
+    if (selectedId !== null && takeOpenRequest(selectedId)) {
+      panelRef.current?.focus();
+    }
+  }, [selectedId, openCount, takeOpenRequest]);
 
   return (
     <section>
@@ -156,8 +173,8 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
         </div>
         {selectedId !== null && (
           <EventDetailPanel
+            ref={panelRef}
             eventId={selectedId}
-            onDisposed={reload}
             onClose={() => setSelectedId(null)}
           />
         )}
