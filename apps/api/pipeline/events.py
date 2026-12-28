@@ -7,8 +7,8 @@ from typing import Any, Literal
 
 from api.pipeline.classifier import Prediction
 from api.pipeline.config import EnrichmentConfig, EventConfig
-from api.pipeline.enrich import speed_limit_kn
-from api.pipeline.geo import haversine_m
+from api.pipeline.enrich import speed_limit_kn, type_max_speed_kn
+from api.pipeline.geo import METERS_PER_NAUTICAL_MILE, haversine_m
 from api.pipeline.station_episodes import OwnedEpisode
 
 EventType = Literal["dark_target", "ais_gap", "implausible_jump", "station_degraded"]
@@ -64,6 +64,7 @@ class RfObservation:
     fingerprint_mmsi: str | None
     gate_m: float
     candidate_count: int
+    matched_mmsi: str | None
 
 
 @dataclass(frozen=True)
@@ -104,17 +105,47 @@ def _interpolated_position(before: TrackFix, after: TrackFix, time_ms: int) -> t
     return before.lat + (after.lat - before.lat) * ratio, lon
 
 
-def _evidence_basis(gap: TrackBreak, detection: RfObservation, config: EventConfig) -> str | None:
+def _near_expected_position(
+    gap: TrackBreak, detection: RfObservation, config: EventConfig
+) -> bool:
+    lat, lon = _interpolated_position(gap.before, gap.after, detection.event_time_ms)
+    return haversine_m(lat, lon, detection.lat, detection.lon) <= config.gap_nearby_m
+
+
+def _reachable(gap: TrackBreak, detection: RfObservation, enrichment: EnrichmentConfig) -> bool:
+    """中斷期間可能轉向而偏離直線；由中斷兩端都到得了的位置仍屬可能。"""
+    # 兩端推估航速高於船型上限時（仍可能低於跳變門檻）改用推估值，否則整個事件會默默消失
+    speed = max(type_max_speed_kn(gap.after.ship_type, enrichment), gap.implied_speed_kn or 0.0)
+    metres_per_second = speed * METERS_PER_NAUTICAL_MILE / 3600
+    return all(
+        haversine_m(end.lat, end.lon, detection.lat, detection.lon)
+        <= metres_per_second * abs(detection.event_time_ms - end.event_time_ms) / 1000
+        + detection.gate_m
+        for end in (gap.before, gap.after)
+    )
+
+
+def _evidence_basis(
+    gap: TrackBreak,
+    detection: RfObservation,
+    config: EventConfig,
+    enrichment: EnrichmentConfig,
+) -> str | None:
     if not gap.before.event_time_ms < detection.event_time_ms < gap.after.event_time_ms:
         return None
+    # 已關聯到他船的偵測即使指紋相符，也是他船的訊號
+    if detection.matched_mmsi not in (None, gap.after.mmsi):
+        return None
     if detection.fingerprint_mmsi == gap.after.mmsi:
-        return "fingerprint"
-    # 有指紋或已關聯他船的偵測另有歸屬，不能僅憑距離當作佐證
+        # 指紋相符時，靠近推算位置或兩端皆可達任一成立即可，寬於無指紋的距離佐證
+        possible = _near_expected_position(gap, detection, config) or _reachable(
+            gap, detection, enrichment
+        )
+        return "fingerprint" if possible else None
+    # 指紋不屬本船或已關聯定位的偵測另有歸屬，不能僅憑距離當作佐證
     if detection.fingerprint_id is not None or detection.status != "unmatched":
         return None
-    lat, lon = _interpolated_position(gap.before, gap.after, detection.event_time_ms)
-    near = haversine_m(lat, lon, detection.lat, detection.lon) <= config.gap_nearby_m
-    return "nearby" if near else None
+    return "nearby" if _near_expected_position(gap, detection, config) else None
 
 
 def detect_ais_gaps(
@@ -130,7 +161,11 @@ def detect_ais_gaps(
     for gap in breaks:
         if not gap.is_gap:
             continue
-        evidence = [(d, basis) for d in ordered if (basis := _evidence_basis(gap, d, config))]
+        evidence = [
+            (d, basis)
+            for d in ordered
+            if (basis := _evidence_basis(gap, d, config, enrichment))
+        ]
         if len(evidence) >= config.gap_min_rf:
             drafts.append(_gap_draft(gap, evidence, tracks[gap.after.mmsi], config, enrichment))
     return drafts

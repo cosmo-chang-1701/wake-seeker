@@ -240,7 +240,7 @@ def _load_observations(database: Database, batch_id: str) -> list[RfObservation]
     rows = database.fetch_all(
         "SELECT c.correlation_id, d.raw_id, d.detection_id, d.event_time, d.event_time_ms,"
         " d.lat, d.lon, d.position_uncertainty_m, d.signal_strength_dbm, d.fingerprint_id,"
-        " c.status, c.fingerprint_mmsi, c.gate_m, c.candidate_count"
+        " c.status, c.fingerprint_mmsi, c.gate_m, c.candidate_count, c.mmsi AS matched_mmsi"
         " FROM rf_detections d JOIN correlations c"
         " ON c.kind = 'rf_ais' AND c.anchor_raw_id = d.raw_id AND c.is_current = 1"
         f" WHERE {in_batch_content('d.raw_id')} ORDER BY d.event_time_ms, d.raw_id",

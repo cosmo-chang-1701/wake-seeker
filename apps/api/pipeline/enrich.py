@@ -64,11 +64,14 @@ def speed_kn(distance_m: float, elapsed_ms: int) -> float | None:
     return distance_m / METERS_PER_NAUTICAL_MILE / (elapsed_ms / _MS_PER_HOUR)
 
 
+def type_max_speed_kn(ship_type: str, config: EnrichmentConfig) -> float:
+    """船型航速上限（未乘跳變倍率）；判斷「到不到得了」時須用此值。"""
+    return config.max_speed_kn.get(ship_type, config.default_max_speed_kn)
+
+
 def speed_limit_kn(ship_type: str, config: EnrichmentConfig) -> float:
     """判定跳變所用的航速門檻；下游呈現套用值時須引用此處，避免公式分歧。"""
-    return config.jump_speed_factor * config.max_speed_kn.get(
-        ship_type, config.default_max_speed_kn
-    )
+    return config.jump_speed_factor * type_max_speed_kn(ship_type, config)
 
 
 def _over_limit(speed: float | None, ship_type: str, config: EnrichmentConfig) -> bool:
