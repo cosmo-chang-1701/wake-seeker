@@ -97,7 +97,7 @@ def get_event_detail(database: Database, event_id: str) -> EventDetail | None:
 def _track_sides(
     event_type: str, anchor_raw_id: str, details: dict[str, Any]
 ) -> dict[str, TrackSide]:
-    """回傳軌跡片段各定位位於事件之前或之後；暗目標沒有 AIS 軌跡。"""
+    """回傳軌跡片段各定位位於事件之前或之後；暗目標與站台事件沒有 AIS 軌跡。"""
     if event_type == "ais_gap":
         before: list[str] = details["track_before"]
         after: list[str] = details["track_after"]

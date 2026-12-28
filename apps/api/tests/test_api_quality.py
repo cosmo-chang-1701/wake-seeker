@@ -150,3 +150,81 @@ def test_landed_only_batch_is_a_prerequisite_error(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "stage_prerequisite"
+
+
+def test_station_correlations_missing_after_upgrade_are_not_available(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    degraded = message("heartbeat", heartbeat(status="degraded"), _RECEIVED)
+    first = make_batch(tmp_path, [degraded], "first.jsonl")
+    second = make_batch(tmp_path, [degraded, message("ais", ais(), _RECEIVED)], "second.jsonl")
+    run_pipeline(database, first, CONFIG)
+    run_pipeline(database, second, CONFIG)
+    # 升級前的資料庫：階段紀錄皆成功，但沒有任何站台關聯
+    database.execute("DELETE FROM correlations WHERE kind = 'station_heartbeat'")
+
+    for batch in (first, second):
+        report = _assert_same_as_build_report(client, database, batch.batch_id, truth_dir)
+        assert report["correlation"]["status"] == "not_available"
+        assert f"批次 {first.batch_id} 依序執行 enrich_correlate 與 serve" in report["correlation"]["reason"]
+
+    run_single_stage(database, "enrich_correlate", first.batch_id, CONFIG)
+    run_single_stage(database, "serve", first.batch_id, CONFIG)
+
+    report = _assert_same_as_build_report(client, database, first.batch_id, truth_dir)
+    assert report["correlation"]["status"] == "available"
+
+
+def test_station_count_waits_for_serve_on_the_owner_batch(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    outage = [
+        message(
+            "heartbeat",
+            heartbeat(timestamp=f"2026-01-01T00:0{minute}:00Z", status="degraded"),
+            _RECEIVED,
+        )
+        for minute in (1, 2, 3)
+    ]
+    first = make_batch(tmp_path, outage, "first.jsonl")
+    second = make_batch(tmp_path, [*outage, message("ais", ais(), _RECEIVED)], "second.jsonl")
+    run_pipeline(database, first, CONFIG)
+    run_pipeline(database, second, CONFIG)
+    # 升級前的資料庫：沒有任何站台關聯與事件
+    database.execute("DELETE FROM event_correlations")
+    database.execute("DELETE FROM events")
+    database.execute("DELETE FROM correlations WHERE kind = 'station_heartbeat'")
+
+    run_single_stage(database, "enrich_correlate", first.batch_id, CONFIG)
+
+    report = _assert_same_as_build_report(client, database, second.batch_id, truth_dir)
+    assert report["correlation"]["status"] == "not_available"
+    reason = report["correlation"]["reason"]
+    assert f"批次 {first.batch_id}" in reason
+    assert "重跑過 enrich_correlate，請先重跑 serve" in reason
+
+    run_single_stage(database, "serve", first.batch_id, CONFIG)
+
+    for batch in (first, second):
+        report = _assert_same_as_build_report(client, database, batch.batch_id, truth_dir)
+        assert report["correlation"]["status"] == "available"
+        assert report["correlation"]["events"]["station_degraded"] == 1
+
+
+def test_reason_names_the_broken_stage_of_the_owner_batch(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    degraded = message("heartbeat", heartbeat(status="degraded"), _RECEIVED)
+    first = make_batch(tmp_path, [degraded], "first.jsonl")
+    second = make_batch(tmp_path, [degraded, message("ais", ais(), _RECEIVED)], "second.jsonl")
+    run_pipeline(database, first, CONFIG)
+    run_pipeline(database, second, CONFIG)
+    run_single_stage(database, "normalize", first.batch_id, CONFIG)
+
+    report = _assert_same_as_build_report(client, database, second.batch_id, truth_dir)
+
+    assert report["correlation"]["status"] == "not_available"
+    reason = report["correlation"]["reason"]
+    assert f"批次 {first.batch_id}" in reason
+    assert "請先重跑 dedupe_validate" in reason
+    assert "無法產生品質報告" not in reason

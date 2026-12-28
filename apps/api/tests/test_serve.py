@@ -9,15 +9,19 @@ import pytest
 
 import api.pipeline
 from api.db import Database
+from api.dispositions import record_disposition
+from api.event_queries import get_event_detail
 from api.pipeline import serve
 from api.pipeline.classifier import Prediction
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.features import FEATURE_VERSION
 from api.pipeline.messages import RawBatch, RawMessage
 from api.pipeline.quality import measure_batch
+from api.pipeline.queries import StagePrerequisiteError
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
 from api.pipeline.serve import serve_batch
-from api.tests.factories import ais, make_batch, message, rf, table_counts
+from api.schemas.events import DispositionRequest
+from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
 
 CONFIG = load_pipeline_config()
 _RECEIVED = "2026-01-01T00:00:05.000Z"
@@ -90,7 +94,12 @@ def test_produces_one_event_of_each_type(database: Database, tmp_path: Path) -> 
     assert report["status"] == "available"
     assert (report["evaluated"], report["matched"], report["unmatched"]) == (2, 0, 2)
     assert report["success_rate"] == 0.0
-    assert report["events"] == {"ais_gap": 1, "dark_target": 1, "implausible_jump": 1}
+    assert report["events"] == {
+        "ais_gap": 1,
+        "dark_target": 1,
+        "implausible_jump": 1,
+        "station_degraded": 0,
+    }
 
 
 def test_every_event_traces_back_to_raw_payloads(database: Database, tmp_path: Path) -> None:
@@ -274,7 +283,12 @@ def test_repeated_content_creates_no_second_event(database: Database, tmp_path: 
 
     assert _events(database) == before
     report = measure_batch(database, second.batch_id).to_report()["correlation"]
-    assert report["events"] == {"ais_gap": 1, "dark_target": 1, "implausible_jump": 1}
+    assert report["events"] == {
+        "ais_gap": 1,
+        "dark_target": 1,
+        "implausible_jump": 1,
+        "station_degraded": 0,
+    }
 
 
 def test_late_rf_inside_another_batches_gap_is_not_lost(
@@ -310,3 +324,334 @@ def test_only_reconciliation_reads_ground_truth() -> None:
             if isinstance(node, ast.ImportFrom):
                 names = [node.module or ""]
             assert not any(n.split(".")[0] == "simulator" for n in names), path.name
+
+
+def _hb(
+    minute: int, status: str = "degraded", buffered: int = 0, offset_ms: int = 0
+) -> RawMessage:
+    """offset_ms 為站台時鐘快轉量：回報時間隨之偏移，由 normalize 校正回真實時間。"""
+    seconds = minute * 60 + offset_ms // 1000
+    payload = heartbeat(
+        station_id="ST-02",
+        timestamp=f"2026-01-01T00:{seconds // 60:02d}:{seconds % 60:02d}Z",
+        status=status,
+        clock_offset_ms=offset_ms,
+        buffered_records=buffered,
+    )
+    return message("heartbeat", payload, _RECEIVED)
+
+
+def _station_events(database: Database) -> list[dict[str, Any]]:
+    return database.fetch_all(
+        "SELECT * FROM events WHERE event_type = 'station_degraded' ORDER BY anchor_raw_id"
+    )
+
+
+def _outage() -> list[RawMessage]:
+    return [
+        _hb(0, "online"),
+        _hb(1, buffered=2),
+        _hb(2, "offline", buffered=7),
+        _hb(3),
+        _hb(4, "online", buffered=9),
+    ]
+
+
+def test_station_event_needs_the_minimum_heartbeats(database: Database, tmp_path: Path) -> None:
+    short = _load(database, tmp_path, [_hb(1), _hb(2), _hb(3, "online")])
+
+    assert _station_events(database) == []
+    (correlation,) = database.fetch_all("SELECT kind, candidate_count FROM correlations")
+    assert (correlation["kind"], correlation["candidate_count"]) == ("station_heartbeat", 2)
+    assert measure_batch(database, short.batch_id).to_report()["correlation"]["events"][
+        "station_degraded"
+    ] == 0
+
+
+def test_station_event_fields_and_details(database: Database, tmp_path: Path) -> None:
+    batch = _load(database, tmp_path, _outage())
+
+    (event,) = _station_events(database)
+
+    assert (event["station_id"], event["anchor_raw_id"]) == ("ST-02", f"{batch.batch_id}:000002")
+    assert (event["started_at"], event["ended_at"]) == (
+        "2026-01-01T00:01:00.000Z",
+        "2026-01-01T00:04:00.000Z",
+    )
+    assert (event["lat"], event["lon"]) == CONFIG.events.station_positions["ST-02"]
+    assert (event["mmsi"], event["confidence"], event["position_uncertainty_m"]) == (
+        None,
+        None,
+        None,
+    )
+    assert json.loads(event["details_json"]) == {
+        "duration_s": 180.0,
+        "abnormal_heartbeats": 3,
+        "offline_heartbeats": 1,
+        "min_heartbeats": 3,
+        "max_buffered_records": 7,
+        "recovered": True,
+    }
+    links = database.fetch_all(
+        "SELECT correlation_id, role FROM event_correlations WHERE event_id = ?",
+        (event["event_id"],),
+    )
+    assert links == [{"correlation_id": f"station:{batch.batch_id}:000002", "role": "subject"}]
+
+
+def test_station_event_uses_corrected_times(database: Database, tmp_path: Path) -> None:
+    _load(database, tmp_path, [_hb(minute, offset_ms=90_000) for minute in (1, 2, 3)])
+
+    (event,) = _station_events(database)
+
+    assert (event["started_at"], event["ended_at"]) == (
+        "2026-01-01T00:01:00.000Z",
+        "2026-01-01T00:03:00.000Z",
+    )
+    assert json.loads(event["details_json"])["recovered"] is False
+
+
+def test_station_rerun_adds_nothing_and_keeps_an_obsolete_event(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, _outage())
+    database.execute("UPDATE events SET status = 'confirmed'")
+    events, counts = _events(database), table_counts(database)
+
+    for stage in ("enrich_correlate", "serve"):
+        run_single_stage(database, stage, batch.batch_id, CONFIG)
+    run_pipeline(database, batch, CONFIG)
+
+    assert _events(database) == events
+    assert table_counts(database) == counts
+
+    strict = replace(CONFIG, events=replace(CONFIG.events, station_min_heartbeats=4))
+    serve_batch(database, batch.batch_id, strict)
+
+    (event,) = _station_events(database)
+    assert (event["is_current"], event["status"]) == (0, "confirmed")
+    assert table_counts(database) == counts
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        (
+            "DELETE FROM event_correlations",
+            "DELETE FROM correlations WHERE kind = 'station_heartbeat'",
+        ),
+        ("UPDATE correlations SET is_current = 0",),
+        ("UPDATE correlations SET candidate_count = 2",),
+        ("UPDATE correlations SET matched_raw_id = NULL",),
+    ],
+    ids=["removed", "not-current", "candidate-count", "closing"],
+)
+def test_serve_refuses_missing_or_stale_station_correlations(
+    database: Database, tmp_path: Path, damage: tuple[str, ...]
+) -> None:
+    batch = _load(database, tmp_path, _outage())
+    events = _events(database)
+    for statement in damage:
+        database.execute(statement)
+
+    with pytest.raises(StagePrerequisiteError, match="重跑 enrich_correlate"):
+        serve_batch(database, batch.batch_id, CONFIG)
+
+    assert _events(database) == events
+    assert [e["is_current"] for e in events] == [1]
+
+    run_single_stage(database, "enrich_correlate", batch.batch_id, CONFIG)
+    serve_batch(database, batch.batch_id, CONFIG)
+    assert [e["is_current"] for e in _station_events(database)] == [1]
+
+
+def test_repeated_heartbeats_in_a_later_batch_create_no_second_event(
+    database: Database, tmp_path: Path
+) -> None:
+    first = _load(database, tmp_path, _outage())
+
+    _load(database, tmp_path, [*_outage(), _hb(10, "online")], "b.jsonl")
+
+    (event,) = _station_events(database)
+    assert (event["batch_id"], event["is_current"]) == (first.batch_id, 1)
+    assert table_counts(database)["correlations"] == 1
+
+
+def test_later_batch_reports_a_run_that_grows_past_the_threshold(
+    database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, [_hb(1)])
+    assert _station_events(database) == []
+
+    second = _load(database, tmp_path, [_hb(1), _hb(2), _hb(3)], "b.jsonl")
+
+    (event,) = _station_events(database)
+    assert (event["batch_id"], event["anchor_raw_id"]) == (
+        second.batch_id,
+        f"{second.batch_id}:000002",
+    )
+    assert event["started_at"] == "2026-01-01T00:02:00.000Z"
+    assert json.loads(event["details_json"])["abnormal_heartbeats"] == 3
+
+
+def test_outage_extended_by_a_later_batch_appears_once_per_batch(
+    database: Database, tmp_path: Path
+) -> None:
+    """記錄已知限制：先前批次的事件不會延伸，後到批次另立一個事件。"""
+    shared = [_hb(1), _hb(2), _hb(3)]
+    first = _load(database, tmp_path, shared)
+    (original,) = _station_events(database)
+
+    second = _load(database, tmp_path, [*shared, _hb(4), _hb(5, "online")], "b.jsonl")
+
+    events = {event["batch_id"]: event for event in _station_events(database)}
+    assert events[first.batch_id] == original
+    later = events[second.batch_id]
+    assert later["anchor_raw_id"] == f"{second.batch_id}:000004"
+    assert later["ended_at"] == "2026-01-01T00:05:00.000Z"
+    assert json.loads(later["details_json"])["abnormal_heartbeats"] == 4
+
+
+def _bad_hb(minute: int, status: str = "degraded") -> RawMessage:
+    """buffered_records 為負值而被隔離的心跳。"""
+    return _hb(minute, status, buffered=-1)
+
+
+def test_quarantined_heartbeat_inside_a_run_is_not_counted(
+    database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, [_hb(1), _bad_hb(2), _hb(3), _hb(4)])
+
+    (event,) = _station_events(database)
+    assert table_counts(database)["quarantine"] == 1
+    assert event["started_at"] == "2026-01-01T00:01:00.000Z"
+    assert json.loads(event["details_json"])["abnormal_heartbeats"] == 3
+
+
+def test_quarantined_heartbeat_can_leave_a_silence_that_splits_the_run(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, [_hb(1), _bad_hb(4), _hb(7), _hb(8), _hb(9)])
+
+    (event,) = _station_events(database)
+    assert event["anchor_raw_id"] == f"{batch.batch_id}:000003"
+    counts = database.fetch_all(
+        "SELECT candidate_count FROM correlations ORDER BY anchor_raw_id"
+    )
+    assert [row["candidate_count"] for row in counts] == [1, 3]
+
+
+def test_quarantined_online_heartbeat_is_not_a_recovery(
+    database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, [_hb(1), _hb(2), _hb(3), _bad_hb(4, "online")])
+
+    (event,) = _station_events(database)
+    assert event["ended_at"] == "2026-01-01T00:03:00.000Z"
+    assert json.loads(event["details_json"])["recovered"] is False
+
+
+def test_shared_heartbeat_quarantined_by_its_owner_blocks_serve_elsewhere(
+    database: Database, tmp_path: Path
+) -> None:
+    first = _load(database, tmp_path, [_hb(1)])
+    second = _load(database, tmp_path, [_hb(1), _hb(2), _hb(3)], "b.jsonl")
+    events = _events(database)
+    assert _types(database) == ["station_degraded"]
+    # ST-02 超過長度上限，只重跑第一批即僅隔離它持有的共用心跳
+    strict = replace(CONFIG, text_max_length=3)
+    run_single_stage(database, "dedupe_validate", first.batch_id, strict)
+
+    with pytest.raises(StagePrerequisiteError, match="重跑 enrich_correlate"):
+        serve_batch(database, second.batch_id, CONFIG)
+
+    assert _events(database) == events
+
+
+def _dispose(database: Database, event_id: str) -> list[dict[str, Any]]:
+    record_disposition(
+        database,
+        event_id,
+        DispositionRequest(
+            status="confirmed", expected_status="pending", operator_role="duty_operator"
+        ),
+    )
+    return database.fetch_all("SELECT * FROM event_dispositions ORDER BY seq")
+
+
+def _assert_superseded_but_traceable(
+    database: Database,
+    original: dict[str, Any],
+    audit: list[dict[str, Any]],
+    first_payload: str,
+    closing_payload: str,
+) -> None:
+    detail = get_event_detail(database, original["event_id"])
+    assert detail is not None
+    assert (detail.is_current, detail.status) == (False, "confirmed")
+    assert database.fetch_all("SELECT * FROM event_dispositions ORDER BY seq") == audit
+    (correlation,) = detail.correlations
+    assert correlation.is_current is False
+    assert correlation.anchor.raw_payload == first_payload
+    assert correlation.matched is not None
+    assert correlation.matched.raw_payload == closing_payload
+
+
+def test_episode_that_disappears_keeps_its_event_and_trace(
+    database: Database, tmp_path: Path
+) -> None:
+    messages = _outage()
+    batch = _load(database, tmp_path, messages)
+    (original,) = _station_events(database)
+    audit = _dispose(database, original["event_id"])
+
+    strict = replace(CONFIG, text_max_length=3)
+    for stage in ("dedupe_validate", "enrich_correlate", "serve"):
+        run_single_stage(database, stage, batch.batch_id, strict)
+
+    assert _types(database) == []
+    _assert_superseded_but_traceable(
+        database, original, audit, messages[1].payload, messages[4].payload
+    )
+
+
+def test_episode_with_a_new_anchor_keeps_the_old_event_and_trace(
+    database: Database, tmp_path: Path
+) -> None:
+    messages = [_hb(1), _hb(5), _hb(6), _hb(7)]
+    batch = make_batch(tmp_path, messages)
+    narrow = replace(CONFIG, enrichment=replace(CONFIG.enrichment, heartbeat_silence_s=120))
+    run_pipeline(database, batch, narrow)
+    (original,) = _station_events(database)
+    assert original["anchor_raw_id"] == f"{batch.batch_id}:000002"
+    audit = _dispose(database, original["event_id"])
+
+    # 放寬靜默上限後併入更早的心跳，原錨點不再代表任何一段期間
+    for stage in ("enrich_correlate", "serve"):
+        run_single_stage(database, stage, batch.batch_id, CONFIG)
+
+    (current,) = [e for e in _station_events(database) if e["is_current"]]
+    assert current["anchor_raw_id"] == f"{batch.batch_id}:000001"
+    assert current["status"] == "pending"
+    assert current["event_id"] != original["event_id"]
+    _assert_superseded_but_traceable(
+        database, original, audit, messages[1].payload, messages[3].payload
+    )
+
+
+def test_clock_offset_starting_midway_does_not_split_the_episode(
+    database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, [_hb(1), _hb(2), _hb(6, offset_ms=90_000)])
+
+    reported = database.fetch_all(
+        "SELECT reported_time FROM normalized_messages ORDER BY raw_id"
+    )
+    # 回報時間相隔 330 秒超過靜默上限，校正後僅 240 秒
+    assert [row["reported_time"] for row in reported][1:] == [
+        "2026-01-01T00:02:00.000Z",
+        "2026-01-01T00:07:30.000Z",
+    ]
+    (event,) = _station_events(database)
+    assert event["ended_at"] == "2026-01-01T00:06:00.000Z"
+    assert json.loads(event["details_json"])["abnormal_heartbeats"] == 3

@@ -15,6 +15,7 @@ class EnrichmentConfig:
     jump_speed_factor: float
     default_max_speed_kn: float
     jump_return_window_s: int
+    heartbeat_silence_s: int
     coastline: tuple[tuple[float, float], ...]
     max_speed_kn: dict[str, float]
 
@@ -53,6 +54,8 @@ class EventConfig:
     gap_nearby_m: float
     gap_min_rf: int
     gap_track_points: int
+    station_min_heartbeats: int
+    station_positions: dict[str, tuple[float, float]]
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,15 @@ class PipelineConfig:
     events: EventConfig
     classifier: ClassifierConfig
 
+    def __post_init__(self) -> None:
+        # 站台座標直接寫入事件，超出範圍須於載入時即失敗；NaN 的比較恆為否，一併擋下
+        for station_id, (lat, lon) in self.events.station_positions.items():
+            if not (
+                self.latitude_min <= lat <= self.latitude_max
+                and self.longitude_min <= lon <= self.longitude_max
+            ):
+                raise ValueError(f"站台 {station_id} 的座標超出範圍：({lat}, {lon})")
+
 
 def load_pipeline_config(path: Path = DEFAULT_CONFIG_PATH) -> PipelineConfig:
     with path.open("rb") as handle:
@@ -101,9 +113,20 @@ def load_pipeline_config(path: Path = DEFAULT_CONFIG_PATH) -> PipelineConfig:
         **document["validation"],
         enrichment=_enrichment(document["enrichment"]),
         correlation=CorrelationConfig(**document["correlation"]),
-        events=EventConfig(**document["events"]),
+        events=_events(document["events"]),
         classifier=ClassifierConfig(**document["classifier"]),
     )
+
+
+def _events(section: dict[str, Any]) -> EventConfig:
+    values = dict(section)
+    # 解構為兩個值，座標寫錯長度時於載入即失敗
+    if "station_positions" in values:
+        values["station_positions"] = {
+            station_id: (float(lat), float(lon))
+            for station_id, (lat, lon) in values["station_positions"].items()
+        }
+    return EventConfig(**values)
 
 
 def _enrichment(section: dict[str, Any]) -> EnrichmentConfig:

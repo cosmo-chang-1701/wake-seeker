@@ -79,7 +79,7 @@ def _assert_simulator_batch_reconciles(
     ):
         assert report["total"][metric] > 0
     events = {entry["injection"]: entry for entry in report["reconciliation"]["events"]}
-    assert set(events) == {"ais_gap", "dark_target", "implausible_jump"}
+    assert set(events) == {"ais_gap", "dark_target", "implausible_jump", "station_degraded"}
     for name, entry in events.items():
         assert entry["injected"] > 0
         assert entry["detected"] > 0
@@ -226,4 +226,49 @@ def test_malformed_matching_ground_truth_raises(
     path.write_text(json.dumps(truth), encoding="utf-8")
 
     with pytest.raises(ValueError, match="對帳檔結構不符"):
+        build_report(database, batch.batch_id, path.parent)
+
+
+def test_station_outages_are_all_detected(
+    loaded: tuple[Database, RawBatch], simulated: Path
+) -> None:
+    database, batch = loaded
+
+    report = build_report(database, batch.batch_id, simulated / "ground_truth")
+
+    events = {entry["injection"]: entry for entry in report["reconciliation"]["events"]}
+    assert (events["station_degraded"]["injected"], events["station_degraded"]["detected"]) == (
+        3,
+        3,
+    )
+
+
+def test_ground_truth_without_station_labels_still_reconciles(
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    del truth["injections"]["station_degraded"]
+    path.write_text(json.dumps(truth), encoding="utf-8")
+
+    reconciliation = build_report(database, batch.batch_id, path.parent)["reconciliation"]
+
+    assert reconciliation["status"] == "matched"
+    assert {entry["injection"] for entry in reconciliation["events"]} == {
+        "ais_gap",
+        "dark_target",
+        "implausible_jump",
+    }
+
+
+@pytest.mark.parametrize("event_type", ["ais_gap", "dark_target", "implausible_jump"])
+def test_ground_truth_missing_other_labels_raises(
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path, event_type: str
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    del truth["injections"][event_type]
+    path.write_text(json.dumps(truth), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=event_type):
         build_report(database, batch.batch_id, path.parent)

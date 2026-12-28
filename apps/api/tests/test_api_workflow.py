@@ -17,7 +17,9 @@ from simulator.output import write_batch
 
 _SEED = 42
 _NDJSON = {"Content-Type": "application/x-ndjson"}
-_PRODUCED_TYPES = {"dark_target", "ais_gap", "implausible_jump"}
+# 評估腳本尚未評分 station_degraded，故可產生的事件類型多於評估報告的類型
+_EVALUATED_TYPES = {"dark_target", "ais_gap", "implausible_jump"}
+_PRODUCED_TYPES = _EVALUATED_TYPES | {"station_degraded"}
 
 
 @dataclass(frozen=True)
@@ -88,7 +90,7 @@ def test_evaluation_report_passes_for_every_event_type(workflow: Workflow) -> No
     report = _get(workflow.client, "/api/evaluation/report", batch_id=workflow.batch_id)
 
     assert (report["status"], report["seed"]) == ("available", _SEED)
-    assert {s["event_type"] for s in report["scores"]} == _PRODUCED_TYPES
+    assert {s["event_type"] for s in report["scores"]} == _EVALUATED_TYPES
     assert all(score["passed"] for score in report["scores"]), report["scores"]
     assert report["untraceable_events"] == 0
 

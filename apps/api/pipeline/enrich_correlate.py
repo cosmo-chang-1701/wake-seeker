@@ -22,6 +22,7 @@ from api.pipeline.queries import (
     require_landed_batch,
     require_stages_current,
 )
+from api.pipeline.station_episodes import OwnedEpisode, load_heartbeats, owned_episodes
 
 _REQUIRED_STAGES = ("normalize", "dedupe_validate")
 
@@ -69,12 +70,18 @@ def enrich_correlate_batch(
         ais_rows = [r for r in enrich_ais(fixes, config.enrichment) if r.batch_id == batch_id]
         rf_rows = [r for r in enrich_rf(detections, config.enrichment) if r.batch_id == batch_id]
         correlations = correlate_rf(detections, fixes, config.correlation)
+        heartbeats = load_heartbeats(database, batch_id)
+        episodes = owned_episodes(heartbeats, batch_id, config.enrichment.heartbeat_silence_s)
         _write_ais_enrichments(database, batch_id, ais_rows)
         _write_rf_enrichments(database, batch_id, rf_rows)
-        _write_correlations(database, batch_id, correlations, ais_rows, config.correlation)
+        _write_correlations(
+            database, batch_id, correlations, ais_rows, episodes, config.correlation
+        )
         _write_features(database, batch_id, correlations)
         counts = StageCounts(
-            input_count=len(ais_rows) + len(rf_rows),
+            input_count=len(ais_rows)
+            + len(rf_rows)
+            + sum(h.batch_id == batch_id for h in heartbeats),
             output_count=count_rows(database, _COUNT_CURRENT, batch_id),
             new_count=count_rows(database, _COUNT_CORRELATIONS, batch_id) - before,
         )
@@ -142,11 +149,13 @@ def _write_correlations(
     batch_id: str,
     correlations: list[RfCorrelation],
     ais_rows: list[AisEnrichment],
+    episodes: list[OwnedEpisode],
     config: CorrelationConfig,
 ) -> None:
     database.execute("UPDATE correlations SET is_current = 0 WHERE batch_id = ?", (batch_id,))
     rows = [_rf_row(c, config) for c in correlations if c.detection.batch_id == batch_id]
     rows += [_track_row(r) for r in ais_rows if r.is_gap or r.is_jump]
+    rows += [_station_row(episode) for episode in episodes]
     database.execute_many(
         _UPSERT_CORRELATION,
         [tuple(row.get(column) for column in _CORRELATION_COLUMNS) for row in rows],
@@ -208,6 +217,24 @@ def _track_row(enrichment: AisEnrichment) -> dict[str, object]:
         "candidate_count": 1,
         "time_delta_ms": -enrichment.elapsed_ms,
         "distance_m": enrichment.distance_m,
+        "components_json": "{}",
+        "fingerprint_support": 0,
+        "is_current": 1,
+    }
+
+
+def _station_row(owned: OwnedEpisode) -> dict[str, object]:
+    """站台異常期間：關聯本批次的第一筆異常心跳與收尾心跳。"""
+    anchor, matched = owned.anchor, owned.matched
+    return {
+        "correlation_id": owned.correlation_id,
+        "batch_id": anchor.batch_id,
+        "kind": "station_heartbeat",
+        "anchor_raw_id": anchor.raw_id,
+        "matched_raw_id": None if matched is None else matched.raw_id,
+        "status": "unmatched" if matched is None else "matched",
+        "candidate_count": len(owned.episode.abnormal),
+        "time_delta_ms": None if matched is None else matched.event_time_ms - anchor.event_time_ms,
         "components_json": "{}",
         "fingerprint_support": 0,
         "is_current": 1,
