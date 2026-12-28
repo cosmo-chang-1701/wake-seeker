@@ -1,6 +1,20 @@
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+
 import { fetchEventDetail } from "../../api/client";
-import type { DispositionRecord, EventDetail, TrackFragmentPoint } from "../../api/types";
+import type {
+  DispositionRecord,
+  DispositionStatus,
+  EventDetail,
+  TrackFragmentPoint,
+} from "../../api/types";
 import { useApiData } from "../../api/useApiData";
+import {
+  describeOutcome,
+  mayHaveChanged,
+  useDispositionResult,
+  useDispositions,
+  type DispositionOutcome,
+} from "../../dispositions";
 import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime, ROLE_LABELS } from "../../labels";
 import { CorrelationEvidenceView } from "./CorrelationEvidenceView";
 import { DispositionForm } from "./DispositionForm";
@@ -10,8 +24,8 @@ import "./events.css";
 
 interface EventDetailPanelProps {
   eventId: string;
-  /** Called after a disposition succeeded, so the parent can refresh its list. */
-  onDisposed: () => void;
+  /** 明細區塊本身，供父層移動焦點 */
+  ref?: Ref<HTMLElement>;
   onClose: () => void;
 }
 
@@ -118,23 +132,62 @@ function AuditTrail({ records }: { records: DispositionRecord[] }) {
   );
 }
 
-export function EventDetailPanel({ eventId, onDisposed, onClose }: EventDetailPanelProps) {
+function EventDetailBody({ eventId }: { eventId: string }) {
   const { data, error, loading, reload } = useApiData(eventId, (signal) =>
     fetchEventDetail(eventId, signal),
   );
+  const { pending, submit, notify } = useDispositions();
+  const sending = pending.get(eventId);
+  // 送出中重新開啟時帶回送出的內容，結果訊息所說的「輸入已保留」才成立
+  const [reopened] = useState(sending !== undefined);
+  const [choice, setChoice] = useState<DispositionStatus | null>(sending?.status ?? null);
+  const [note, setNote] = useState(sending?.note ?? "");
+  const [outcome, setOutcome] = useState<DispositionOutcome | null>(null);
+  const undisplayed = useRef<DispositionOutcome | null>(null);
+
+  const receive = useCallback(
+    (result: DispositionOutcome) => {
+      undisplayed.current = result;
+      setOutcome(result);
+      if (result.kind === "success") {
+        setChoice(null);
+        setNote("");
+      } else if (result.kind === "conflict") {
+        // 狀態已不同，需由人員看過新狀態後重新選擇；備註保留
+        setChoice(null);
+      }
+      // 重新開啟的明細可能讀到寫入前的內容，不論結果都重新載入
+      if (mayHaveChanged(result) || reopened) {
+        reload();
+      }
+    },
+    [reload, reopened],
+  );
+  useDispositionResult(eventId, receive);
+
+  // 表單或錯誤訊息畫出後，結果才算讓人看到
+  useEffect(() => {
+    if (data !== null || error !== null) {
+      undisplayed.current = null;
+    }
+  }, [outcome, data, error]);
+  // 明細還沒載入完就被關閉時，改以通知呈現，結果才不會遺失
+  useEffect(
+    () => () => {
+      if (undisplayed.current !== null) {
+        notify(undisplayed.current);
+      }
+    },
+    [notify],
+  );
 
   return (
-    <section className="event-panel" aria-label="事件明細">
-      <header className="event-panel-header">
-        <h3>事件明細</h3>
-        <button type="button" onClick={onClose}>
-          關閉明細
-        </button>
-      </header>
+    <>
       {loading && <p role="status">事件明細載入中…</p>}
       {error !== null && (
         <div role="alert">
           <p>無法載入事件明細：{error.message}</p>
+          {data === null && outcome !== null && <p>{describeOutcome(outcome, "load_error")}</p>}
           <button type="button" onClick={reload}>
             重試
           </button>
@@ -157,23 +210,40 @@ export function EventDetailPanel({ eventId, onDisposed, onClose }: EventDetailPa
               <TrackFragment points={data.track_fragment} />
             </>
           )}
-          {/* 以事件編號為 key，切換事件時不可沿用上一筆的輸入 */}
           <DispositionForm
-            key={data.event_id}
-            eventId={data.event_id}
             status={data.status}
             isCurrent={data.is_current}
-            refreshing={loading}
-            onSubmitted={() => {
-              reload();
-              onDisposed();
+            sending={sending !== undefined}
+            stale={loading || error !== null}
+            outcome={outcome}
+            choice={choice}
+            note={note}
+            onChoiceChange={setChoice}
+            onNoteChange={setNote}
+            onSubmit={(request) => {
+              setOutcome(null);
+              submit(eventId, request);
             }}
-            onStale={reload}
           />
           <h4>稽核軌跡</h4>
           <AuditTrail records={data.dispositions} />
         </>
       )}
+    </>
+  );
+}
+
+export function EventDetailPanel({ eventId, ref, onClose }: EventDetailPanelProps) {
+  return (
+    <section ref={ref} className="event-panel" aria-label="事件明細" tabIndex={-1}>
+      <header className="event-panel-header">
+        <h3>事件明細</h3>
+        <button type="button" onClick={onClose}>
+          關閉明細
+        </button>
+      </header>
+      {/* 以事件編號為 key，切換事件時不可沿用上一筆的輸入與處置結果 */}
+      <EventDetailBody key={eventId} eventId={eventId} />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { ApiError, fetchBatches, runPipeline } from "../api/client";
+import { ApiError, fetchBatches, isResultUnknown, runPipeline } from "../api/client";
 import type { ProcessingStage } from "../api/types";
 import { useApiData } from "../api/useApiData";
 import { BatchList } from "../components/pipeline/BatchList";
@@ -14,20 +14,12 @@ import {
 } from "../components/pipeline/StageSection";
 import "../components/pipeline/pipeline.css";
 
-/** upstream_* 為 nginx.conf 自訂的 504／502 錯誤代碼 */
-const UNKNOWN_RESULT_CODES = new Set([
-  "network_error",
-  "invalid_response",
-  "upstream_timeout",
-  "upstream_unavailable",
-]);
-
 function failureText(cause: unknown): string {
   if (!(cause instanceof ApiError)) {
     return "執行失敗：發生未預期的錯誤。";
   }
-  // 沒有收到後端的結果時（含反向代理回覆的逾時與連線中斷），伺服器可能仍在執行，不可斷言失敗
-  if (UNKNOWN_RESULT_CODES.has(cause.code)) {
+  // 結果不明時伺服器可能仍在執行
+  if (isResultUnknown(cause)) {
     return `無法確認是否執行完成：${cause.message}請查看執行紀錄後再決定是否重跑。`;
   }
   return `執行失敗：${cause.message}`;

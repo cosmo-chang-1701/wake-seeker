@@ -1,9 +1,12 @@
+import { useCallback } from "react";
+
 import { fetchDashboardSummary, fetchEvents } from "../api/client";
 import type { ApiError } from "../api/client";
 import { useApiData } from "../api/useApiData";
 import { MetricCards } from "../components/overview/MetricCards";
 import { PendingEvents } from "../components/overview/PendingEvents";
 import { TrendChart } from "../components/overview/TrendChart";
+import { useDispositionChanges } from "../dispositions";
 import { formatTime } from "../labels";
 import "../components/overview/overview.css";
 
@@ -36,10 +39,14 @@ export function OverviewPage() {
   );
   const loading = summary.loading || pending.loading;
 
-  function reload() {
-    summary.reload();
-    pending.reload();
-  }
+  const { reload: reloadSummary } = summary;
+  const { reload: reloadPending } = pending;
+  const reload = useCallback(() => {
+    reloadSummary();
+    reloadPending();
+  }, [reloadSummary, reloadPending]);
+  // 指標卡的待確認數須與下方清單一起更新，否則兩者互相矛盾
+  useDispositionChanges(reload);
 
   return (
     <section>

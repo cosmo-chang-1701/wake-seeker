@@ -91,3 +91,44 @@ main {
   text-align: left;
   vertical-align: top;
 }
+
+/*
+ * 黏在視窗底部但仍佔版面：捲到底時通知排在內容之後，不會永久蓋住任何內容。
+ * z-index 只需高於一般內容：Leaflet 的高 z-index 已由 .situation-map 的 isolation 限制在地圖內。
+ */
+.disposition-notices {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  width: fit-content;
+  max-width: min(26rem, calc(100% - 2rem));
+  max-height: 40vh;
+  margin: 0 1rem 0 auto;
+  overflow-y: auto;
+}
+
+/* 聚焦的控制項捲進畫面時須避開通知；保留高度要涵蓋通知區上限 */
+html:has(.disposition-notice) {
+  scroll-padding-bottom: calc(40vh + 1rem);
+}
+
+.disposition-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.disposition-notice-success {
+  border-color: #1e6b34;
+}
+
+.disposition-notice-error {
+  border-color: #a3261b;
+}

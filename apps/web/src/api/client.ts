@@ -39,6 +39,19 @@ export class ApiError extends Error {
   }
 }
 
+/** upstream_* 為 nginx.conf 自訂的 504／502 錯誤代碼 */
+const UNKNOWN_RESULT_CODES = new Set([
+  "network_error",
+  "invalid_response",
+  "upstream_timeout",
+  "upstream_unavailable",
+]);
+
+/** 沒有收到後端的處理結果（含反向代理回覆的逾時與連線中斷），請求可能已經生效，不可斷言失敗 */
+export function isResultUnknown(error: ApiError): boolean {
+  return UNKNOWN_RESULT_CODES.has(error.code);
+}
+
 type QueryValues = Record<string, string | number | boolean | undefined>;
 
 function withQuery(path: string, query: QueryValues): string {
