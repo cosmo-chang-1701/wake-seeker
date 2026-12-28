@@ -44,7 +44,7 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(Exception, _handle_unexpected_error)
 
 
-def _error_response(
+def error_response(
     status_code: int, code: str, message: str, headers: Mapping[str, str] | None = None
 ) -> JSONResponse:
     body = ErrorBody(error=ErrorDetail(code=code, message=message))
@@ -52,7 +52,7 @@ def _error_response(
 
 
 async def _handle_api_error(request: Request, error: ApiError) -> JSONResponse:
-    return _error_response(error.status_code, error.code, error.message)
+    return error_response(error.status_code, error.code, error.message)
 
 
 async def _handle_validation_error(
@@ -60,17 +60,17 @@ async def _handle_validation_error(
 ) -> JSONResponse:
     # 只取欄位位置；pydantic 的 msg 與 input 可能回顯使用者送入的內容
     fields = dict.fromkeys(".".join(str(part) for part in item["loc"]) for item in error.errors())
-    return _error_response(422, "invalid_request", f"請求參數不符規定：{'、'.join(fields)}")
+    return error_response(422, "invalid_request", f"請求參數不符規定：{'、'.join(fields)}")
 
 
 async def _handle_http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
     code, message = _HTTP_ERRORS.get(error.status_code, ("http_error", "請求無法處理"))
     # 保留 headers，例如 405 的 Allow
-    return _error_response(error.status_code, code, message, error.headers)
+    return error_response(error.status_code, code, message, error.headers)
 
 
 async def _handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
     if is_sqlite_busy(error):
-        return _error_response(503, "database_unavailable", "資料庫忙碌中，請稍後再試")
+        return error_response(503, "database_unavailable", "資料庫忙碌中，請稍後再試")
     # 例外內容可能含連線資訊；回應只給通用訊息，細節由伺服器重新拋出後記入日誌
-    return _error_response(500, "internal_error", "伺服器發生未預期的錯誤")
+    return error_response(500, "internal_error", "伺服器發生未預期的錯誤")

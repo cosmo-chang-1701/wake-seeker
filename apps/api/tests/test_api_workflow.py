@@ -59,7 +59,7 @@ def workflow(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Workflow]:
         patch.setenv("DATABASE_URL", f"sqlite:///{root / 'workflow.db'}")
         app = create_app()
         app.dependency_overrides[get_ground_truth_dir] = lambda: root / "ground_truth"
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://localhost") as client:
             ingest = _upload(client, content)
             _run_pipeline(client, ingest["batch_id"])
             report = _get(client, "/api/quality/report", batch_id=ingest["batch_id"])

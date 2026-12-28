@@ -66,7 +66,7 @@ def _api_client(database: Database) -> Iterator[TestClient]:
     # 覆寫後由資料庫 fixture 負責關閉連線
     app.dependency_overrides[get_database] = lambda: database
     # 不以 context manager 進入，避免執行 lifespan 去連 DATABASE_URL
-    client = TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, base_url="http://localhost", raise_server_exceptions=False)
     try:
         yield client
     finally:

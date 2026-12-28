@@ -41,7 +41,10 @@ services:
 
   api:
     <<: *api-base
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      # 允許的 Host 名稱須與 web 一致，否則經 nginx 轉來的請求會被 API 拒絕
+      EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
     depends_on:
       db:
         condition: service_healthy
@@ -72,8 +75,11 @@ services:
   web:
     build:
       context: ./apps/web
+    environment:
+      EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
     ports:
-      - "${WEB_PORT:-8080}:8080"
+      # 本系統沒有登入機制，預設只在本機發布
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
