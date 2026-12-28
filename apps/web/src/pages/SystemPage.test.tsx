@@ -191,6 +191,35 @@ describe("SystemPage", () => {
     ]);
   });
 
+  it("評估表在有感測站異常時列出分數，IoU 說明涵蓋兩種事件", async () => {
+    const score = { tp: 3, fp: 1, fn: 0, precision: 0.75, recall: 1, passed: false };
+    stubApi({
+      evaluation: (id) =>
+        json(report(id, { scores: [{ ...score, event_type: "station_degraded" }] })),
+    });
+    render(<SystemPage />);
+
+    const row = await screen.findByRole("row", { name: /感測站異常/ });
+    expect([...row.children].map((cell) => cell.textContent)).toEqual([
+      "感測站異常",
+      "3",
+      "1",
+      "0",
+      "0.750",
+      "1.000",
+      "未達標",
+    ]);
+    expect(screen.getByText(/AIS 中斷與感測站異常比對的最小時間重疊比（IoU）0\.55/)).toBeTruthy();
+  });
+
+  it("評估報告不含感測站異常時不虛構該列", async () => {
+    stubApi();
+    render(<SystemPage />);
+
+    await screen.findByRole("row", { name: /無 AIS 目標/ });
+    expect(screen.queryByRole("row", { name: /感測站異常/ })).toBeNull();
+  });
+
   it("通過的分數顯示達標", async () => {
     stubApi({
       evaluation: (id) =>

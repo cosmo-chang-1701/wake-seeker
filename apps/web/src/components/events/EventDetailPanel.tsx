@@ -32,8 +32,18 @@ function Summary({ detail }: { detail: EventDetail }) {
       <dd>{formatTime(detail.ended_at)}</dd>
       <dt>偵測時間</dt>
       <dd>{formatTime(detail.detected_at)}</dd>
-      <dt>MMSI</dt>
-      <dd>{detail.mmsi ?? MISSING}</dd>
+      {/* 感測站事件與船舶無關，以感測站欄取代 MMSI */}
+      {detail.station_id === null ? (
+        <>
+          <dt>MMSI</dt>
+          <dd>{detail.mmsi ?? MISSING}</dd>
+        </>
+      ) : (
+        <>
+          <dt>感測站</dt>
+          <dd>{detail.station_id}</dd>
+        </>
+      )}
       <dt>位置</dt>
       <dd>{formatPosition(detail.lat, detail.lon)}</dd>
       <dt>位置不確定範圍</dt>
@@ -140,8 +150,13 @@ export function EventDetailPanel({ eventId, onDisposed, onClose }: EventDetailPa
           {data.correlations.map((correlation) => (
             <CorrelationEvidenceView key={correlation.correlation_id} correlation={correlation} />
           ))}
-          <h4>AIS 軌跡片段</h4>
-          <TrackFragment points={data.track_fragment} />
+          {/* 感測站事件與船舶無關，顯示空的 AIS 軌跡會讓人誤以為缺資料 */}
+          {data.event_type !== "station_degraded" && (
+            <>
+              <h4>AIS 軌跡片段</h4>
+              <TrackFragment points={data.track_fragment} />
+            </>
+          )}
           {/* 以事件編號為 key，切換事件時不可沿用上一筆的輸入 */}
           <DispositionForm
             key={data.event_id}

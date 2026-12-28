@@ -17,6 +17,7 @@ const summary: EventSummary = {
   event_type: "dark_target",
   status: "pending",
   mmsi: null,
+  station_id: null,
   started_at: "2026-01-01T00:00:00Z",
   ended_at: "2026-01-01T00:01:00Z",
   lat: 10,
@@ -486,5 +487,164 @@ describe("事件明細", () => {
 
     fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
     expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull();
+  });
+});
+
+describe("感測站異常事件", () => {
+  const station: EventSummary = {
+    ...summary,
+    event_type: "station_degraded",
+    station_id: "station-7",
+    lat: null,
+    lon: null,
+    position_uncertainty_m: null,
+  };
+  const heartbeat: RecordTrace = {
+    ...trace,
+    source: "heartbeat",
+    station_id: "station-7",
+    lat: null,
+    lon: null,
+    position_uncertainty_m: null,
+    normalized_json: "{}",
+  };
+  const opening: RecordTrace = { ...heartbeat, raw_id: "raw-hb1", raw_payload: "首筆心跳原文" };
+  const closing: RecordTrace = { ...heartbeat, raw_id: "raw-hb2", raw_payload: "結束心跳原文" };
+
+  function stationDetail(recovered: boolean, matched: RecordTrace | null): EventDetail {
+    return {
+      ...darkTarget,
+      ...station,
+      details: {
+        kind: "station_degraded",
+        // 沒有另一筆收尾心跳時，整段只有一筆異常心跳
+        duration_s: matched === null ? 0 : 900,
+        abnormal_heartbeats: matched === null ? 1 : 6,
+        offline_heartbeats: matched === null ? 1 : 2,
+        min_heartbeats: matched === null ? 1 : 3,
+        max_buffered_records: 48,
+        recovered,
+      },
+      correlations: [
+        {
+          ...unmatched,
+          kind: "station_heartbeat",
+          status: matched === null ? "unmatched" : "matched",
+          candidate_count: matched === null ? 1 : 6,
+          time_delta_ms: matched === null ? null : 900_000,
+          gate_m: null,
+          anchor: opening,
+          matched,
+        },
+      ],
+    };
+  }
+
+  const fact = (panel: HTMLElement, term: string) =>
+    within(panel).getByText(term, { selector: "dt" }).nextElementSibling?.textContent;
+
+  const evidenceOf = (panel: HTMLElement) =>
+    within(panel).getByRole("article", { name: /感測站心跳紀錄/ });
+
+  function expectNoPairingContent(panel: HTMLElement) {
+    const evidence = evidenceOf(panel);
+    expect(evidence.textContent).not.toMatch(/AIS|RF|MMSI|距離|配對/);
+    expect(evidence.textContent).toContain("不計算信心值");
+    expect(within(panel).queryByRole("table", { name: "信心值組成" })).toBeNull();
+    expect(within(panel).queryByText("AIS 軌跡片段")).toBeNull();
+    expect(within(panel).queryByText(/沒有可配對的/)).toBeNull();
+  }
+
+  it("清單以 MMSI／感測站欄顯示感測站編號、MMSI 或無", async () => {
+    const items: EventSummary[] = [
+      station,
+      { ...summary, event_id: "evt-2", mmsi: "999000001" },
+      { ...summary, event_id: "evt-3" },
+    ];
+    vi.stubGlobal("fetch", async () => json({ items, total: items.length }));
+    render(<EventsPage />);
+    await screen.findByText("共 3 筆");
+    expect(screen.getByRole("columnheader", { name: "MMSI／感測站" })).toBeDefined();
+    const identity = (id: string) =>
+      screen.getByRole("button", { name: new RegExp(id) }).closest("tr")?.children[3].textContent;
+    expect(identity("evt-1")).toBe("station-7");
+    expect(identity("evt-2")).toBe("999000001");
+    expect(identity("evt-3")).toBe("無");
+  });
+
+  it("顯示感測站判定依據與首筆、結束心跳原文", async () => {
+    startServer(stationDetail(true, closing));
+    const panel = await openDetail();
+    expect(within(panel).queryByText("MMSI")).toBeNull();
+    // 原始紀錄也有「感測站」「位置」欄，限定在事件摘要內查詢
+    const overview = within(panel).getByText("事件編號").closest("dl") as HTMLElement;
+    expect(fact(overview, "感測站")).toBe("station-7");
+    expect(fact(overview, "位置")).toBe("無");
+    // 證據區塊也有「異常心跳數」，限定在判定依據內查詢
+    const basis = within(panel).getByText("恢復情形").closest("dl") as HTMLElement;
+    expect(fact(basis, "異常持續時間")).toBe("15 分鐘");
+    expect(fact(basis, "異常心跳數")).toBe("6");
+    expect(fact(basis, "其中離線心跳數")).toBe("2");
+    expect(fact(basis, "判定門檻（最少異常心跳數）")).toBe("3");
+    expect(fact(basis, "最高緩衝筆數")).toBe("48 筆");
+    expect(fact(basis, "恢復情形")).toBe("已恢復");
+    const evidence = evidenceOf(panel);
+    expect(fact(evidence, "異常心跳數")).toBe("6");
+    expect(fact(evidence, "本批次首筆異常至收尾心跳")).toBe("15 分鐘");
+    expect(within(evidence).getByText("異常心跳數涵蓋整段異常期間，不限於本批次。")).toBeDefined();
+    expect(within(panel).getByText("本批次首筆異常心跳原始紀錄：raw-hb1")).toBeDefined();
+    expect(within(panel).getByText("首筆心跳原文")).toBeDefined();
+    expect(
+      within(panel).getByText("收尾心跳（恢復心跳，或最後一筆異常心跳）原始紀錄：raw-hb2"),
+    ).toBeDefined();
+    expect(within(panel).getByText("結束心跳原文")).toBeDefined();
+    expectNoPairingContent(panel);
+  });
+
+  it("未觀測到恢復但有收尾心跳時，列出最後一筆異常心跳", async () => {
+    startServer(stationDetail(false, closing));
+    const panel = await openDetail();
+    const basis = within(panel).getByText("恢復情形").closest("dl") as HTMLElement;
+    expect(fact(basis, "恢復情形")).toBe("未觀測到恢復（心跳中斷或資料結束）");
+    expect(fact(evidenceOf(panel), "本批次首筆異常至收尾心跳")).toBe("15 分鐘");
+    expect(
+      within(panel).getByText("收尾心跳（恢復心跳，或最後一筆異常心跳）原始紀錄：raw-hb2"),
+    ).toBeDefined();
+    expect(within(panel).getByText("結束心跳原文")).toBeDefined();
+    expect(within(panel).queryByText(/沒有另一筆可對照/)).toBeNull();
+    expectNoPairingContent(panel);
+  });
+
+  it("收尾心跳即首筆異常心跳時仍可呈現並處置", async () => {
+    const server = startServer(stationDetail(false, null));
+    const panel = await openDetail();
+    expect(within(panel).getByText("未觀測到恢復（心跳中斷或資料結束）")).toBeDefined();
+    expect(within(panel).getByText("首筆心跳原文")).toBeDefined();
+    const basis = within(panel).getByText("恢復情形").closest("dl") as HTMLElement;
+    expect(fact(basis, "異常持續時間")).toBe("0 分鐘");
+    const evidence = evidenceOf(panel);
+    expect(fact(evidence, "異常心跳數")).toBe("1");
+    expect(fact(evidence, "本批次首筆異常至收尾心跳")).toBe("無");
+    expect(
+      within(evidence).getByText("收尾心跳即為上列心跳，沒有另一筆可對照。"),
+    ).toBeDefined();
+    expect(within(panel).queryByText(/原始紀錄：raw-hb2/)).toBeNull();
+    expectNoPairingContent(panel);
+
+    fillForm("持續觀察", "通知維運");
+    fireEvent.click(submitButton());
+
+    expect(await within(panel).findByText(/已記錄處置：持續觀察/)).toBeDefined();
+    expect(server.posted).toEqual([
+      {
+        url: "/api/events/evt-1/disposition",
+        body: {
+          status: "monitoring",
+          expected_status: "pending",
+          operator_role: "duty_operator",
+          note: "通知維運",
+        },
+      },
+    ]);
   });
 });

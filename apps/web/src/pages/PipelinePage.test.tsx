@@ -61,7 +61,7 @@ const report: QualityReport = {
     matched: 7,
     unmatched: 1,
     levels: { high: 5, medium: 1, low: 1 },
-    events: { dark_target: 2, ais_gap: 1, implausible_jump: 0 },
+    events: { dark_target: 2, ais_gap: 1, implausible_jump: 0, station_degraded: 0 },
     reason: null,
   },
   reconciliation: {
@@ -378,6 +378,43 @@ describe("PipelinePage", () => {
     expect(within(row).getByText("不一致")).toBeTruthy();
     expect(within(row).getByText(/hash-missing/)).toBeTruthy();
     expect(screen.getByRole("table", { name: "注入與偵測事件" })).toBeTruthy();
+  });
+
+  it("品質對照在有感測站異常時列出該類型", async () => {
+    stubApi({
+      report: () =>
+        ok({
+          ...report,
+          correlation: {
+            ...report.correlation,
+            events: { dark_target: 2, ais_gap: 0, implausible_jump: 0, station_degraded: 4 },
+          },
+          reconciliation: {
+            ...report.reconciliation,
+            events: [{ injection: "station_degraded", injected: 3, detected: 4, difference: 1 }],
+          },
+        }),
+    });
+    await renderLoaded();
+
+    const table = screen.getByRole("table", { name: "注入與偵測事件" });
+    const row = within(table).getByRole("row", { name: /^感測站異常/ });
+    expect([...row.children].map((cell) => cell.textContent)).toEqual([
+      "感測站異常",
+      "3",
+      "4",
+      "+1",
+    ]);
+    expect(screen.getByText(/候選事件：.*感測站異常 4/)).toBeTruthy();
+  });
+
+  it("較舊的對帳檔不含感測站異常時，對照表不補列", async () => {
+    stubApi();
+    await renderLoaded();
+
+    const table = screen.getByRole("table", { name: "注入與偵測事件" });
+    expect(within(table).getByRole("row", { name: /^無 AIS 目標/ })).toBeTruthy();
+    expect(within(table).queryByRole("row", { name: /^感測站異常/ })).toBeNull();
   });
 
   it("找不到對帳檔且關聯不可用時仍呈現實際筆數", async () => {

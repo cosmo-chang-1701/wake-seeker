@@ -93,10 +93,13 @@ export interface EventSummary {
   event_type: EventType;
   status: EventStatus;
   mmsi: string | null;
+  /** 僅 station_degraded 事件有值 */
+  station_id: string | null;
   started_at: string;
   ended_at: string;
-  lat: number;
-  lon: number;
+  /** 感測站沒有位置資料時事件即無位置；lat 與 lon 同時為 null，不可以 0 代替 */
+  lat: number | null;
+  lon: number | null;
   position_uncertainty_m: number | null;
   confidence: number | null;
   detected_at: string;
@@ -147,6 +150,16 @@ export type EventDetails =
       speed_limit_kn: number;
       distance_m: number;
       elapsed_s: number;
+    }
+  | {
+      kind: "station_degraded";
+      duration_s: number;
+      abnormal_heartbeats: number;
+      offline_heartbeats: number;
+      min_heartbeats: number;
+      max_buffered_records: number;
+      /** false 表示沒有觀測到恢復：可能是心跳中斷，也可能是資料到此為止 */
+      recovered: boolean;
     };
 
 export interface TrackFragmentPoint {
@@ -170,7 +183,12 @@ export interface ScoreComponent {
 export interface CorrelationEvidence {
   correlation_id: string;
   role: "subject" | "evidence";
-  kind: "rf_ais" | "ais_track";
+  /**
+   * station_heartbeat：anchor 為本批次首筆異常心跳；matched 為收尾心跳（恢復心跳，或最後一筆異常心跳），
+   * null 表示收尾心跳即為 anchor；candidate_count 為整段異常期間的異常心跳數，
+   * time_delta_ms 為兩筆心跳的時間差
+   */
+  kind: "rf_ais" | "ais_track" | "station_heartbeat";
   status: "matched" | "unmatched";
   mmsi: string | null;
   candidate_count: number;
@@ -230,9 +248,6 @@ export interface DispositionResult {
   event: EventSummary;
   disposition: DispositionRecord;
 }
-
-/** 管線會產生的事件型別；感測站異常不由管線產生 */
-export type PipelineEventType = Exclude<EventType, "station_degraded">;
 
 export type MessageSource = "ais" | "rf" | "heartbeat";
 
@@ -396,7 +411,7 @@ export interface ReconciliationItem {
 }
 
 export interface ReconciliationEvent {
-  injection: PipelineEventType;
+  injection: EventType;
   injected: number;
   detected: number | null;
   difference: number | null;
@@ -406,6 +421,7 @@ export interface Reconciliation {
   status: ReconciliationStatus;
   seed: number | null;
   items: ReconciliationItem[];
+  /** 依對帳檔列出；較舊的對帳檔缺少部分事件型別，不可假設每一型都有一列 */
   events: ReconciliationEvent[];
   unreadable_files: string[];
 }
@@ -419,7 +435,8 @@ export type QualityCorrelation =
       matched: number;
       unmatched: number;
       levels: Record<ConfidenceLevel, number>;
-      events: Record<PipelineEventType, number>;
+      /** 後端由事件表計數，涵蓋全部事件型別（沒有事件者為 0） */
+      events: Record<EventType, number>;
       reason: null;
     }
   | { status: "not_available"; success_rate: null; reason: string };
@@ -459,7 +476,7 @@ export interface QuarantineQuery {
 }
 
 export interface EvaluationScore {
-  event_type: PipelineEventType;
+  event_type: EventType;
   tp: number;
   fp: number;
   fn: number;

@@ -20,7 +20,7 @@ import {
   TILE_URL,
 } from "./config";
 import { detectionState, DETECTION_STATES } from "./detectionStates";
-import { describeEvents } from "./eventLayers";
+import { describeEvents, hasPosition } from "./eventLayers";
 import { addCoordinateGrid } from "./gridLayer";
 import { onActivate, shapeIcon, textElement } from "./leafletElements";
 import { nextTileStatus, type TileSignal, type TileStatus } from "./tileStatus";
@@ -360,7 +360,7 @@ export function SituationMap({
     if (context === null || context.fitted || !readyToFit) {
       return;
     }
-    const positions = [...vessels, ...detections, ...events].map(
+    const positions = [...vessels, ...detections, ...events.filter(hasPosition)].map(
       (item): [number, number] => [item.lat, item.lon],
     );
     // 沒有任何位置時不算調整過，之後重試成功仍可依資料調整
