@@ -13,6 +13,7 @@ const REASON_LABELS: Record<string, string> = {
   out_of_range: "超出範圍",
   too_long: "文字過長",
   invalid_timestamp: "時間格式不合法",
+  future_timestamp: "時間晚於接收時間",
   malformed_payload: "內容無法解析",
 };
 

@@ -69,8 +69,9 @@ def dedupe_and_validate_batch(
         keys_before = count_rows(database, _COUNT_KEYS, batch_id)
         _claim_keys(database, batch_id)
         kept = database.fetch_all(
-            "SELECT n.*, d.validation_status FROM deduped_messages d"
+            "SELECT n.*, r.received_at, d.validation_status FROM deduped_messages d"
             " JOIN normalized_messages n ON n.raw_id = d.raw_id"
+            " JOIN raw_messages r ON r.raw_id = d.raw_id"
             " WHERE d.batch_id = ? ORDER BY n.raw_id",
             (batch_id,),
         )
@@ -78,7 +79,14 @@ def dedupe_and_validate_batch(
         invalid: list[tuple[dict[str, Any], list[Reason]]] = []
         for row in kept:
             fields = json.loads(row["fields_json"])
-            reasons = find_reasons(row["source"], fields, row["normalize_error"], config)
+            reasons = find_reasons(
+                row["source"],
+                fields,
+                row["normalize_error"],
+                config,
+                received_at=row["received_at"],
+                arrival_lag_ms=row["arrival_lag_ms"],
+            )
             if reasons:
                 invalid.append((row, reasons))
             else:
