@@ -9,7 +9,7 @@ import pytest
 from api.pipeline.config import load_pipeline_config
 from eval import run
 from eval.config import load_eval_config
-from eval.metrics import EVENT_TYPES, Score, SeedResult
+from eval.metrics import EVENT_TYPES, PlacementRecall, Score, SeedResult
 from simulator.output import Result, write_batch
 
 SEED = "505"
@@ -70,6 +70,55 @@ def test_missing_station_label_exits_2(
     assert "缺少注入標籤：station_degraded" in captured.err
 
 
+def test_text_report_labels_placement_table(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    counts = {1: PlacementRecall(2, 1), 2: PlacementRecall(3, 4)}
+
+    def labelled(seed: int, *_: object) -> SeedResult:
+        return replace(
+            stub_result(Score(10, 0, 0)),
+            seed=seed,
+            dark_target_by_placement={"near_vessel": counts[seed]},
+        )
+
+    monkeypatch.setattr(run, "evaluate_seed", labelled)
+    assert run.main(["--seeds", "1", "2"]) == 0
+    per_seed, pooled = capsys.readouterr().out.split("[彙總]")
+    first, second = per_seed.split("[種子 2]")
+    header = (
+        "  dark_target 各放置類別的 recall（僅供參考，不影響通過判定）\n"
+        "  placement            TP   FN   recall\n"
+    )
+    assert header + "  near_vessel           2    1    0.667\n" in first
+    assert header + "  near_vessel           3    4    0.429\n" in second
+    # 先加總筆數再取比值：5 / 10
+    assert header + "  near_vessel           5    5    0.500\n" in pooled
+
+
+def test_ground_truth_without_placement_is_still_scored(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def without_placement(seed: int, raw_dir: Path, ground_truth_dir: Path) -> Result:
+        written = write_batch(seed, raw_dir, ground_truth_dir)
+        document = json.loads(written.ground_truth_path.read_text(encoding="utf-8"))
+        for target in document["injections"]["dark_target"]:
+            del target["placement"]
+        written.ground_truth_path.write_text(json.dumps(document), encoding="utf-8")
+        return written
+
+    assert run.main(["--seeds", SEED, "--json"]) == 0
+    labelled = json.loads(capsys.readouterr().out)
+    monkeypatch.setattr(run, "write_batch", without_placement)
+    assert run.main(["--seeds", SEED, "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["dark_target_by_placement"] == {}
+    assert report["seeds"][0]["dark_target_by_placement"] == {}
+    assert report["pooled"] == labelled["pooled"]
+    assert run.main(["--seeds", SEED]) == 0
+    assert "尚無（對帳檔沒有放置類別）" in capsys.readouterr().out
+
+
 def test_duplicate_seeds_exit_2() -> None:
     assert run.main(["--seeds", "1", "1"]) == 2
 
@@ -101,7 +150,28 @@ def test_end_to_end_is_repeatable(
         outputs.append(printed)
     assert outputs[0] == outputs[1]
     report = json.loads(outputs[0])
-    assert set(report) == {"synthetic", "thresholds", "model", "seeds", "pooled", "passed"}
+    assert set(report) == {
+        "synthetic",
+        "thresholds",
+        "model",
+        "seeds",
+        "pooled",
+        "dark_target_by_placement",
+        "passed",
+    }
+    pooled = report["dark_target_by_placement"]
+    assert set(pooled) == {"remote", "lane", "near_vessel"}
+    for name, item in pooled.items():
+        assert set(item) == {"tp", "fn", "recall"}
+        for key in ("tp", "fn"):
+            assert item[key] == sum(
+                e["dark_target_by_placement"][name][key] for e in report["seeds"]
+            )
+    # 分項必須加總回 dark_target 的總數
+    for entry in [*report["seeds"], {"dark_target": report["pooled"]["dark_target"], **report}]:
+        for key in ("tp", "fn"):
+            total = sum(item[key] for item in entry["dark_target_by_placement"].values())
+            assert total == entry["dark_target"][key]
     assert report["synthetic"] is True and report["passed"] is True
     assert [entry["seed"] for entry in report["seeds"]] == [int(SEED), 101]
 

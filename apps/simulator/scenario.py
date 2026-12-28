@@ -30,6 +30,42 @@ def _draw_fingerprints(rng: random.Random) -> list[str]:
     return [f"FP-{number:04d}" for number in numbers]
 
 
+def _generate_dark_targets(
+    seed: int, fingerprints: list[str], vessels: list[Vessel]
+) -> tuple[list[Message], list[Message]]:
+    """回傳 (remote 偵測, 困難案例偵測)；各類別使用自己的亂數流。"""
+    groups: dict[str, list[str]] = {}
+    for placement, fingerprint_id in zip(
+        settings.DARK_PLACEMENTS, fingerprints, strict=True
+    ):
+        groups.setdefault(placement, []).append(fingerprint_id)
+
+    def first_number(placement: str) -> int:
+        return settings.DARK_PLACEMENTS.index(placement) + 1
+
+    remote = injections.generate_drifting_targets(
+        _rng(seed, "dark"),
+        groups["remote"],
+        first_number("remote"),
+        settings.DARK_LAT_RANGE,
+        settings.DARK_LON_RANGE,
+    )
+    hard = injections.generate_drifting_targets(
+        _rng(seed, "dark_lane"),
+        groups["lane"],
+        first_number("lane"),
+        settings.VESSEL_LAT_RANGE,
+        settings.VESSEL_LON_RANGE,
+    )
+    hard += injections.generate_near_vessel_targets(
+        _rng(seed, "dark_near"),
+        groups["near_vessel"],
+        first_number("near_vessel"),
+        vessels,
+    )
+    return remote, hard
+
+
 def _generate_ais(
     vessels: list[Vessel],
     gaps: dict[str, injections.Gap],
@@ -89,12 +125,15 @@ def build_scenario(seed: int) -> Scenario:
     rf = generate_vessel_rf(rf_rng, vessels)
     for vessel, gap in zip(gap_vessels, gaps):
         rf += injections.top_up_gap_rf(rf_rng, vessel, gap, rf)
-    rf += injections.generate_dark_targets(
-        _rng(seed, "dark"), fingerprints[settings.VESSEL_COUNT :]
+    remote, hard = _generate_dark_targets(
+        seed, fingerprints[settings.VESSEL_COUNT :], vessels
     )
-    assign_event_ids(rf)
+    rf += remote
+    # 編號涵蓋全部偵測，避免編號區段洩漏哪些是困難案例
+    assign_event_ids(rf + hard)
     # 延遲等亂數流依清單順序抽樣；固定此順序，心跳的補傳筆數才不會隨編號規則改變
     rf.sort(key=lambda m: (m.true_s, m.emitter))
+    hard.sort(key=lambda m: (m.true_s, m.emitter))
 
     latency_rng = _rng(seed, "latency")
     for message in ais + rf:
@@ -103,16 +142,25 @@ def build_scenario(seed: int) -> Scenario:
     outages = injections.plan_outages(late_rng)
     injections.apply_late(late_rng, ais + rf, outages)
 
+    # 困難案例的延遲、格式與重複另用一條亂數流，既有訊息的抽樣結果才不受影響
+    hard_rng = _rng(seed, "dark_hard_delivery")
+    for message in hard:
+        message.latency_ms = hard_rng.randint(*settings.LATENCY_RANGE_MS)
+    injections.apply_late(hard_rng, hard, outages)
+
     # 心跳的 buffered_records 取決於延遲結果，故最後產生
-    heartbeats = injections.generate_heartbeats(outages, ais + rf)
+    heartbeats = injections.generate_heartbeats(outages, ais + rf + hard)
     for message in heartbeats:
         message.latency_ms = latency_rng.randint(*settings.LATENCY_RANGE_MS)
 
     messages = ais + rf + heartbeats
-    injections.apply_clock(messages)
+    injections.apply_clock(messages + hard)
     injections.apply_missing(
         _rng(seed, "missing"), messages, _protected_reports(gaps, jumps)
     )
+    # 缺值只注入 AIS，困難案例不需套用
     injections.apply_format(_rng(seed, "format"), messages)
+    injections.apply_format(hard_rng, hard)
     injections.apply_duplicates(_rng(seed, "duplicate"), messages)
-    return Scenario(messages, gaps, jumped, outages)
+    injections.apply_duplicates(hard_rng, hard)
+    return Scenario(messages + hard, gaps, jumped, outages)
