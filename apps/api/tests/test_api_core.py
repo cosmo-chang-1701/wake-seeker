@@ -56,7 +56,11 @@ def _app_with_temporary_routes() -> FastAPI:
 
 @pytest.fixture
 def temporary_client() -> Iterator[TestClient]:
-    client = TestClient(_app_with_temporary_routes(), raise_server_exceptions=False)
+    client = TestClient(
+        _app_with_temporary_routes(),
+        base_url="http://localhost",
+        raise_server_exceptions=False,
+    )
     try:
         yield client
     finally:
@@ -152,7 +156,9 @@ def test_other_sqlite_operational_error_stays_500_and_reaches_the_server(
     assert "missing_table" not in response.text
     # 例外須繼續往伺服器拋出，才會記入日誌
     with pytest.raises(sqlite3.OperationalError, match="missing_table"):
-        TestClient(temporary_client.app).get("/temporary/operational-error")
+        TestClient(temporary_client.app, base_url="http://localhost").get(
+            "/temporary/operational-error"
+        )
 
 
 def test_get_database_closes_the_connection(
@@ -174,7 +180,7 @@ def test_startup_applies_migrations_and_can_repeat(
     monkeypatch.setenv("DATABASE_URL", url)
 
     for _ in range(2):
-        with TestClient(create_app()) as client:
+        with TestClient(create_app(), base_url="http://localhost") as client:
             assert client.get("/healthz").status_code == 200
 
     database = connect(url)

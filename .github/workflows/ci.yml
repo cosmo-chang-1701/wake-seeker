@@ -119,6 +119,10 @@ jobs:
           echo "events=$total batch_id=$batch_id reconciliation=$status"
           [ "$status" = matched ]
           get / | grep 'id="root"' > /dev/null
+      # 沿用上一步啟動的系統，檢查發布位址、Host 白名單、安全標頭與請求大小上限
+      - name: 檢查對外網路邊界
+        timeout-minutes: 2
+        run: bash .github/scripts/check-network-boundary.sh http://localhost:8080
       - run: docker compose build
       - if: failure()
         run: docker compose logs --no-color
