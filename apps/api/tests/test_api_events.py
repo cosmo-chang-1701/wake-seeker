@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from api.db import Database
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
-from api.pipeline.runner import run_pipeline
+from api.pipeline.runner import run_pipeline, run_single_stage
 from api.pipeline.serve import serve_batch
-from api.tests.factories import ais, make_batch, message, rf
+from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
 
 CONFIG = load_pipeline_config()
 _RECEIVED = "2026-01-01T00:00:05.000Z"
@@ -254,3 +254,84 @@ def test_detail_survives_positions_removed_from_typed_table(
     assert [p["side"] for p in detail["track_fragment"]] == ["after"]
     removed = detail["correlations"][0]["matched"]
     assert (removed["lat"], removed["raw_payload"]) == (None, _messages()[0].payload)
+
+
+def _outage(station_id: str) -> list[RawMessage]:
+    statuses = ("online", "degraded", "offline", "degraded", "online")
+    return [
+        message(
+            "heartbeat",
+            heartbeat(
+                station_id=station_id, timestamp=f"2026-01-01T00:0{minute}:00Z", status=status
+            ),
+            _RECEIVED,
+        )
+        for minute, status in enumerate(statuses)
+    ]
+
+
+def test_station_detail_traces_first_and_closing_heartbeats(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    messages = _outage("ST-01")
+    _load(database, tmp_path, messages)
+
+    detail = _detail(client, "station_degraded")
+
+    assert (detail["station_id"], detail["mmsi"]) == ("ST-01", None)
+    assert (detail["lat"], detail["lon"]) == (24.95, 121.92)
+    assert detail["details"] == {
+        "kind": "station_degraded",
+        "duration_s": 180.0,
+        "abnormal_heartbeats": 3,
+        "offline_heartbeats": 1,
+        "min_heartbeats": CONFIG.events.station_min_heartbeats,
+        "max_buffered_records": 0,
+        "recovered": True,
+    }
+    assert detail["track_fragment"] == []
+    (correlation,) = detail["correlations"]
+    assert (correlation["kind"], correlation["role"]) == ("station_heartbeat", "subject")
+    assert correlation["anchor"]["raw_payload"] == messages[1].payload
+    assert correlation["matched"]["raw_payload"] == messages[4].payload
+    assert correlation["anchor"]["source"] == "heartbeat"
+
+
+def test_unlisted_station_event_has_no_position(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, _outage("ST-99"))
+
+    (event,) = _items(client)
+
+    assert (event["event_type"], event["station_id"]) == ("station_degraded", "ST-99")
+    assert (event["lat"], event["lon"]) == (None, None)
+    assert _detail(client, "station_degraded")["lat"] is None
+
+
+def test_station_disposition_survives_pipeline_reruns(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, _outage("ST-01"))
+    (event,) = _items(client)
+    url = f"/api/events/{event['event_id']}"
+    response = client.post(
+        f"{url}/disposition",
+        json={
+            "status": "monitoring",
+            "expected_status": "pending",
+            "operator_role": "duty_operator",
+        },
+    )
+    assert response.status_code == 201, response.text
+    record = response.json()["disposition"]
+    counts = table_counts(database)
+
+    for stage in ("enrich_correlate", "serve"):
+        run_single_stage(database, stage, batch.batch_id, CONFIG)
+    run_pipeline(database, batch, CONFIG)
+
+    detail = client.get(url).json()
+    assert (detail["status"], detail["is_current"]) == ("monitoring", True)
+    assert detail["dispositions"] == [record]
+    assert table_counts(database) == counts

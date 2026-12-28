@@ -12,7 +12,11 @@ from typing import Any
 from api.db import Database
 from api.pipeline.messages import SOURCES
 from api.pipeline.events import EVENT_TYPES
-from api.pipeline.queries import in_batch_content, require_stages_current
+from api.pipeline.queries import (
+    StagePrerequisiteError,
+    in_batch_content,
+    require_stages_current,
+)
 
 METRICS = (
     "received",
@@ -178,6 +182,9 @@ def _measure_correlation(database: Database, batch_id: str) -> dict[str, Any]:
             return _not_available(
                 f"批次 {owner} 持有的 RF 偵測缺少現行關聯，請先對批次 {owner} 執行 enrich_correlate"
             )
+    station_reason = _stale_station_reason(database, batch_id)
+    if station_reason is not None:
+        return _not_available(station_reason)
     statuses = Counter(row["status"] for row in rows)
     levels = Counter(row["confidence_level"] for row in rows)
     events = database.fetch_all(
@@ -197,6 +204,42 @@ def _measure_correlation(database: Database, batch_id: str) -> dict[str, Any]:
         "events": {event_type: totals.get(event_type, 0) for event_type in EVENT_TYPES},
         "reason": None,
     }
+
+
+def _stale_station_reason(database: Database, batch_id: str) -> str | None:
+    """回傳站台事件數量不可信的原因；None 代表各持有批次的站台處理皆為現行。
+
+    非 online 心跳由持有批次寫入關聯與事件，故持有批次的階段須全部成功且順序正確：
+    只重跑 enrich_correlate 而未重跑 serve 時，事件尚未產生。升級後未重跑的資料庫
+    階段紀錄仍顯示成功，因此另外要求持有批次至少有一筆現行站台關聯。
+
+    已知限制：持有批次 A 僅重跑 dedupe_validate 就把共用的異常心跳全部隔離時，
+    它們不再列入檢查，但 A 先前的站台事件在重跑 serve 前仍為現行，
+    內容重疊的批次仍會計入（AIS 與 RF 事件亦同）。
+    """
+    rows = database.fetch_all(
+        "SELECT DISTINCT h.batch_id, EXISTS ("
+        "SELECT 1 FROM correlations c WHERE c.kind = 'station_heartbeat'"
+        " AND c.batch_id = h.batch_id AND c.is_current = 1) AS correlated"
+        " FROM station_heartbeats h"
+        f" WHERE h.status <> 'online' AND {in_batch_content('h.raw_id')}"
+        " ORDER BY h.batch_id",
+        (batch_id,),
+    )
+    for row in rows:
+        owner = str(row["batch_id"])
+        # 先檢查階段：斷點可能早於 enrich_correlate，此時直接建議執行它會再次失敗
+        try:
+            require_stages_current(database, owner, _CORRELATION_STAGES)
+        except StagePrerequisiteError as error:
+            detail = str(error).removesuffix("，無法產生品質報告")
+            return f"批次 {owner} 的站台事件尚未完成現行處理（{detail}），之後依序重跑至 serve 階段"
+        if not row["correlated"]:
+            return (
+                f"批次 {owner} 持有的非 online 心跳缺少現行站台關聯，"
+                f"請對批次 {owner} 依序執行 enrich_correlate 與 serve"
+            )
+    return None
 
 
 def _not_available(reason: str) -> dict[str, Any]:

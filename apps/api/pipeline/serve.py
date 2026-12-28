@@ -20,6 +20,7 @@ from api.pipeline.events import (
     detect_ais_gaps,
     detect_dark_targets,
     detect_jumps,
+    detect_station_degraded,
 )
 from api.pipeline.messages import StageCounts
 from api.pipeline.queries import (
@@ -29,6 +30,7 @@ from api.pipeline.queries import (
     require_landed_batch,
     require_stages_current,
 )
+from api.pipeline.station_episodes import OwnedEpisode, load_heartbeats, owned_episodes
 from api.pipeline.timeutil import now_text
 
 _REQUIRED_STAGES = ("normalize", "dedupe_validate", "enrich_correlate")
@@ -75,6 +77,7 @@ _EVENT_COLUMNS = (
     "details_json",
     "detected_at",
     "is_current",
+    "station_id",
 )
 # status 由操作員決定、detected_at 為首次偵測時間，重跑一律不覆寫
 _EVENT_PRESERVED = ("event_id", "detected_at")
@@ -216,7 +219,11 @@ def _write_events(
     dark = detect_dark_targets(
         owned, predictions, (model.name, model.version), evidence, config.events
     )
-    _upsert_events(database, batch_id, [*gaps, *dark, *detect_jumps(breaks, config.enrichment)])
+    stations = detect_station_degraded(
+        _load_episodes(database, batch_id, config.enrichment.heartbeat_silence_s), config.events
+    )
+    jumps = detect_jumps(breaks, config.enrichment)
+    _upsert_events(database, batch_id, [*gaps, *dark, *jumps, *stations])
 
 
 def _current_gap_evidence(database: Database) -> set[str]:
@@ -299,6 +306,35 @@ def _load_tracks(database: Database, batch_id: str) -> dict[str, list[TrackFix]]
     return tracks
 
 
+def _load_episodes(database: Database, batch_id: str, silence_s: int) -> list[OwnedEpisode]:
+    """重新分組並與現行站台關聯核對。
+
+    關聯缺漏或過期（含升級後只重跑 serve 的資料庫）時須中止，否則既有事件會無故失效。
+    """
+    episodes = owned_episodes(load_heartbeats(database, batch_id), batch_id, silence_s)
+    rows = database.fetch_all(
+        "SELECT anchor_raw_id, matched_raw_id, candidate_count FROM correlations"
+        " WHERE kind = 'station_heartbeat' AND is_current = 1 AND batch_id = ?",
+        (batch_id,),
+    )
+    recorded = {
+        (row["anchor_raw_id"], row["matched_raw_id"], row["candidate_count"]) for row in rows
+    }
+    expected = {
+        (
+            owned.anchor.raw_id,
+            None if owned.matched is None else owned.matched.raw_id,
+            len(owned.episode.abnormal),
+        )
+        for owned in episodes
+    }
+    if recorded != expected:
+        raise StagePrerequisiteError(
+            f"批次 {batch_id} 的站台關聯缺漏或已過期，請先對批次 {batch_id} 重跑 enrich_correlate"
+        )
+    return episodes
+
+
 def _upsert_events(database: Database, batch_id: str, drafts: Sequence[EventDraft]) -> None:
     detected_at = now_text()
     database.execute_many(
@@ -337,5 +373,6 @@ def _event_row(draft: EventDraft, batch_id: str, detected_at: str) -> tuple[obje
         "details_json": json.dumps(draft.details, sort_keys=True),
         "detected_at": detected_at,
         "is_current": 1,
+        "station_id": draft.station_id,
     }
     return tuple(row[column] for column in _EVENT_COLUMNS)
