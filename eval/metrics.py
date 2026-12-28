@@ -1,7 +1,7 @@
 """事件比對與 precision / recall 計算：純函式，不存取資料庫或檔案。"""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 EVENT_TYPES = ("dark_target", "ais_gap", "implausible_jump", "station_degraded")
 # SPEC 驗收重點：dark_target 必須每個種子都達標，不得靠彙總值掩蓋
@@ -26,6 +26,18 @@ class Score:
 
 
 @dataclass(frozen=True)
+class PlacementRecall:
+    """單一放置類別的偵測數；誤報沒有放置類別可歸屬，故刻意不提供 precision。"""
+
+    tp: int
+    fn: int
+
+    @property
+    def recall(self) -> float | None:
+        return _ratio(self.tp, self.tp + self.fn)
+
+
+@dataclass(frozen=True)
 class TimeSpan:
     """一段可配對的時間區間；identity 為 AIS 空窗的 MMSI 或站台中斷的站台代號。"""
 
@@ -42,6 +54,8 @@ class SeedResult:
     dark_targets_found: int
     correlation_success_rate: float | None
     untraceable_events: int
+    # 僅供參考，不影響通過判定；對帳檔沒有放置類別時為空
+    dark_target_by_placement: Mapping[str, PlacementRecall] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -116,6 +130,35 @@ def count_found_targets(
 ) -> int:
     """至少有一次偵測被提出事件的注入目標數；僅供參考，不影響通過判定。"""
     return sum(1 for ids in targets if any(i in detected_ids for i in ids))
+
+
+def recall_by_placement(
+    targets: Iterable[tuple[str, Collection[str]]], detected_ids: Collection[str]
+) -> dict[str, PlacementRecall]:
+    """依放置類別計算偵測層級的 TP / FN，單位與 dark_target 的 recall 相同。
+
+    targets 為各注入目標的 (放置類別, 偵測編號)。
+    """
+    units: dict[str, set[str]] = {}
+    for placement, ids in targets:
+        units.setdefault(placement, set()).update(ids)
+    found = set(detected_ids)
+    return {
+        placement: PlacementRecall(len(ids & found), len(ids - found))
+        for placement, ids in units.items()
+    }
+
+
+def pool_placements(results: Sequence[SeedResult]) -> dict[str, PlacementRecall]:
+    # 任一種子沒有放置類別時整段留空，否則分項加總會小於 dark_target 彙總
+    if not all(result.dark_target_by_placement for result in results):
+        return {}
+    totals: dict[str, PlacementRecall] = {}
+    for result in results:
+        for placement, item in result.dark_target_by_placement.items():
+            previous = totals.get(placement, PlacementRecall(0, 0))
+            totals[placement] = PlacementRecall(previous.tp + item.tp, previous.fn + item.fn)
+    return totals
 
 
 def pool(scores: Iterable[Score]) -> Score:

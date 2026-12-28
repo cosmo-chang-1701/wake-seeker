@@ -7,10 +7,12 @@ from api.pipeline.classifier import Classifier
 from eval.config import EvalConfig
 from eval.metrics import (
     EVENT_TYPES,
+    PlacementRecall,
     Score,
     SeedResult,
     Thresholds,
     find_failures,
+    pool_placements,
     pool_results,
 )
 
@@ -33,6 +35,7 @@ def build_report(
         },
         "seeds": [_seed_entry(result) for result in results],
         "pooled": {name: _totals(score) for name, score in pool_results(results).items()},
+        "dark_target_by_placement": _placement_totals(pool_placements(results)),
         "passed": not _failures(results, config),
     }
 
@@ -51,6 +54,13 @@ def _totals(score: Score) -> dict[str, Any]:
     }
 
 
+def _placement_totals(items: Mapping[str, PlacementRecall]) -> dict[str, Any]:
+    return {
+        name: {"tp": item.tp, "fn": item.fn, "recall": item.recall}
+        for name, item in items.items()
+    }
+
+
 def _seed_entry(result: SeedResult) -> dict[str, Any]:
     entry: dict[str, Any] = {"seed": result.seed}
     for name in EVENT_TYPES:
@@ -64,6 +74,7 @@ def _seed_entry(result: SeedResult) -> dict[str, Any]:
     entry["dark_targets_found"] = result.dark_targets_found
     entry["correlation_success_rate"] = result.correlation_success_rate
     entry["untraceable_events"] = result.untraceable_events
+    entry["dark_target_by_placement"] = _placement_totals(result.dark_target_by_placement)
     return entry
 
 
@@ -79,6 +90,7 @@ def format_report(
     for result in results:
         lines += _format_seed(result)
     lines += ["", "[彙總]", *_format_table(pool_results(results))]
+    lines += _format_placements(pool_placements(results))
     failures = _failures(results, config)
     lines += ["", "結果：" + ("未通過" if failures else "通過")]
     lines += [f"  {failure}" for failure in failures]
@@ -94,6 +106,7 @@ def _format_seed(result: SeedResult) -> list[str]:
         "  關聯成功率：" + ("尚無" if rate is None else f"{rate:.1%}"),
         f"  無法追溯的事件：{result.untraceable_events}",
     ]
+    lines += _format_placements(result.dark_target_by_placement)
     for name in EVENT_TYPES:
         score = result.scores[name]
         for label, members in (
@@ -113,6 +126,16 @@ def _format_table(scores: Mapping[str, Score]) -> list[str]:
             f"  {name:<18}{score.tp:>5}{score.fp:>5}{score.fn:>5}"
             f"{_ratio_text(score.precision):>11}{_ratio_text(score.recall):>9}"
         )
+    return lines
+
+
+def _format_placements(items: Mapping[str, PlacementRecall]) -> list[str]:
+    lines = ["  dark_target 各放置類別的 recall（僅供參考，不影響通過判定）"]
+    if not items:
+        return [*lines, "  尚無（對帳檔沒有放置類別）"]
+    lines.append(f"  {'placement':<18}{'TP':>5}{'FN':>5}{'recall':>9}")
+    for name, item in items.items():
+        lines.append(f"  {name:<18}{item.tp:>5}{item.fn:>5}{_ratio_text(item.recall):>9}")
     return lines
 
 
