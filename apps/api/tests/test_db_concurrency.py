@@ -136,7 +136,7 @@ def test_sqlite_connection_works_in_another_thread(database: Database) -> None:
 def test_overlapping_dispositions_let_exactly_one_win(
     database: Database, other: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    received = "2026-01-01T00:00:05.000Z"
+    received = "2026-01-01T05:00:05.000Z"
     dark = rf(timestamp="2026-01-01T05:00:00Z", signal_strength_dbm=-70.0)
     messages = [message("ais", ais(), received), message("rf", dark, received)]
     run_pipeline(database, make_batch(tmp_path, messages), CONFIG)

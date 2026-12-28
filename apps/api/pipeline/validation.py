@@ -5,9 +5,9 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from api.pipeline.config import PipelineConfig
+from api.pipeline.config import BIGINT_MAX, PipelineConfig
 from api.pipeline.messages import is_storable_text
-from api.pipeline.timeutil import parse_timestamp_ms
+from api.pipeline.timeutil import parse_iso_ms, parse_timestamp_ms
 
 Reason = tuple[str, str]
 """(隔離原因, 欄位名稱)；沒有單一欄位可指時欄位為空字串。"""
@@ -16,8 +16,6 @@ _Check = Callable[[object, PipelineConfig], str | None]
 
 _STATUSES = ("online", "degraded", "offline")
 _MMSI = re.compile(r"[0-9]{9}")
-# BIGINT 可保存的上限
-_BIGINT_MIN, _BIGINT_MAX = -(2**63), 2**63 - 1
 
 
 def as_finite_float(value: object) -> float | None:
@@ -44,9 +42,15 @@ def _integer(minimum: int) -> _Check:
     def check(value: object, config: PipelineConfig) -> str | None:
         if isinstance(value, bool) or not isinstance(value, int):
             return "invalid_value"
-        return None if minimum <= value <= _BIGINT_MAX else "out_of_range"
+        return None if minimum <= value <= BIGINT_MAX else "out_of_range"
 
     return check
+
+
+def _clock_offset(value: object, config: PipelineConfig) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return "invalid_value"
+    return None if abs(value) <= config.clock_offset_max_ms else "out_of_range"
 
 
 def _text(value: object, config: PipelineConfig) -> str | None:
@@ -112,11 +116,30 @@ _CHECKS: dict[str, dict[str, _Check]] = {
         "station_id": _text,
         "timestamp": _timestamp,
         "status": _status,
-        "clock_offset_ms": _integer(_BIGINT_MIN),
+        "clock_offset_ms": _clock_offset,
         "buffered_records": _integer(0),
     },
 }
 _OPTIONAL_FIELDS = {"fingerprint_id"}
+
+
+def _heartbeat_lag_ms(
+    fields: dict[str, Any], received_at: str, config: PipelineConfig
+) -> int | None:
+    """心跳以自身回報的偏移校正後，接收時間減事件時間的毫秒數。
+
+    不用正規化資料列的 arrival_lag_ms：未通過驗證的心跳不套用自身偏移，
+    若據該值判定，正規化與驗證兩階段會對同一筆心跳得出相反結論。
+    """
+    received_ms = parse_iso_ms(received_at)
+    reported_ms = parse_timestamp_ms(fields.get("timestamp"), config.epoch_milliseconds_threshold)
+    if received_ms is None or reported_ms is None:
+        return None
+    offset = fields.get("clock_offset_ms")
+    # 不合格的偏移量不可信，未來判定視同未回報偏移
+    if _clock_offset(offset, config) is not None:
+        offset = 0
+    return received_ms - (reported_ms - offset)
 
 
 def find_reasons(
@@ -124,7 +147,11 @@ def find_reasons(
     fields: dict[str, Any],
     normalize_error: str | None,
     config: PipelineConfig,
+    *,
+    received_at: str,
+    arrival_lag_ms: int | None,
 ) -> list[Reason]:
+    """arrival_lag_ms 為時鐘校正後的到達延遲；心跳改由自身欄位推算，不讀此值。"""
     if normalize_error is not None:
         return [(normalize_error, "")]
     reasons: list[Reason] = []
@@ -137,4 +164,9 @@ def find_reasons(
         reason = check(value, config)
         if reason is not None:
             reasons.append((reason, name))
+    if source == "heartbeat":
+        arrival_lag_ms = _heartbeat_lag_ms(fields, received_at, config)
+    # 以接收時間而非系統時鐘為基準，重跑結果才可重現
+    if arrival_lag_ms is not None and arrival_lag_ms < -config.future_tolerance_s * 1000:
+        reasons.append(("future_timestamp", "timestamp"))
     return reasons

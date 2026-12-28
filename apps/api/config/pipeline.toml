@@ -32,6 +32,11 @@ signal_strength_dbm_max = 100.0
 freq_mhz_max = 300000.0
 # 經驗值：定位不確定度超過 100 公里即無定位意義，也避免距離門檻溢位為無限大
 position_uncertainty_m_max = 100000.0
+# 經驗值：站台時鐘偏移絕對值上限（毫秒）；1 小時，遠高於 SPEC 注入的 +90 秒
+clock_offset_max_ms = 3_600_000
+# 經驗值：校正後事件時間可晚於接收時間的秒數；涵蓋未校正的 +90 秒偏移，
+# 且心跳每 60 秒一筆時仍低於 service.toml 的離線門檻 300 秒
+future_tolerance_s = 120
 
 [enrichment]
 # SPEC：30 分鐘

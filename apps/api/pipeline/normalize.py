@@ -18,6 +18,7 @@ from api.pipeline.timeutil import (
     parse_iso_ms,
     parse_timestamp_ms,
 )
+from api.pipeline.validation import find_reasons
 
 # 各來源的 payload 欄位 → 統一名稱；event 在本系統專指告警，故 RF 的 event_id 改名
 FIELD_NAMES: dict[str, dict[str, str]] = {
@@ -45,6 +46,16 @@ _COORDINATES = ("lat", "lon")
 
 _COUNT_RAW = "SELECT COUNT(*) AS total FROM raw_messages WHERE batch_id = ?"
 _COUNT_NORMALIZED = "SELECT COUNT(*) AS total FROM normalized_messages WHERE batch_id = ?"
+# 本批次心跳內容中已有保留筆者，取該筆的接收時間；去重階段即以它判定。
+# 不讀儲存的 validation_status：它可能依舊設定寫成。
+# 仍有一項順序相依：另一批次已 Landing 但尚未認領鍵值時，本批次只能依自身最早收件判定；
+# 若其後由對方認領且結論不同，重跑本批次即一致。
+_OWNER_RECEIPTS = (
+    "SELECT d.content_hash, o.received_at FROM deduped_messages d"
+    " JOIN raw_messages o ON o.raw_id = d.raw_id"
+    " WHERE d.source = 'heartbeat' AND d.content_hash IN"
+    " (SELECT content_hash FROM raw_messages WHERE batch_id = ? AND source = 'heartbeat')"
+)
 
 _COLUMNS = (
     "raw_id",
@@ -114,9 +125,15 @@ def normalize_batch(database: Database, batch_id: str, config: PipelineConfig) -
             (batch_id,),
         )
         parsed = [_parse(row, config) for row in raw_rows]
-        clocks = _station_clocks(parsed)
+        owner_receipts = {
+            row["content_hash"]: row["received_at"]
+            for row in database.fetch_all(_OWNER_RECEIPTS, (batch_id,))
+        }
+        offsets = _trusted_offsets(parsed, owner_receipts, config)
+        clocks = _station_clocks(parsed, offsets)
         database.execute_many(
-            _UPSERT, [_normalized_row(batch_id, item, clocks, config) for item in parsed]
+            _UPSERT,
+            [_normalized_row(batch_id, item, clocks, offsets, config) for item in parsed],
         )
         after = count_rows(database, _COUNT_NORMALIZED, batch_id)
         input_count = count_rows(database, _COUNT_RAW, batch_id)
@@ -177,18 +194,44 @@ def _parse(row: dict[str, Any], config: PipelineConfig) -> _Parsed:
     )
 
 
-def _heartbeat_offset(item: _Parsed) -> int | None:
-    offset = item.fields.get("clock_offset_ms")
-    if item.source != "heartbeat" or isinstance(offset, bool) or not isinstance(offset, int):
-        return None
-    return offset
+def _trusted_offsets(
+    parsed: Iterable[_Parsed], owner_receipts: dict[str, str], config: PipelineConfig
+) -> dict[str, int]:
+    """raw_id → 偏移量，僅含可作為校時依據的心跳：已隔離或將被隔離者不得校正任何資料。"""
+    heartbeats = sorted(
+        (item for item in parsed if item.source == "heartbeat"),
+        key=lambda item: (item.received_at, item.seq),
+    )
+    # 重複內容與去重階段一致：由保留筆的接收時間決定所有複本，尚無保留筆時取本批次最早收件
+    earliest: dict[str, _Parsed] = {}
+    for item in heartbeats:
+        earliest.setdefault(item.content_hash, item)
+    accepted = {
+        content_hash
+        for content_hash, item in earliest.items()
+        if not find_reasons(
+            item.source,
+            item.fields,
+            item.error,
+            config,
+            received_at=owner_receipts.get(content_hash, item.received_at),
+            arrival_lag_ms=None,
+        )
+    }
+    return {
+        item.raw_id: item.fields["clock_offset_ms"]
+        for item in heartbeats
+        if item.content_hash in accepted
+    }
 
 
-def _station_clocks(parsed: Iterable[_Parsed]) -> dict[str, _StationClock]:
+def _station_clocks(
+    parsed: Iterable[_Parsed], offsets: dict[str, int]
+) -> dict[str, _StationClock]:
     heartbeats = [
         (item.station_id, item.reported_ms, item.received_at, item.seq, offset, item.raw_id)
         for item in parsed
-        if (offset := _heartbeat_offset(item)) is not None
+        if (offset := offsets.get(item.raw_id)) is not None
         and item.station_id is not None
         and item.reported_ms is not None
     ]
@@ -202,11 +245,12 @@ def _station_clocks(parsed: Iterable[_Parsed]) -> dict[str, _StationClock]:
     return clocks
 
 
-def _correction_for(item: _Parsed, clocks: dict[str, _StationClock]) -> _Correction:
+def _correction_for(
+    item: _Parsed, clocks: dict[str, _StationClock], own_offset: int | None
+) -> _Correction:
     if item.reported_ms is None or item.station_id is None:
         return _NO_CORRECTION
     clock = clocks.get(item.station_id)
-    own_offset = _heartbeat_offset(item)
     candidates: list[_Correction] = []
     if clock is not None:
         # 心跳與訊息出自同一站台時鐘，故以未校正的回報時間比較
@@ -217,7 +261,7 @@ def _correction_for(item: _Parsed, clocks: dict[str, _StationClock]) -> _Correct
         same_time = bool(candidates) and candidates[0].offset_ms == own_offset
         own = candidates[0] if same_time else _Correction(own_offset, item.raw_id)
         candidates = [own, *candidates]
-    # 偏移量荒謬到超出可表示時間時略過，不讓單筆壞心跳使整批失敗
+    # 時間落在可表示範圍邊緣時，校正後可能超出範圍；略過該偏移，不使整批失敗
     return next(
         (c for c in candidates if is_representable(item.reported_ms - c.offset_ms)),
         _NO_CORRECTION,
@@ -228,9 +272,10 @@ def _normalized_row(
     batch_id: str,
     item: _Parsed,
     clocks: dict[str, _StationClock],
+    offsets: dict[str, int],
     config: PipelineConfig,
 ) -> tuple[object, ...]:
-    correction = _correction_for(item, clocks)
+    correction = _correction_for(item, clocks, offsets.get(item.raw_id))
     event_ms = None if item.reported_ms is None else item.reported_ms - correction.offset_ms
     received_ms = parse_iso_ms(item.received_at)
     lag_ms = None if event_ms is None or received_ms is None else received_ms - event_ms

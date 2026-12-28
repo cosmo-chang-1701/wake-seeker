@@ -19,7 +19,7 @@ from eval.config import load_eval_config
 CONFIG = load_pipeline_config()
 Stage = Literal["normalize", "dedupe_validate", "enrich_correlate", "serve"]
 _URL = "/api/evaluation/report"
-_RECEIVED = "2026-01-01T00:00:05.000Z"
+_RECEIVED = "2026-02-01T00:00:05.000Z"
 _GAP = {
     "mmsi": "999000001",
     "last_ais_before": "2026-01-01T00:00:00Z",

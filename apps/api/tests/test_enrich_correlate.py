@@ -18,7 +18,7 @@ from simulator.output import write_batch
 from simulator.scenario import build_scenario
 
 CONFIG = load_pipeline_config()
-_RECEIVED = "2026-01-01T00:00:05.000Z"
+_RECEIVED = "2026-01-01T05:00:05.000Z"
 _TABLES = {
     "correlations": "correlation_id",
     "ais_enrichments": "raw_id",

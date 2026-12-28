@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "pipeline.toml"
+# BIGINT 可保存的上限
+BIGINT_MAX = 2**63 - 1
 
 
 @dataclass(frozen=True)
@@ -89,12 +91,22 @@ class PipelineConfig:
     signal_strength_dbm_max: float
     freq_mhz_max: float
     position_uncertainty_m_max: float
+    clock_offset_max_ms: int
+    future_tolerance_s: int
     enrichment: EnrichmentConfig
     correlation: CorrelationConfig
     events: EventConfig
     classifier: ClassifierConfig
 
     def __post_init__(self) -> None:
+        # 零或負值會讓正常資料大量隔離，小數與無限大會讓門檻失去意義，須於載入時即失敗
+        for name in ("clock_offset_max_ms", "future_tolerance_s"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} 必須是正整數")
+        # 通過驗證的偏移量會寫入 BIGINT 欄位
+        if self.clock_offset_max_ms > BIGINT_MAX:
+            raise ValueError(f"clock_offset_max_ms 不可超過 {BIGINT_MAX}")
         # 站台座標直接寫入事件，超出範圍須於載入時即失敗；NaN 的比較恆為否，一併擋下
         for station_id, (lat, lon) in self.events.station_positions.items():
             if not (

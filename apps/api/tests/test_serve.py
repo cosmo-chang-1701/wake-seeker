@@ -24,7 +24,7 @@ from api.schemas.events import DispositionRequest
 from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
 
 CONFIG = load_pipeline_config()
-_RECEIVED = "2026-01-01T00:00:05.000Z"
+_RECEIVED = "2026-01-01T09:00:05.000Z"
 
 
 def _ais(timestamp: str, **overrides: Any) -> RawMessage:
