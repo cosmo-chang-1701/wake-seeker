@@ -49,6 +49,7 @@ def evaluation_report(
     with database.snapshot():
         _require_processed(database, batch_id)
         _require_owners_processed(database, batch_id)
+        _require_station_correlations(database, batch_id)
         document, unreadable = find_ground_truth(
             ground_truth_dir, _content_sha256(database, batch_id)
         )
@@ -56,7 +57,11 @@ def evaluation_report(
             return _report(batch_id, config, None, unreadable)
         truth = _parse_ground_truth(document)
         result = collect_result(
-            database, batch_id, truth.seed, truth.model_dump(), config.gap_min_iou
+            database,
+            batch_id,
+            truth.seed,
+            truth.model_dump(exclude_unset=True),
+            config.gap_min_iou,
         )
     return _report(batch_id, config, result, [])
 
@@ -89,6 +94,25 @@ def _require_owners_processed(database: Database, batch_id: str) -> None:
             raise ApiError(409, "stage_prerequisite", message) from None
 
 
+def _require_station_correlations(database: Database, batch_id: str) -> None:
+    """升級後未重跑的資料庫階段紀錄仍顯示成功，但沒有站台關聯與事件，照常評分會全數誤算為漏報。"""
+    rows = database.fetch_all(
+        "SELECT DISTINCT h.batch_id FROM station_heartbeats h"
+        f" WHERE h.status <> 'online' AND {in_batch_content('h.raw_id')}"
+        " AND NOT EXISTS (SELECT 1 FROM correlations c WHERE c.kind = 'station_heartbeat'"
+        " AND c.batch_id = h.batch_id AND c.is_current = 1)"
+        " ORDER BY h.batch_id",
+        (batch_id,),
+    )
+    if rows:
+        owner = str(rows[0]["batch_id"])
+        message = (
+            f"批次 {owner} 持有的非 online 心跳缺少現行站台關聯，"
+            f"請對批次 {owner} 依序執行 enrich_correlate 與 serve 後再取得評估報告"
+        )
+        raise ApiError(409, "stage_prerequisite", message)
+
+
 def _content_sha256(database: Database, batch_id: str) -> str:
     rows = database.fetch_all(
         "SELECT content_sha256 FROM ingest_batches WHERE batch_id = ?", (batch_id,)
@@ -113,7 +137,11 @@ def _report(
     scores = (
         []
         if result is None
-        else [_event_score(name, result.scores[name], config) for name in EVENT_TYPES]
+        else [
+            _event_score(name, result.scores[name], config)
+            for name in EVENT_TYPES
+            if name in result.scores
+        ]
     )
     return EvaluationReport(
         synthetic=True,

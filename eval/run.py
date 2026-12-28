@@ -16,7 +16,7 @@ from api.pipeline.config import PipelineConfig, load_pipeline_config
 from api.pipeline.messages import read_batch_file
 from api.pipeline.runner import run_pipeline
 from eval.config import EvalConfig, load_eval_config
-from eval.metrics import SeedResult
+from eval.metrics import EVENT_TYPES, SeedResult
 from eval.report import build_report, format_report
 from eval.results import collect_result
 from simulator.output import write_batch
@@ -40,7 +40,12 @@ def evaluate_seed(
             run_pipeline(database, batch, pipeline_config)
             # 管線完成後才讀答案，評分資料不可能影響偵測結果
             ground_truth = json.loads(written.ground_truth_path.read_text(encoding="utf-8"))
-            return collect_result(database, batch.batch_id, seed, ground_truth, gap_min_iou)
+            result = collect_result(database, batch.batch_id, seed, ground_truth, gap_min_iou)
+            # 對帳檔由本次模擬器產生，缺標籤代表程式有誤，不可比照舊檔略過評分
+            missing = [name for name in EVENT_TYPES if name not in result.scores]
+            if missing:
+                raise ValueError(f"對帳檔缺少注入標籤：{'、'.join(missing)}")
+            return result
         finally:
             database.close()
 

@@ -17,9 +17,7 @@ from simulator.output import write_batch
 
 _SEED = 42
 _NDJSON = {"Content-Type": "application/x-ndjson"}
-# 評估腳本尚未評分 station_degraded，故可產生的事件類型多於評估報告的類型
-_EVALUATED_TYPES = {"dark_target", "ais_gap", "implausible_jump"}
-_PRODUCED_TYPES = _EVALUATED_TYPES | {"station_degraded"}
+_EVENT_TYPES = {"dark_target", "ais_gap", "implausible_jump", "station_degraded"}
 
 
 @dataclass(frozen=True)
@@ -90,7 +88,7 @@ def test_evaluation_report_passes_for_every_event_type(workflow: Workflow) -> No
     report = _get(workflow.client, "/api/evaluation/report", batch_id=workflow.batch_id)
 
     assert (report["status"], report["seed"]) == ("available", _SEED)
-    assert {s["event_type"] for s in report["scores"]} == _EVALUATED_TYPES
+    assert {s["event_type"] for s in report["scores"]} == _EVENT_TYPES
     assert all(score["passed"] for score in report["scores"]), report["scores"]
     assert report["untraceable_events"] == 0
 
@@ -102,7 +100,7 @@ def test_every_event_traces_back_to_an_uploaded_payload(workflow: Workflow) -> N
         for number, line in enumerate(workflow.content.splitlines(), 1)
     }
     events = _events(workflow.client)
-    assert {event["event_type"] for event in events} == _PRODUCED_TYPES
+    assert {event["event_type"] for event in events} == _EVENT_TYPES
 
     for event in events:
         detail = _get(workflow.client, f"/api/events/{event['event_id']}")
