@@ -13,7 +13,7 @@ from api.pipeline.runner import run_pipeline
 from api.tests.factories import ais, make_batch, message, rf
 
 CONFIG = load_pipeline_config()
-_RECEIVED = "2026-01-01T00:00:05.000Z"
+_RECEIVED = "2026-01-01T06:00:05.000Z"
 
 
 @pytest.fixture

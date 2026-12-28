@@ -10,7 +10,7 @@ from api.pipeline.runner import run_pipeline
 from api.tests.factories import ais, heartbeat, make_batch, message, rf
 
 CONFIG = load_pipeline_config()
-_RECEIVED = "2026-01-02T06:00:00.000Z"
+_RECEIVED = "2026-01-02T06:10:05.000Z"
 _NO_EVENTS = {"dark_target": 0, "ais_gap": 0, "implausible_jump": 0, "station_degraded": 0}
 
 

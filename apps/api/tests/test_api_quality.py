@@ -17,7 +17,7 @@ from api.tests.factories import ais, heartbeat, make_batch, message, rf
 
 CONFIG = load_pipeline_config()
 _URL = "/api/quality/report"
-_RECEIVED = "2026-01-01T00:00:05.000Z"
+_RECEIVED = "2026-01-01T00:03:05.000Z"
 
 
 def _batch(tmp_path: Path) -> RawBatch:
