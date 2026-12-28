@@ -6,10 +6,12 @@ from typing import Any
 from api.db import Database
 from api.pipeline.queries import in_batch_content
 from eval.metrics import (
+    PlacementRecall,
     Score,
     SeedResult,
     TimeSpan,
     count_found_targets,
+    recall_by_placement,
     score_spans,
     score_units,
 )
@@ -99,6 +101,18 @@ def collect_result(
         dark_targets_found=count_found_targets(targets, set(dark_ids)),
         correlation_success_rate=_correlation_success_rate(database, batch_id),
         untraceable_events=int(database.fetch_all(_UNTRACEABLE, (batch_id,))[0]["total"]),
+        dark_target_by_placement=_placement_recall(injections["dark_target"], set(dark_ids)),
+    )
+
+
+def _placement_recall(
+    targets: list[dict[str, Any]], detected_ids: set[str]
+) -> dict[str, PlacementRecall]:
+    # 舊版對帳檔沒有放置類別；只要有目標缺少就整段留空，避免分項加總與總數不符
+    if not all("placement" in target for target in targets):
+        return {}
+    return recall_by_placement(
+        ((target["placement"], target["rf_event_ids"]) for target in targets), detected_ids
     )
 
 

@@ -73,11 +73,15 @@ def _injections(scenario: Scenario) -> dict:
     dark_target = [
         {
             "target_id": target_id,
+            "placement": placement,
             "rf_event_ids": [
                 m.payload["event_id"] for m in detections if m.emitter == target_id
             ],
         }
-        for target_id in (f"DT-{n:02d}" for n in range(1, settings.DARK_TARGET_COUNT + 1))
+        for target_id, placement in (
+            (f"DT-{number:02d}", placement)
+            for number, placement in enumerate(settings.DARK_PLACEMENTS, start=1)
+        )
     ]
     jumps = [
         {

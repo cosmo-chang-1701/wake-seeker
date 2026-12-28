@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import random
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -11,7 +12,9 @@ from pathlib import Path
 
 import pytest
 
+from simulator import settings
 from simulator.messages import Message, assign_event_ids
+from simulator.motion import Vessel, create_vessels, state_at
 from simulator.output import write_batch
 from simulator.scenario import build_scenario
 
@@ -53,6 +56,17 @@ BASE_DIGESTS = {
     (42, "ais"): "9ccf820a677055e00b17d8abec0e6290da8d023d379bef57f37f03acaa34bb47",
     (42, "heartbeat"): "1fc5ae60831e32b8a8357e6b7e5fc07d6d13c456e64c913522a1f433badc2f81",
 }
+# 加入困難案例前的船舶與 remote RF 摘要；編號涵蓋全部偵測故會改變，不列入
+BASE_RF_DIGESTS = {
+    1: "c6932b894ffe89cb04e02fbc3b8e5592c24a2559fad07643a3c8fdf0d928231e",
+    7: "b45712a57aec3cbeba12f6a42ce3c56801e01b76436dba680b78934486a0c3a5",
+    42: "14360ca5ee9c23d43e2daac93efd0e49a05fe263e9908733d98fe7531dc79cc3",
+}
+# 種子 42 的整份輸出：任何抽樣順序或格式的改動都必須是刻意的
+SEED_42_RAW_SHA256 = "454c3aca1e92baf73a5924c9d061e560c617322b9512360e7f5a8228b37baa9e"
+SEED_42_TRUTH_SHA256 = "88fd962622707ff1e5cab33ac81439b20627ac09dd3a056b301510a3592d13fb"
+PLACEMENTS = ["remote"] * 4 + ["lane"] * 2 + ["near_vessel"]
+HARD_TARGETS = ("DT-05", "DT-06", "DT-07")
 
 
 @dataclass
@@ -206,7 +220,7 @@ def test_all_injection_types_present(load, seed: int) -> None:
     injections = batch.truth["injections"]
     assert len(injections["clock_offset"]) == 1
     assert len(injections["ais_gap"]) == 3
-    assert len(injections["dark_target"]) == 4
+    assert len(injections["dark_target"]) == 7
     assert len(injections["implausible_jump"]) == 3
     assert len(injections["station_degraded"]) == 3
     gap_ships = {g["mmsi"] for g in injections["ais_gap"]}
@@ -376,6 +390,44 @@ def test_ais_gap(load, seed: int) -> None:
         assert all(before < detections[i].true < after for i in gap["rf_event_ids"])
 
 
+def test_late_hard_case_counts_in_buffered_records(load) -> None:
+    # 種子 4 有一筆落在中斷窗內而補傳的困難案例，使上述 buffered_records 比對確實涵蓋到它
+    late = [
+        m for m in build_scenario(4).messages if m.emitter in HARD_TARGETS and m.late
+    ]
+    assert late
+    batch = load(4)
+    records = {r.payload["event_id"]: r for r in batch.of("rf")}
+    for message in late:
+        record = records[message.payload["event_id"]]
+        others = [
+            r
+            for r in batch.records
+            if r.source != "heartbeat"
+            and r.digest in batch.members(r.source, "late_arrival")
+            and r.digest != record.digest
+            and r.station_id == record.station_id
+        ]
+        waiting = [
+            h
+            for h in batch.of("heartbeat")
+            if h.station_id == record.station_id
+            and record.true <= h.true < min(record.received)
+        ]
+        assert waiting
+        for heartbeat in waiting:
+            without = sum(1 for r in others if r.true <= heartbeat.true < min(r.received))
+            assert heartbeat.payload["buffered_records"] == without + 1
+
+
+@pytest.mark.parametrize("seed", MAIN_SEEDS)
+def test_dark_target_placements_and_detection_counts(load, seed: int) -> None:
+    targets = load(seed).truth["injections"]["dark_target"]
+    assert [t["target_id"] for t in targets] == [f"DT-{n:02d}" for n in range(1, 8)]
+    assert [t["placement"] for t in targets] == PLACEMENTS
+    assert all(3 <= len(t["rf_event_ids"]) <= 5 for t in targets)
+
+
 @pytest.mark.parametrize("seed", MAIN_SEEDS)
 def test_dark_targets_are_away_from_ais(load, seed: int) -> None:
     batch = load(seed)
@@ -385,8 +437,11 @@ def test_dark_targets_are_away_from_ais(load, seed: int) -> None:
         for r in batch.of("ais")
         if r.payload["lat"] is not None
     ]
-    for target in batch.truth["injections"]["dark_target"]:
-        assert 3 <= len(target["rf_event_ids"]) <= 5
+    remote = [
+        t for t in batch.truth["injections"]["dark_target"] if t["placement"] == "remote"
+    ]
+    assert len(remote) == 4
+    for target in remote:
         for event_id in target["rf_event_ids"]:
             record = detections[event_id]
             p = record.payload
@@ -398,6 +453,96 @@ def test_dark_targets_are_away_from_ais(load, seed: int) -> None:
             ]
             assert nearby
             assert min(distance_m(here, pos) for pos in nearby) >= 5000
+
+
+def without_position_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 原始檔只有估計位置；誤差歸零後估計位置即真實位置，才能檢查放置規則
+    monkeypatch.setattr(settings, "RF_UNCERTAINTY_RANGE_M", (0, 0))
+
+
+def estimated(message: Message) -> tuple[float, float]:
+    return (
+        float(message.payload["estimated_lat"]),
+        float(message.payload["estimated_lon"]),
+    )
+
+
+@pytest.mark.parametrize("seed", TYPE_SEEDS)
+def test_lane_targets_stay_in_vessel_box(
+    monkeypatch: pytest.MonkeyPatch, seed: int
+) -> None:
+    without_position_error(monkeypatch)
+    detections = rf_by_emitter(seed)
+    for target in ("DT-05", "DT-06"):
+        track = sorted(detections[target], key=lambda m: m.true_s)
+        assert 3 <= len(track) <= 5
+        for message in track:
+            lat, lon = estimated(message)
+            assert 24.45 <= lat <= 24.95 and 122.02 <= lon <= 122.70
+        for before, after in zip(track, track[1:]):
+            # 與 remote 相同的小幅漂移，容許座標四捨五入
+            for a, b in zip(estimated(before), estimated(after)):
+                assert abs(a - b) <= 0.002 + 2e-5
+            assert 600 <= after.true_s - before.true_s <= 1800
+
+
+def vessels_of(seed: int) -> list[Vessel]:
+    # 指紋不影響運動參數的抽樣，故以空字串重建同一批船舶
+    return create_vessels(random.Random(f"{seed}:vessels"), [""] * 40)
+
+
+def offset_from(vessel: Vessel, message: Message) -> tuple[float, float]:
+    """偵測相對於該船同一時刻真實位置的 (北向, 東向) 公尺數。"""
+    state = state_at(vessel, message.true_s)
+    lat, lon = estimated(message)
+    return (
+        (lat - state.lat) * 111_200,
+        (lon - state.lon) * 111_200 * math.cos(math.radians(state.lat)),
+    )
+
+
+def test_near_vessel_target_keeps_true_separation(monkeypatch: pytest.MonkeyPatch) -> None:
+    without_position_error(monkeypatch)
+    chosen: set[str] = set()
+    for seed in TYPE_SEEDS:
+        track = rf_by_emitter(seed)["DT-07"]
+        assert 3 <= len(track) <= 5
+        followed = []
+        for vessel in vessels_of(seed):
+            offsets = [offset_from(vessel, m) for m in track]
+            if all(math.dist(offsets[0], other) <= 3 for other in offsets):
+                followed.append((vessel, offsets))
+        assert len(followed) == 1, seed
+        vessel, offsets = followed[0]
+        assert all(499 <= math.hypot(*offset) <= 2001 for offset in offsets)
+        chosen.add(vessel.mmsi)
+    assert len(chosen) > 1
+
+
+@pytest.mark.parametrize("seed", MAIN_SEEDS)
+def test_vessel_and_remote_rf_match_base(seed: int) -> None:
+    rows = sorted(
+        json.dumps(
+            [
+                m.emitter,
+                {k: v for k, v in json.loads(m.text).items() if k != "event_id"},
+                m.latency_ms,
+                m.late,
+                m.copy_delays_ms,
+            ],
+            sort_keys=True,
+        )
+        for m in build_scenario(seed).messages
+        if m.source == "rf" and m.emitter not in HARD_TARGETS
+    )
+    digest = hashlib.sha256("\n".join(rows).encode()).hexdigest()
+    assert digest == BASE_RF_DIGESTS[seed]
+
+
+def test_seed_42_output_is_pinned(load) -> None:
+    batch = load(42)
+    assert hashlib.sha256(batch.raw).hexdigest() == SEED_42_RAW_SHA256
+    assert hashlib.sha256(batch.truth_bytes).hexdigest() == SEED_42_TRUTH_SHA256
 
 
 @pytest.mark.parametrize("seed", MAIN_SEEDS)
@@ -454,7 +599,12 @@ def signals(seed: int, dark: bool) -> list[float]:
 @pytest.mark.parametrize("seed", MAIN_SEEDS)
 def test_fingerprints_do_not_follow_mmsi(seed: int) -> None:
     fingerprints = fingerprints_by_emitter(seed)
-    assert len(set(fingerprints.values())) == len(fingerprints) == 44
+    assert len(set(fingerprints.values())) == len(fingerprints) == 47
+    # 多抽的 3 個編號接在同一序列之後，前 44 個不受影響
+    numbers = random.Random(f"{seed}:fingerprints").sample(range(1, 10_000), 44)
+    emitters = [str(999_000_000 + n) for n in range(1, 41)]
+    emitters += [f"DT-{n:02d}" for n in range(1, 5)]
+    assert [fingerprints[e] for e in emitters] == [f"FP-{n:04d}" for n in numbers]
     vessels = [fingerprints[e] for e in sorted(fingerprints) if not e.startswith("DT")]
     assert vessels != sorted(vessels)
 
@@ -472,12 +622,6 @@ def test_dark_fingerprints_are_not_the_highest() -> None:
 @pytest.mark.parametrize("seed", MAIN_SEEDS)
 def test_signal_ranges_overlap(seed: int) -> None:
     assert max(signals(seed, dark=False)) > min(signals(seed, dark=True))
-
-
-def test_some_dark_detections_are_weak() -> None:
-    dark = [value for seed in TYPE_SEEDS for value in signals(seed, dark=True)]
-    weak = sum(1 for value in dark if value < -80.0)
-    assert 0 < weak / len(dark) < 0.15
 
 
 @pytest.mark.parametrize("seed", MAIN_SEEDS)

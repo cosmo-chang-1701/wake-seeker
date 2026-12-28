@@ -86,31 +86,83 @@ def top_up_gap_rf(
 # --- 注入 7：無 AIS 目標 ---
 
 
-def generate_dark_targets(
-    rng: random.Random, fingerprints: list[str]
+def _longest_dark_span_s() -> int:
+    """起始時間保留最長的偵測序列，使所有偵測落在期間內。"""
+    return settings.DARK_DETECTION_RANGE[1] * settings.DARK_INTERVAL_RANGE_S[1]
+
+
+def _make_dark_rf(
+    rng: random.Random,
+    number: int,
+    time_s: int,
+    lat: float,
+    lon: float,
+    freq_mhz: float,
+    fingerprint_id: str,
+) -> Message:
+    return make_rf(
+        rng,
+        f"DT-{number:02d}",
+        time_s,
+        lat,
+        lon,
+        freq_mhz,
+        fingerprint_id,
+        settings.DARK_SIGNAL_RANGE_DBM,
+    )
+
+
+def generate_drifting_targets(
+    rng: random.Random,
+    fingerprints: list[str],
+    first_number: int,
+    lat_range: tuple[float, float],
+    lon_range: tuple[float, float],
 ) -> list[Message]:
+    """在指定範圍內起始並小幅漂移的目標（remote 與 lane 僅範圍不同）。"""
     detections: list[Message] = []
-    longest = settings.DARK_DETECTION_RANGE[1] * settings.DARK_INTERVAL_RANGE_S[1]
-    for number, fingerprint_id in enumerate(fingerprints, start=1):
-        lat = rng.uniform(*settings.DARK_LAT_RANGE)
-        lon = rng.uniform(*settings.DARK_LON_RANGE)
+    longest = _longest_dark_span_s()
+    for number, fingerprint_id in enumerate(fingerprints, start=first_number):
+        lat = rng.uniform(*lat_range)
+        lon = rng.uniform(*lon_range)
         freq = rng.uniform(*settings.RF_FREQ_RANGE_MHZ)
         time_s = rng.randrange(settings.PERIOD_SECONDS - longest)
         for _ in range(rng.randint(*settings.DARK_DETECTION_RANGE)):
             drift = settings.DARK_DRIFT_DEG
-            lat = min(max(lat + rng.uniform(-drift, drift), settings.DARK_LAT_RANGE[0]), settings.DARK_LAT_RANGE[1])
-            lon = min(max(lon + rng.uniform(-drift, drift), settings.DARK_LON_RANGE[0]), settings.DARK_LON_RANGE[1])
+            lat = min(max(lat + rng.uniform(-drift, drift), lat_range[0]), lat_range[1])
+            lon = min(max(lon + rng.uniform(-drift, drift), lon_range[0]), lon_range[1])
             detections.append(
-                make_rf(
-                    rng,
-                    f"DT-{number:02d}",
-                    time_s,
-                    lat,
-                    lon,
-                    freq,
-                    fingerprint_id,
-                    settings.DARK_SIGNAL_RANGE_DBM,
-                )
+                _make_dark_rf(rng, number, time_s, lat, lon, freq, fingerprint_id)
+            )
+            time_s += rng.randint(*settings.DARK_INTERVAL_RANGE_S)
+    return detections
+
+
+def generate_near_vessel_targets(
+    rng: random.Random,
+    fingerprints: list[str],
+    first_number: int,
+    vessels: list[Vessel],
+) -> list[Message]:
+    """緊鄰某艘船的目標：每次偵測位於該船真實位置加上固定位移。"""
+    detections: list[Message] = []
+    longest = _longest_dark_span_s()
+    for number, fingerprint_id in enumerate(fingerprints, start=first_number):
+        vessel = rng.choice(vessels)
+        separation = rng.uniform(*settings.DARK_NEAR_SEPARATION_RANGE_M)
+        bearing = rng.uniform(0.0, 2 * math.pi)
+        freq = rng.uniform(*settings.RF_FREQ_RANGE_MHZ)
+        time_s = rng.randrange(settings.PERIOD_SECONDS - longest)
+        for _ in range(rng.randint(*settings.DARK_DETECTION_RANGE)):
+            state = state_at(vessel, time_s)
+            lat, lon = offset_position(
+                state.lat,
+                state.lon,
+                separation * math.cos(bearing),
+                separation * math.sin(bearing),
+            )
+            detections.append(
+                _make_dark_rf(rng, number, time_s, lat, lon, freq, fingerprint_id)
             )
             time_s += rng.randint(*settings.DARK_INTERVAL_RANGE_S)
     return detections

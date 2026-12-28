@@ -1,6 +1,9 @@
 """手寫案例驗證比對、彙總與通過判定。"""
 
+from dataclasses import replace
+
 from eval.metrics import (
+    PlacementRecall,
     Score,
     SeedResult,
     Thresholds,
@@ -8,6 +11,8 @@ from eval.metrics import (
     count_found_targets,
     find_failures,
     pool,
+    pool_placements,
+    recall_by_placement,
     score_spans,
     score_units,
 )
@@ -140,3 +145,38 @@ def test_no_results_fail() -> None:
 
 def test_found_targets_need_one_detection() -> None:
     assert count_found_targets([["RF-1", "RF-2"], ["RF-3"]], {"RF-2"}) == 1
+
+
+def test_recall_by_placement_counts_detections() -> None:
+    targets = [
+        ("remote", ["RF-1", "RF-2"]),
+        ("lane", ["RF-3"]),
+        ("remote", ["RF-4"]),
+        ("near_vessel", ["RF-5", "RF-6"]),
+    ]
+    # RF-9 是誤報：沒有放置類別，不計入任何一類
+    items = recall_by_placement(targets, {"RF-1", "RF-4", "RF-5", "RF-9"})
+    assert items == {
+        "remote": PlacementRecall(2, 1),
+        "lane": PlacementRecall(0, 1),
+        "near_vessel": PlacementRecall(1, 1),
+    }
+    assert items["lane"].recall == 0.0
+    assert not hasattr(items["lane"], "precision")
+
+
+def test_placement_recall_is_pooled_by_counts_and_not_gated() -> None:
+    first = replace(
+        seed_result(1), dark_target_by_placement={"near_vessel": PlacementRecall(1, 0)}
+    )
+    second = replace(
+        seed_result(2), dark_target_by_placement={"near_vessel": PlacementRecall(0, 9)}
+    )
+    pooled = pool_placements([first, second])
+    # 比值平均會得到 0.5
+    assert pooled["near_vessel"].recall == 0.1
+    assert find_failures([first, second], THRESHOLDS) == []
+    # 只要有一個種子沒有放置類別，彙總就整段留空，與種子順序無關
+    assert pool_placements([first, second, seed_result(3)]) == {}
+    assert pool_placements([seed_result(3), first]) == {}
+    assert pool_placements([seed_result(1)]) == {}

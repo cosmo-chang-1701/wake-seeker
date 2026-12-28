@@ -9,6 +9,7 @@ from api.db import Database, apply_migrations, connect
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.runner import run_pipeline
 from api.tests.factories import heartbeat, make_batch, message, rf
+from eval.metrics import PlacementRecall, SeedResult
 from eval.results import collect_result
 
 _NO_INJECTIONS = {"injections": {"dark_target": [], "ais_gap": [], "implausible_jump": []}}
@@ -93,3 +94,36 @@ def test_station_events_are_matched_by_station_and_time(
     assert counts(first, second) == (2, 0, 0)
     assert counts(first, ("ST-2", "02:00", "02:03")) == (1, 1, 1)
     assert counts(first, ("ST-1", "02:02", "02:10")) == (1, 1, 1)
+
+
+def test_placement_section_needs_placement_labels(database: Database, tmp_path: Path) -> None:
+    detections = [
+        message(
+            "rf",
+            rf(event_id="RF-1", timestamp="2026-01-01T00:00:00Z", signal_strength_dbm=-70.0),
+            "2026-01-01T06:00:00.000Z",
+        )
+    ]
+    batch = make_batch(tmp_path, detections)
+    run_pipeline(database, batch, load_pipeline_config())
+
+    def collect(*targets: dict[str, object]) -> SeedResult:
+        truth = {"injections": _NO_INJECTIONS["injections"] | {"dark_target": list(targets)}}
+        return collect_result(database, batch.batch_id, 1, truth, 0.5)
+
+    lane = {"placement": "lane", "rf_event_ids": ["RF-1"]}
+    near = {"placement": "near_vessel", "rf_event_ids": ["RF-2"]}
+    labelled = collect(lane, near)
+    assert labelled.dark_target_by_placement == {
+        "lane": PlacementRecall(1, 0),
+        "near_vessel": PlacementRecall(0, 1),
+    }
+
+    for targets in (
+        ({"rf_event_ids": ["RF-1"]}, {"rf_event_ids": ["RF-2"]}),
+        (lane, {"rf_event_ids": ["RF-2"]}),
+    ):
+        unlabelled = collect(*targets)
+        assert unlabelled.dark_target_by_placement == {}
+        assert unlabelled.scores["dark_target"] == labelled.scores["dark_target"]
+        assert (unlabelled.scores["dark_target"].tp, unlabelled.scores["dark_target"].fn) == (1, 1)

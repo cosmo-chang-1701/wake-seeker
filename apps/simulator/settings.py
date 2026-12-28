@@ -81,8 +81,21 @@ GAP_MIN_RF = 3  # 契約
 GAP_START_RANGE_S = (3600, 21 * 3600)  # 經驗值：前後保留正常回報
 
 # 注入 7：無 AIS 目標
-DARK_TARGET_COUNT = 4  # 契約
+# 依放置類別排列，編號 DT-01 起依此順序給定。remote 遠離船舶活動海域（契約 4 個）；
+# lane 與 near_vessel 是偵測器可能漏掉的困難案例，數量為經驗值
+DARK_PLACEMENT_COUNTS: tuple[tuple[str, int], ...] = (
+    ("remote", 4),
+    ("lane", 2),
+    ("near_vessel", 1),
+)
+DARK_PLACEMENTS: tuple[str, ...] = tuple(
+    placement for placement, count in DARK_PLACEMENT_COUNTS for _ in range(count)
+)
+DARK_TARGET_COUNT = len(DARK_PLACEMENTS)
+# near_vessel 與所依附船舶真實位置的固定間距（公尺），經驗值
+DARK_NEAR_SEPARATION_RANGE_M = (500.0, 2000.0)
 DARK_DETECTION_RANGE = (3, 5)  # 契約
+# DARK_LAT_RANGE、DARK_LON_RANGE 僅用於 remote；lane 用船舶範圍，near_vessel 依船舶位置決定。
 # 真實位置範圍比契約框（24.45–24.95、122.80–122.90）內縮，
 # 使加上估計誤差（最多 800 公尺）後仍在框內
 DARK_LAT_RANGE = (24.46, 24.94)
