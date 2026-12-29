@@ -1,6 +1,7 @@
 """站台心跳異常期間的分組：enrich_correlate 寫入關聯與 serve 核對、產生事件共用。
 
 分組必須只有一份實作，兩階段才能以相同結果互相核對。
+品質報告與評估端點共用的站台關聯現況查詢也在此，兩者對「未就緒」的認定才會一致。
 """
 
 from collections.abc import Iterable, Sequence
@@ -56,6 +57,33 @@ class OwnedEpisode:
         """收尾心跳即錨點本身時沒有可對照的另一筆。"""
         closing = self.episode.closing
         return None if closing.raw_id == self.anchor.raw_id else closing
+
+
+@dataclass(frozen=True)
+class StationOwner:
+    """持有本批次內容中非 online 心跳的批次。"""
+
+    batch_id: str
+    correlated: bool
+
+
+def station_owners(database: Database, batch_id: str) -> list[StationOwner]:
+    """依 batch_id 遞增；本批次內容沒有非 online 心跳時為空。
+
+    只要持有批次有任一現行站台關聯即視為已關聯：升級後未重跑的資料庫階段紀錄
+    仍顯示成功，只能由關聯是否存在分辨。
+    """
+    rows = database.fetch_all(
+        "SELECT DISTINCT h.batch_id, EXISTS ("
+        "SELECT 1 FROM correlations c WHERE c.kind = 'station_heartbeat'"
+        " AND c.batch_id = h.batch_id AND c.is_current = 1) AS correlated"
+        " FROM station_heartbeats h"
+        f" WHERE h.status <> 'online' AND {in_batch_content('h.raw_id')}"
+        " ORDER BY h.batch_id",
+        (batch_id,),
+    )
+    # SQLite 回傳 0/1、PostgreSQL 回傳布林值，統一轉型
+    return [StationOwner(str(row["batch_id"]), bool(row["correlated"])) for row in rows]
 
 
 def load_heartbeats(database: Database, batch_id: str) -> list[Heartbeat]:
