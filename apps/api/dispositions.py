@@ -4,9 +4,14 @@ import uuid
 
 from api.db import Database
 from api.errors import ApiError
-from api.event_queries import find_event
+from api.event_queries import current_evidence, find_event
 from api.pipeline.timeutil import now_text
-from api.schemas.events import DispositionRecord, DispositionRequest, DispositionResult
+from api.schemas.events import (
+    DISPOSITION_COLUMNS,
+    DispositionRecord,
+    DispositionRequest,
+    DispositionResult,
+)
 
 
 def event_not_found() -> ApiError:
@@ -63,12 +68,15 @@ def _insert_record(
         operator_role=request.operator_role,
         note=request.note,
         disposed_at=now_text(),
+        # 與狀態變更同一交易讀取，快照即為寫入這筆紀錄時的證據
+        evidence_json=current_evidence(database, event_id),
+        evidence_changed=False,
     )
     rows = database.fetch_all(
         "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM event_dispositions WHERE event_id = ?",
         (event_id,),
     )
-    values = {**record.model_dump(), "seq": rows[0]["seq"]}
+    values = {**record.model_dump(include=set(DISPOSITION_COLUMNS)), "seq": rows[0]["seq"]}
     database.execute(
         f"INSERT INTO event_dispositions ({', '.join(values)})"
         f" VALUES ({', '.join('?' for _ in values)})",

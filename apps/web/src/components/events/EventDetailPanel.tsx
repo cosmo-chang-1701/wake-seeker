@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type Ref } from "react";
 
 import { fetchEventDetail } from "../../api/client";
 import type {
@@ -101,34 +101,67 @@ function TrackFragment({ points }: { points: TrackFragmentPoint[] }) {
   );
 }
 
-function AuditTrail({ records }: { records: DispositionRecord[] }) {
+/** 三種比對結果與沒有快照都要明示，空白會讓人分不清是未變更還是無從比對 */
+function EvidenceStatus({ record }: { record: DispositionRecord }) {
+  if (record.evidence_json === null) {
+    return <span>未保存處置當下的證據</span>;
+  }
+  return (
+    <>
+      {record.evidence_changed === true && (
+        <strong className="event-evidence-changed">處置後證據已變更</strong>
+      )}
+      {record.evidence_changed === false && <span>證據未變更</span>}
+      {record.evidence_changed === null && <span>快照格式無法比對是否變更</span>}
+      <details className="event-evidence">
+        <summary>處置當下的證據快照</summary>
+        {/* 縮排僅供閱讀，儲存與回傳的原文不變 */}
+        <pre>{JSON.stringify(JSON.parse(record.evidence_json), null, 2)}</pre>
+      </details>
+    </>
+  );
+}
+
+function AuditTrail({ records, isCurrent }: { records: DispositionRecord[]; isCurrent: boolean }) {
   if (records.length === 0) {
     return <p>尚無處置紀錄。</p>;
   }
   return (
-    <table className="event-table">
-      <caption>處置紀錄（新到舊）</caption>
-      <thead>
-        <tr>
-          <th scope="col">時間</th>
-          <th scope="col">角色</th>
-          <th scope="col">狀態變更</th>
-          <th scope="col">備註</th>
-        </tr>
-      </thead>
-      <tbody>
-        {records.map((record) => (
-          <tr key={record.disposition_id}>
-            <td>{formatTime(record.disposed_at)}</td>
-            <td>{ROLE_LABELS[record.operator_role]}</td>
-            <td>
-              {EVENT_STATUS_LABELS[record.previous_status]} → {EVENT_STATUS_LABELS[record.new_status]}
-            </td>
-            <td className="event-note-text">{record.note === "" ? MISSING : record.note}</td>
+    <>
+      {!isCurrent && <p>現行資料已不再支持此事件，下列處置是依先前的證據作成。</p>}
+      <table className="event-table">
+        <caption>處置紀錄（新到舊）</caption>
+        <thead>
+          <tr>
+            <th scope="col">時間</th>
+            <th scope="col">角色</th>
+            <th scope="col">狀態變更</th>
+            <th scope="col">備註</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {records.map((record) => (
+            <Fragment key={record.disposition_id}>
+              <tr>
+                <td>{formatTime(record.disposed_at)}</td>
+                <td>{ROLE_LABELS[record.operator_role]}</td>
+                <td>
+                  {EVENT_STATUS_LABELS[record.previous_status]} →{" "}
+                  {EVENT_STATUS_LABELS[record.new_status]}
+                </td>
+                <td className="event-note-text">{record.note === "" ? MISSING : record.note}</td>
+              </tr>
+              {/* 快照內容長，獨占整列才不會擠壓其他欄 */}
+              <tr className="event-evidence-row">
+                <td colSpan={4}>
+                  <EvidenceStatus record={record} />
+                </td>
+              </tr>
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -226,7 +259,7 @@ function EventDetailBody({ eventId }: { eventId: string }) {
             }}
           />
           <h4>稽核軌跡</h4>
-          <AuditTrail records={data.dispositions} />
+          <AuditTrail records={data.dispositions} isCurrent={data.is_current} />
         </>
       )}
     </>

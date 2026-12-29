@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from api.pipeline.messages import is_storable_text
 from api.schemas.common import ConfidenceLevel, EventStatus, EventTypeName
@@ -148,6 +148,16 @@ class DispositionRecord(BaseModel):
     operator_role: OperatorRole
     note: str
     disposed_at: str
+    # 處置當下的事件證據；null 表示紀錄早於證據快照功能
+    evidence_json: str | None
+    # 讀取時與現行證據比對而得；沒有快照或快照格式版本無法辨識時為 null
+    evidence_changed: bool | None
+
+
+# evidence_changed 於讀取時計算，稽核表沒有這一欄
+DISPOSITION_COLUMNS = tuple(
+    name for name in DispositionRecord.model_fields if name != "evidence_changed"
+)
 
 
 class EventDetail(EventSummary):
@@ -158,6 +168,9 @@ class EventDetail(EventSummary):
 
 
 class DispositionRequest(BaseModel):
+    # 拼錯或多送的欄位若默默忽略，呼叫端會以為內容已寫入稽核紀錄
+    model_config = ConfigDict(extra="forbid")
+
     status: DispositionStatus
     expected_status: EventStatus
     operator_role: OperatorRole
