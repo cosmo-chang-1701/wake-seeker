@@ -105,29 +105,36 @@ def _run_stage(
         return int((time.monotonic() - started) * 1000)
 
     try:
-        # 各階段函式自身即為單一交易，失敗時已回滾
-        counts = call()
+        # 階段資料與成功紀錄須一起提交，否則紀錄寫入失敗時會留下沒有執行紀錄的資料；
+        # 階段函式自己的交易在此成為 savepoint
+        with database.transaction():
+            counts = call()
+            # 紀錄須在提交前寫入，故 duration_ms 與 finished_at 都不含最後一次提交的時間
+            duration_ms = elapsed_ms()
+            _insert_run(
+                database, (run_id, stage), batch_id, counts, (duration_ms, started_at), None
+            )
     except Exception as error:
         message = f"{type(error).__name__}: {error}".replace("\x00", "")
         try:
-            _record(
-                database,
-                (run_id, stage),
-                batch_id,
-                StageCounts(0, 0, 0),
-                (elapsed_ms(), started_at),
-                message,
-            )
+            # 階段交易已回滾，失敗紀錄另開交易寫入
+            with database.transaction():
+                _insert_run(
+                    database,
+                    (run_id, stage),
+                    batch_id,
+                    StageCounts(0, 0, 0),
+                    (elapsed_ms(), started_at),
+                    message,
+                )
         except Exception as record_error:
             # 連紀錄都寫不進去時（例如連線中斷）仍須拋出原始錯誤
             error.add_note(f"失敗紀錄寫入失敗：{record_error}")
         raise
-    duration_ms = elapsed_ms()
-    _record(database, (run_id, stage), batch_id, counts, (duration_ms, started_at), None)
     return StageResult(stage=stage, counts=counts, duration_ms=duration_ms)
 
 
-def _record(
+def _insert_run(
     database: Database,
     key: tuple[str, StageName],
     batch_id: str,
@@ -135,26 +142,26 @@ def _record(
     timing: tuple[int, str],
     error: str | None,
 ) -> None:
+    """不自行開交易，由呼叫端決定紀錄與哪些寫入一起提交。"""
     run_id, stage = key
     duration_ms, started_at = timing
-    with database.transaction():
-        database.execute(
-            "INSERT INTO pipeline_runs"
-            " (run_id, stage, run_seq, batch_id, status, input_count, output_count,"
-            " new_count, duration_ms, error, started_at, finished_at)"
-            " VALUES (?, ?, (SELECT COALESCE(MAX(run_seq), 0) + 1 FROM pipeline_runs),"
-            " ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                run_id,
-                stage,
-                batch_id,
-                "success" if error is None else "failed",
-                counts.input_count,
-                counts.output_count,
-                counts.new_count,
-                duration_ms,
-                error,
-                started_at,
-                now_text(),
-            ),
-        )
+    database.execute(
+        "INSERT INTO pipeline_runs"
+        " (run_id, stage, run_seq, batch_id, status, input_count, output_count,"
+        " new_count, duration_ms, error, started_at, finished_at)"
+        " VALUES (?, ?, (SELECT COALESCE(MAX(run_seq), 0) + 1 FROM pipeline_runs),"
+        " ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            run_id,
+            stage,
+            batch_id,
+            "success" if error is None else "failed",
+            counts.input_count,
+            counts.output_count,
+            counts.new_count,
+            duration_ms,
+            error,
+            started_at,
+            now_text(),
+        ),
+    )
