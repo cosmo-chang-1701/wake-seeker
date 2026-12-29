@@ -17,7 +17,7 @@ _MAX_OFFSET = 2**63 - 1
 
 @router.get("/quarantine")
 def list_quarantine(
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     batch_id: Annotated[str | None, Query(pattern=r"^batch-[0-9a-f]{16}$")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,

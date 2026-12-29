@@ -1,6 +1,8 @@
 import sqlite3
 from pathlib import Path
+from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,6 +11,7 @@ from api.pipeline import runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import _PIPELINE_LOCK, run_landing
+from api.routes import pipeline
 from api.tests.factories import ais, heartbeat, make_batch, message, rf
 
 _RUN = "/api/pipeline/run"
@@ -279,3 +282,73 @@ def test_run_list_validates_parameters(client: TestClient, params: dict[str, obj
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_unknown_field_is_rejected_without_echoing_its_name(
+    client: TestClient, batch_id: str
+) -> None:
+    response = client.post(_RUN, json={"batch_id": batch_id, _SECRET: 1, f"{_SECRET}-2": 2})
+
+    assert response.status_code == 422
+    assert response.json()["error"] == {
+        "code": "invalid_request",
+        "message": "請求參數不符規定：body（含有未定義的欄位）",
+    }
+    assert _SECRET not in response.text
+    assert [run["stages"][0]["stage"] for run in client.get(_RUNS).json()["items"]] == ["landing"]
+
+
+@pytest.mark.parametrize(
+    "error_type", [psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled]
+)
+@pytest.mark.parametrize("stage", [None, "dedupe_validate"])
+def test_timeout_during_run_is_unavailable_and_records_the_failed_stage(
+    client: TestClient,
+    batch_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str | None,
+    error_type: type[psycopg.OperationalError],
+) -> None:
+    if stage is not None:
+        assert client.post(_RUN, json={"batch_id": batch_id, "stage": "normalize"}).is_success
+
+    def time_out(*args: object) -> None:
+        raise error_type(_SECRET)
+
+    monkeypatch.setattr(runner, "dedupe_and_validate_batch", time_out)
+
+    response = client.post(_RUN, json={"batch_id": batch_id, "stage": stage})
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "database_unavailable"
+    assert _SECRET not in response.text
+    # 完整執行時先前的階段已提交，紀錄須呈現停在哪個階段
+    stages = client.get(_RUNS).json()["items"][0]["stages"]
+    expected = [("normalize", "success")] if stage is None else []
+    expected.append(("dedupe_validate", "failed"))
+    assert [(item["stage"], item["status"]) for item in stages] == expected
+
+
+@pytest.mark.parametrize(
+    ("stage", "function"), [(None, "rerun_batch"), ("normalize", "run_single_stage")]
+)
+def test_run_lifts_the_statement_timeout_before_executing(
+    client: TestClient,
+    batch_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str | None,
+    function: str,
+) -> None:
+    calls: list[object] = []
+    execute = getattr(pipeline, function)
+
+    def run(*args: Any) -> Any:
+        calls.append("execute")
+        return execute(*args)
+
+    monkeypatch.setattr(Database, "set_timeouts", lambda self, **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(pipeline, function, run)
+
+    assert client.post(_RUN, json={"batch_id": batch_id, "stage": stage}).status_code == 200
+
+    assert calls == [{"statement_s": 0}, "execute"]

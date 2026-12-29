@@ -1,6 +1,7 @@
 """PostgreSQL 與 SQLite 共用的精簡資料庫層（不使用 ORM）。"""
 
 import os
+import re
 import sqlite3
 import threading
 import zlib
@@ -11,6 +12,8 @@ from pathlib import Path
 from typing import Any, ContextManager, Literal
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
+from psycopg.pq import Conninfo
 from psycopg.rows import dict_row
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
@@ -23,6 +26,17 @@ _POSTGRESQL_PREFIX = "postgresql://"
 _MIGRATION_LOCK = "migrations"
 # 等待其他寫入者釋放 SQLite 鎖的秒數；經驗值，沿用 sqlite3 模組的預設
 SQLITE_BUSY_TIMEOUT_S = 5.0
+# 以下 PostgreSQL 連線參數僅在網址與 PG* 環境設定都未指定時採用
+# 建立連線的期限（秒）；經驗值
+CONNECT_TIMEOUT_S = 5
+# 主機無聲消失時，讓等待中的查詢能結束：閒置 30 秒起每 10 秒探測，連續 3 次無回應即中斷；經驗值
+KEEPALIVES_IDLE_S = 30
+KEEPALIVES_INTERVAL_S = 10
+KEEPALIVES_COUNT = 3
+# 已送出的資料超過此毫秒數未獲確認即中斷（僅 Linux 有效）；經驗值
+TCP_USER_TIMEOUT_MS = 60_000
+# 以空白切出的片段；逐段檢查是否含 @，耗時與訊息長度成正比
+_TOKEN = re.compile(r"\S+")
 # SQLite 沒有 advisory lock，以行程內共用的鎖代替
 _SQLITE_LOCKS: dict[str, threading.Lock] = {}
 
@@ -100,6 +114,15 @@ class Database:
                 yield True
         finally:
             self._held_locks.discard(name)
+
+    def set_timeouts(self, *, statement_s: int | None = None, lock_s: int | None = None) -> None:
+        """設定此連線的語句與鎖等待期限；None 表示不變更，0 表示不限時。"""
+        # SQLite 沒有對應設定，鎖等待由 SQLITE_BUSY_TIMEOUT_S 控制
+        if self.dialect == "sqlite":
+            return
+        for name, seconds in (("statement_timeout", statement_s), ("lock_timeout", lock_s)):
+            if seconds is not None:
+                self.fetch_all("SELECT set_config(?, ?, false)", (name, f"{seconds}s"))
 
     def close(self) -> None:
         self._connection.close()
@@ -204,11 +227,14 @@ class Database:
             yield
             self._connection.execute(f"RELEASE {savepoint}" if nested else "COMMIT")
         except BaseException:
-            if nested:
-                self._connection.execute(f"ROLLBACK TO {savepoint}")
-                self._connection.execute(f"RELEASE {savepoint}")
-            elif self._connection.in_transaction:
-                self._connection.execute("ROLLBACK")
+            # SQLite 遇磁碟已滿、I/O 錯誤或 OR ROLLBACK 時會自行回滾整個交易，savepoint 隨之消失；
+            # 此時再回滾只會拋出新錯誤，蓋掉原始原因
+            if self._connection.in_transaction:
+                if nested:
+                    self._connection.execute(f"ROLLBACK TO {savepoint}")
+                    self._connection.execute(f"RELEASE {savepoint}")
+                else:
+                    self._connection.execute("ROLLBACK")
             raise
         finally:
             self._depth -= 1
@@ -233,12 +259,33 @@ def _lock_key(name: str) -> int:
 
 
 def _connect_postgresql(url: str, search_path: str | None) -> Database:
-    connection = psycopg.connect(url, autocommit=True, row_factory=dict_row)
+    connection = psycopg.connect(
+        url, autocommit=True, row_factory=dict_row, **_client_defaults(url)
+    )
     database = Database("postgresql", connection)
     if search_path is not None:
         quoted = '"' + search_path.replace('"', '""') + '"'
         database.fetch_all("SELECT set_config('search_path', ?, false)", (quoted,))
     return database
+
+
+def _client_defaults(url: str) -> dict[str, int]:
+    """要補上的連線參數；關鍵字參數會蓋過網址與環境設定，故已指定者一律略過。"""
+    defaults = {
+        "connect_timeout": CONNECT_TIMEOUT_S,
+        "keepalives_idle": KEEPALIVES_IDLE_S,
+        "keepalives_interval": KEEPALIVES_INTERVAL_S,
+        "keepalives_count": KEEPALIVES_COUNT,
+        "tcp_user_timeout": TCP_USER_TIMEOUT_MS,
+    }
+    parameters = conninfo_to_dict(url)
+    # 網址指定的服務檔內容無法由此得知，任何預設值都可能蓋過它，故整組不帶
+    if "service" in parameters:
+        return {}
+    # libpq 的預設值清單已併入 PG* 環境變數與 PGSERVICE 服務檔的內容
+    from_environment = {option.keyword.decode() for option in Conninfo.get_defaults() if option.val}
+    configured = from_environment | parameters.keys()
+    return {name: value for name, value in defaults.items() if name not in configured}
 
 
 def _connect_sqlite(path: str) -> Database:
@@ -260,6 +307,29 @@ def is_sqlite_busy(error: BaseException) -> bool:
     code = getattr(error, "sqlite_errorcode", None)
     # 延伸錯誤碼的低位元組才是主要錯誤碼
     return code is not None and code & 0xFF == sqlite3.SQLITE_BUSY
+
+
+def is_database_busy(error: BaseException) -> bool:
+    """鎖等待或語句逾時：出錯的交易沒有提交，可稍後重試。"""
+    timeouts = (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled)
+    return is_sqlite_busy(error) or isinstance(error, timeouts)
+
+
+def redact_connection_secrets(message: str) -> str:
+    """遮蔽訊息中的資料庫網址與密碼；驅動程式組出的連線錯誤可能帶出它們。"""
+    url = os.environ.get("DATABASE_URL", "")
+    secrets = [url, os.environ.get("PGPASSWORD", "")]
+    if url.startswith(_POSTGRESQL_PREFIX):
+        try:
+            secrets.append(str(conninfo_to_dict(url).get("password") or ""))
+        except psycopg.ProgrammingError:
+            # 網址無法解析時沒有可取出的密碼，仍由下方規則遮蔽
+            pass
+    for secret in secrets:
+        if secret:
+            message = message.replace(secret, "***")
+    # 密碼中未跳脫的 @ 會使其後半段被當成主機名稱，故含 @ 的片段整段遮蔽
+    return _TOKEN.sub(lambda match: "***" if "@" in match[0] else match[0], message)
 
 
 def database_url_from_env() -> str:

@@ -11,6 +11,14 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config" / "service.toml
 @dataclass(frozen=True)
 class IngestConfig:
     max_upload_bytes: int
+    upload_timeout_s: float
+
+
+@dataclass(frozen=True)
+class DatabaseConfig:
+    max_connections: int
+    statement_timeout_s: int
+    lock_timeout_s: int
 
 
 @dataclass(frozen=True)
@@ -28,6 +36,7 @@ class ServiceConfig:
     ingest: IngestConfig
     stations: StationsConfig
     dashboard: DashboardConfig
+    database: DatabaseConfig
 
 
 def load_service_config(path: Path = DEFAULT_CONFIG_PATH) -> ServiceConfig:
@@ -38,10 +47,14 @@ def load_service_config(path: Path = DEFAULT_CONFIG_PATH) -> ServiceConfig:
 
 
 def _service_config(
-    ingest: dict[str, Any], stations: dict[str, Any], dashboard: dict[str, Any]
+    ingest: dict[str, Any],
+    stations: dict[str, Any],
+    dashboard: dict[str, Any],
+    database: dict[str, Any],
 ) -> ServiceConfig:
     return ServiceConfig(
         ingest=IngestConfig(**ingest),
         stations=StationsConfig(**stations),
         dashboard=DashboardConfig(**dashboard),
+        database=DatabaseConfig(**database),
     )
