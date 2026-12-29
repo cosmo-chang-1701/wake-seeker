@@ -55,7 +55,38 @@ expect_security_headers() {
 published="$(docker compose port web 8080)" || fail "無法查詢 web 發布的位址"
 [[ "$published" == 127.0.0.1:* ]] || fail "web 應只發布在 127.0.0.1，實際為 ${published}"
 
-# 逐一檢查每個容器實際發布的埠，避免之後有服務另外對外開放而未被發現
+# 檢查實際套用到容器的設定，而非只看 compose 檔
+expect_container_limits() {
+  local service="$1" container="$2" memory pids cap_drop cap_add privileged security_opt
+  memory="$(docker inspect --format '{{.HostConfig.Memory}}' "$container")" &&
+    pids="$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$container")" &&
+    cap_drop="$(docker inspect --format '{{json .HostConfig.CapDrop}}' "$container")" &&
+    cap_add="$(docker inspect --format '{{json .HostConfig.CapAdd}}' "$container")" &&
+    privileged="$(docker inspect --format '{{.HostConfig.Privileged}}' "$container")" &&
+    security_opt="$(docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$container")" ||
+    fail "無法查詢 ${service} 的容器設定"
+  # 未設限時為 0、-1 或 <nil>
+  [[ "$memory" =~ ^[1-9][0-9]*$ ]] || fail "${service} 未設定記憶體上限：${memory}"
+  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || fail "${service} 未設定行程數上限：${pids}"
+  grep -qF '"ALL"' <<< "$cap_drop" || fail "${service} 未移除全部 capability：${cap_drop}"
+  # 加回的 capability 或特權模式會使 cap_drop 失去作用
+  [[ "$cap_add" == null || "$cap_add" == "[]" ]] || fail "${service} 不應加回 capability：${cap_add}"
+  [ "$privileged" = false ] || fail "${service} 不應以特權模式執行：${privileged}"
+  grep -qF '"no-new-privileges:true"' <<< "$security_opt" ||
+    fail "${service} 未啟用 no-new-privileges：${security_opt}"
+}
+
+# 缺少 ndots 設定時，api 的名稱可能被 Docker 內建 DNS 轉送給外部 DNS
+expect_web_dns_options() {
+  local container="$1" host_config
+  # 取整段 JSON 比對，不受 docker 版本間範本欄位名稱寫法（DNSOptions／DnsOptions）影響
+  host_config="$(docker inspect --format '{{json .HostConfig}}' "$container")" ||
+    fail "無法查詢 web 的容器設定"
+  grep -qE '"DnsOptions":\[[^]]*"ndots:1"' <<< "$host_config" ||
+    fail "web 的 DnsOptions 缺少 ndots:1"
+}
+
+# 逐一檢查每個容器的限制與實際發布的埠，避免之後新增的服務未受限或另外對外開放而未被發現
 services="$(docker compose ps --all --services)" || fail "無法列出服務"
 for service in db api web; do
   grep -qx "$service" <<< "$services" || fail "找不到 ${service} 服務的容器"
@@ -63,6 +94,8 @@ done
 for service in $services; do
   containers="$(docker compose ps --all --quiet "$service")" || fail "無法查詢 ${service} 的容器"
   for container in $containers; do
+    expect_container_limits "$service" "$container"
+    [ "$service" != web ] || expect_web_dns_options "$container"
     ports="$(docker port "$container")" || fail "無法查詢 ${service} 發布的埠"
     [ -n "$ports" ] || continue
     [ "$service" = web ] || fail "${service} 不應發布任何埠：${ports}"
@@ -78,6 +111,13 @@ rendered="$(docker compose exec -T web cat /etc/nginx/conf.d/default.conf)" ||
 if grep -qF '${' <<< "$rendered"; then
   fail "nginx 設定仍含未代換的變數"
 fi
+# 上游須在處理請求時解析，api 容器重建後 web 才不必跟著重啟
+grep -qE '^[[:space:]]*resolver 127\.0\.0\.11[ ;]' <<< "$rendered" ||
+  fail "nginx 設定缺少 Docker 內建 DNS 的 resolver"
+grep -qF 'set $api_upstream http://api:8000;' <<< "$rendered" ||
+  fail "nginx 設定缺少上游變數"
+[ "$(grep -cF 'proxy_pass $api_upstream;' <<< "$rendered")" -eq 2 ] ||
+  fail "兩個 API location 都應以變數指定上游"
 
 for path in / /api/events; do
   request "允許的 Host ${path}" 200 "$base$path"
