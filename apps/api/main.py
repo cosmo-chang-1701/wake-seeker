@@ -54,7 +54,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-def healthz() -> HealthStatus:
+# async：不占用工作執行緒，執行緒全被資料庫請求占住時 healthcheck 仍能回應
+async def healthz() -> HealthStatus:
     return HealthStatus()
 
 

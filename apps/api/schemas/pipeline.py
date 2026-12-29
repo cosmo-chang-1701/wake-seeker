@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.pipeline.runner import StageName
 
@@ -15,6 +15,9 @@ BatchStageState = Literal["success", "failed", "stale", "not_run"]
 
 
 class PipelineRunRequest(BaseModel):
+    # 拼錯的欄位（例如 stages）若被忽略，會默默重跑所有階段
+    model_config = ConfigDict(extra="forbid")
+
     batch_id: BatchId
     stage: ProcessingStage | None = None
 

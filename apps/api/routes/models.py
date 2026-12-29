@@ -27,7 +27,7 @@ _ModelKey = tuple[str, str, str]
 
 @router.get("/models")
 def list_models(
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     config: Annotated[PipelineConfig, Depends(get_pipeline_config)],
 ) -> ModelList:
     active = RuleBaselineClassifier(config.classifier)

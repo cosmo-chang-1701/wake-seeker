@@ -30,7 +30,7 @@ _DATA_TIMES = (
 
 @router.get("/dashboard/summary")
 def dashboard_summary(
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     config: Annotated[ServiceConfig, Depends(get_service_config)],
 ) -> DashboardSummary:
     # 同一快照內查詢，管線重跑中各指標仍彼此一致

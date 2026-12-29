@@ -3,6 +3,16 @@
 [ingest]
 # 經驗值：單次上傳上限 50 MiB；須與 apps/web/nginx.conf 的 client_max_body_size 50m 一致
 max_upload_bytes = 52428800
+# 經驗值：讀完一份上傳內容的期限；逾時即釋放唯一的上傳名額，避免慢速連線長期占住
+upload_timeout_s = 60
+
+[database]
+# 經驗值：每個行程同時開啟的 API 請求連線上限；低於 PostgreSQL 預設的 max_connections = 100，留給 CLI 與管理工具
+max_connections = 20
+# 經驗值：單一語句的執行期限；匯入與管線執行的批次語句可能很久，該兩個端點會解除
+statement_timeout_s = 30
+# 經驗值：等待資料表或資料列鎖的期限
+lock_timeout_s = 10
 
 [stations]
 # 經驗值：心跳每 60 秒一次，連續漏掉 5 次視為逾時
