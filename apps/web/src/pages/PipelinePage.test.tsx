@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -145,9 +146,10 @@ const failure = (status: number, code: string, message: string): Reply => ({
 const list = <T,>(items: T[], total = items.length): ItemList<T> => ({ items, total });
 
 interface Stubs {
-  batches?: () => Reply;
+  batches?: () => Reply | Promise<Reply>;
   report?: () => Reply;
   quarantine?: () => Reply;
+  runs?: () => Reply;
   run?: () => Reply | Promise<Reply>;
 }
 
@@ -168,13 +170,13 @@ function stubApi(stubs: Stubs = {}) {
     } else {
       gets.push(input);
       if (input.startsWith("/api/batches")) {
-        reply = stubs.batches?.() ?? ok(list([batch(NEW_ID), batch(OLD_ID)], 30));
+        reply = (await stubs.batches?.()) ?? ok(list([batch(NEW_ID), batch(OLD_ID)], 30));
       } else if (input.startsWith("/api/quality/report")) {
         reply = stubs.report?.() ?? ok(report);
       } else if (input.startsWith("/api/quarantine")) {
         reply = stubs.quarantine?.() ?? ok(list([quarantined], 120));
       } else {
-        reply = ok(list([failedRun], 14));
+        reply = stubs.runs?.() ?? ok(list([failedRun], 14));
       }
     }
     return new Response(JSON.stringify(reply.body), { status: reply.status });
@@ -187,8 +189,8 @@ const rerunButton = (stage: string) =>
   screen.getByRole("button", { name: `重跑此階段：${stage}` });
 const fullButton = () => screen.getByRole("button", { name: "執行完整管線" });
 
-async function renderLoaded() {
-  const view = render(<PipelinePage />);
+async function renderLoaded(options?: Parameters<typeof render>[1]) {
+  const view = render(<PipelinePage />, options);
   await screen.findByText(/對帳結果/);
   return view;
 }
@@ -455,5 +457,141 @@ describe("PipelinePage", () => {
     expect(await screen.findByText("docker compose up")).toBeTruthy();
     expect(screen.getByText("docker compose logs demo-data")).toBeTruthy();
     expect(screen.getByText(/README/)).toBeTruthy();
+  });
+
+  const reloadButton = () => screen.getByRole("button", { name: "重新載入" });
+  const unavailable = () => failure(500, "internal_error", "伺服器錯誤");
+
+  it("首次載入失敗後，API 恢復時重新載入即可看到資料", async () => {
+    let broken = true;
+    stubApi({ batches: () => (broken ? unavailable() : ok(list([batch(NEW_ID)]))) });
+    render(<PipelinePage />, { wrapper: StrictMode });
+    expect((await screen.findByRole("alert")).textContent).toContain("無法載入批次清單");
+
+    broken = false;
+    fireEvent.click(reloadButton());
+
+    expect(await screen.findByRole("button", { name: `檢視批次 ${NEW_ID}` })).toBeTruthy();
+    expect(await screen.findByText(/對帳結果/)).toBeTruthy();
+    expect(screen.queryByText(/無法載入批次清單/)).toBeNull();
+  });
+
+  it("清單為空時重新載入可取得後來落地的批次", async () => {
+    let landed = false;
+    stubApi({ batches: () => ok(list(landed ? [batch(NEW_ID)] : [])) });
+    render(<PipelinePage />, { wrapper: StrictMode });
+    await screen.findByText("docker compose up");
+
+    landed = true;
+    fireEvent.click(reloadButton());
+
+    expect(await screen.findByRole("button", { name: `檢視批次 ${NEW_ID}` })).toBeTruthy();
+  });
+
+  it("重新載入各區塊，保留預設批次與上次執行結果", async () => {
+    let newer = false;
+    const { gets } = stubApi({
+      batches: () => ok(list(newer ? [batch("batch-newest"), batch(NEW_ID)] : [batch(NEW_ID)])),
+    });
+    await renderLoaded({ wrapper: StrictMode });
+    newer = true;
+    const before = gets.length;
+
+    fireEvent.click(reloadButton());
+
+    expect(await screen.findByRole("button", { name: "檢視批次 batch-newest" })).toBeTruthy();
+    expect(gets.slice(before).sort()).toEqual([
+      "/api/batches",
+      `/api/pipeline/runs?batch_id=${NEW_ID}&limit=10`,
+      `/api/quality/report?batch_id=${NEW_ID}`,
+      `/api/quarantine?batch_id=${NEW_ID}&limit=50&offset=0`,
+    ]);
+
+    fireEvent.click(fullButton());
+    await screen.findByText(/執行完成/);
+    fireEvent.click(reloadButton());
+    await screen.findByText(/對帳結果/);
+    expect(screen.getByText(/執行完成/)).toBeTruthy();
+  });
+
+  it.each([
+    ["資料品質報告", "重試品質報告", "report", "/api/quality/report", /對帳結果/, ok(report)],
+    ["隔離資料", "重試隔離資料", "quarantine", "/api/quarantine", /超出範圍/, ok(list([quarantined]))],
+    [
+      "執行紀錄",
+      "重試執行紀錄",
+      "runs",
+      "/api/pipeline/runs",
+      /缺少上游結果/,
+      ok(list([failedRun])),
+    ],
+  ] as const)("%s載入失敗時可只重試該區塊", async (name, retryName, stub, path, content, recovered) => {
+    let broken = true;
+    const { gets } = stubApi({ [stub]: () => (broken ? unavailable() : recovered) });
+    render(<PipelinePage />, { wrapper: StrictMode });
+    const retry = await screen.findByRole("button", { name: retryName });
+    expect(section(name).contains(retry)).toBe(true);
+    const before = gets.length;
+
+    broken = false;
+    retry.focus();
+    fireEvent.click(retry);
+    // 按鈕隨即消失，焦點留在所屬區塊
+    expect(document.activeElement).toBe(section(name));
+
+    expect(await within(section(name)).findByText(content)).toBeTruthy();
+    expect(within(section(name)).queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(section(name));
+    expect(gets.slice(before)).toEqual([expect.stringContaining(path)]);
+  });
+
+  it("前置階段未完成時不提供重試", async () => {
+    stubApi({ report: () => failure(409, "stage_prerequisite", "請先重跑特徵與關聯") });
+    render(<PipelinePage />, { wrapper: StrictMode });
+
+    expect(await screen.findByText(/請先重跑特徵與關聯/)).toBeTruthy();
+    expect(within(section("資料品質報告")).queryByRole("button")).toBeNull();
+  });
+
+  it.each([
+    ["已有資料", [batch(NEW_ID)]],
+    ["清單為空", []],
+  ])("%s時重新載入會顯示載入中", async (_name, items) => {
+    let gate: Promise<void> | null = null;
+    stubApi({
+      batches: async () => {
+        await gate;
+        return ok(list(items));
+      },
+    });
+    render(<PipelinePage />, { wrapper: StrictMode });
+    await waitFor(() => expect(screen.queryByText("批次清單載入中…")).toBeNull());
+    // live region 須在文字出現前就存在，輔助技術才會宣讀
+    const before = screen.getAllByRole("status");
+
+    let respond: () => void = () => undefined;
+    gate = new Promise<void>((resolve) => (respond = resolve));
+    fireEvent.click(reloadButton());
+
+    expect(before).toContain(screen.getByText("批次清單載入中…"));
+    await act(async () => respond());
+    expect(screen.queryByText("批次清單載入中…")).toBeNull();
+  });
+
+  it("重新載入保留使用者選取的非最新批次", async () => {
+    const { gets } = stubApi();
+    await renderLoaded({ wrapper: StrictMode });
+    fireEvent.click(screen.getByRole("button", { name: `檢視批次 ${OLD_ID}` }));
+    await screen.findByText(/對帳結果/);
+    const before = gets.length;
+
+    fireEvent.click(reloadButton());
+    await screen.findByText(/對帳結果/);
+
+    const requested = gets.slice(before);
+    expect(requested).toContain(`/api/quality/report?batch_id=${OLD_ID}`);
+    expect(requested.filter((url) => url.includes(NEW_ID))).toEqual([]);
+    const row = screen.getByRole("button", { name: `檢視批次 ${OLD_ID}` }).closest("tr");
+    expect(row?.getAttribute("aria-current")).toBe("true");
   });
 });

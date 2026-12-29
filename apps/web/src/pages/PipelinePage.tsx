@@ -46,6 +46,15 @@ export function PipelinePage() {
     }
   }
 
+  function reload() {
+    // 固定目前批次：清單裡有更新的批次落地時，畫面不應跳走
+    if (activeId !== undefined) {
+      setSelectedId(activeId);
+    }
+    setRevision((previous) => previous + 1);
+    batches.reload();
+  }
+
   async function run(batchId: string, stage?: ProcessingStage) {
     if (inFlight.current) {
       return;
@@ -72,7 +81,12 @@ export function PipelinePage() {
   return (
     <section>
       <h2>資料管線</h2>
-      {batches.loading && batches.data === null && <p role="status">批次清單載入中…</p>}
+      {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+      <button type="button" onClick={reload}>
+        重新載入
+      </button>
+      {/* 常駐的 live region：已有資料或清單為空時重新載入，也看得到、讀得到進行中 */}
+      <p role="status">{batches.loading && "批次清單載入中…"}</p>
       {batches.error !== null && <p role="alert">無法載入批次清單：{batches.error.message}</p>}
       {batches.error !== null && batches.data !== null && (
         <p>以下批次清單與各階段狀態是前次載入的內容，可能已過時。</p>

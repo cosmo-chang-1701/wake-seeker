@@ -1,7 +1,12 @@
-import { useRef, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 
 import type { OperatorRole } from "./api/types";
-import { DispositionNotices, DispositionProvider } from "./dispositions";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import {
+  DispositionNotices,
+  DispositionProvider,
+  useOpenEventRequest,
+} from "./dispositions";
 import { ROLE_LABELS } from "./labels";
 import { EventsPage } from "./pages/EventsPage";
 import { MapPage } from "./pages/MapPage";
@@ -87,6 +92,10 @@ function Workbench() {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash);
   const route = parseHash(hash);
   const mainRef = useRef<HTMLElement>(null);
+  // 網址已是該事件時點通知不會改變路由，出錯的頁面須靠開啟要求離開錯誤狀態
+  const [openRequests, setOpenRequests] = useState(0);
+  const countOpenRequest = useCallback(() => setOpenRequests((previous) => previous + 1), []);
+  useOpenEventRequest(countOpenRequest);
 
   return (
     <>
@@ -108,7 +117,13 @@ function Workbench() {
         <RoleSelect />
       </header>
       <main ref={mainRef} tabIndex={-1}>
-        <CurrentPage {...route} />
+        {/* 邊界只包住頁面，出錯時導覽、合成資料標示與處置通知仍可使用 */}
+        <ErrorBoundary
+          resetKey={`${route.page}/${route.eventId ?? ""}/${openRequests}`}
+          fallbackRef={mainRef}
+        >
+          <CurrentPage {...route} />
+        </ErrorBoundary>
       </main>
       <DispositionNotices fallbackRef={mainRef} />
     </>
