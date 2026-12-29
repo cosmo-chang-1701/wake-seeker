@@ -72,6 +72,20 @@ WEB_BIND=0.0.0.0 EXTRA_ALLOWED_HOSTS=192.168.1.10 docker compose up --build
 
 經 `web` 的請求中，只有 `POST /api/ingest/batch` 可接受至多 50 MiB 的內容；其他 `/api` 請求上限為 64 KiB，超過回 413 `payload_too_large`。
 
+### 容器限制
+
+`docker-compose.yml` 為各容器設定資源上限：
+
+| 服務 | 記憶體 | 行程與執行緒數 |
+|---|---|---|
+| `api`、`demo-data` | 2 GiB | 256 |
+| `db` | 1 GiB | 200 |
+| `web` | 256 MiB | 512 |
+
+`docker compose run` 啟動的 `api` 容器套用相同上限。所有容器另移除全部 Linux capability 並啟用 `no-new-privileges`。上限用來避免單一容器耗盡主機資源，不保證任何負載都足夠。`web` 在處理請求時才向 Docker 內建 DNS 解析 `api`，只重建 `api` 容器時不必重啟 `web`。
+
+### 資料目錄
+
 `data/raw/` 與 `data/ground_truth/` 會掛載至 `api` 容器，模擬器寫出的批次與對帳檔可直接在本機查看。容器預設以 UID/GID `1000` 執行；若 `id -u` 的結果不是 1000，請在 `.env` 設定 `APP_UID` 與 `APP_GID`。
 
 ## 啟動時自動載入的示範資料
@@ -104,9 +118,9 @@ docker compose down -v
 
 ## 升級既有資料庫
 
-本節適用於由舊版建立的資料庫（以下皆為合成資料）。判斷方式：該批次的對帳檔 `data/ground_truth/seed-<種子>.json` 中，`injections.dark_target` 的項目沒有 `placement` 欄位；舊版產生的種子 42 原始批次，SHA-256 也與[量測結果](#量測結果合成資料)所列不同。沒有對帳檔可判斷時，直接依下述步驟重跑即可：重跑不會產生重複紀錄，事件處置狀態與稽核紀錄保留。
+本節適用於由舊版建立的資料庫（以下皆為合成資料）。凡是舊版建立的資料庫，都依下述步驟重跑即可：重跑不會產生重複紀錄，事件處置狀態與稽核紀錄保留。對帳檔 `data/ground_truth/seed-<種子>.json` 中 `injections.dark_target` 的項目沒有 `placement` 欄位（舊版產生的種子 42 原始批次，SHA-256 也與[量測結果](#量測結果合成資料)所列不同），代表批次由舊版模擬器產生；但**有這個欄位不代表不需要重跑**。
 
-目前版本改變了時間檢核與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](#時間檢核與時鐘校正)、[`ais_gap` 的 RF 佐證](#ais_gap-的-rf-佐證)），只重新啟動服務不會改變既有批次的結果。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
+目前版本改變了時間檢核、RF-AIS 關聯、跳變與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](#時間檢核與時鐘校正)、[RF-AIS 關聯規則](#rf-ais-關聯規則)、[`implausible_jump` 判定規則](#implausible_jump-判定規則)、[`ais_gap` 的 RF 佐證](#ais_gap-的-rf-佐證)），特徵版本也改為 `rf-features-2`，只重新啟動服務不會改變既有批次的結果。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
 
 ### 示範資料：清空重來
 
@@ -119,7 +133,7 @@ docker compose up --build
 
 ### 保留既有資料：重跑管線
 
-1. 重新建置並啟動。資料表結構在啟動時自動更新，事件處置狀態與稽核紀錄保留。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
+1. 重新建置並啟動。資料表結構在啟動時自動更新（含新增處置證據快照欄位的 migration `0008`），事件處置狀態與稽核紀錄保留。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
 
    ```bash
    docker compose up --build -d
@@ -134,10 +148,19 @@ docker compose up --build
 
    不使用 Docker 時，將 `http://localhost:8080` 改為 `http://127.0.0.1:8000`。
 
+   舊版批次沒有新版本的特徵，只重跑 `serve` 會失敗（500 `pipeline_failed`）；新的關聯與特徵由 `enrich_correlate` 產生，須在 `serve` 之前執行。
+
    新的時間規則套用到既有資料後，時鐘快的站台在第一筆有效心跳之前的訊息可能被隔離，判定條件見[時間檢核與時鐘校正](#時間檢核與時鐘校正)。
 
 3. 批次之間有重複內容時，全部完成後**再對每一個批次重跑一次 `serve`**（按「服務與事件」的「重跑此階段」，或在上述請求加上 `"stage":"serve"`）。`serve` 會參考其他批次現行的 `ais_gap` 佐證；只跑一輪時，尚未重跑的批次仍保有舊規則的佐證，可能使某筆偵測既不在 `ais_gap` 事件、也沒有 `dark_target` 事件。只有一個批次，或批次內容互不重疊時，可略過這一步。
 4. **不要重新產生舊版批次的對帳檔**，請保留原有檔案：目前的模擬器以相同種子產生的內容不同，新對帳檔對不上舊批次，而模擬器指令會同時覆寫原始批次與對帳檔。建立於加入 `station_degraded` 事件之前的對帳檔沒有站台標籤，這類批次的品質報告事件筆數比較與評估報告因此不含 `station_degraded`，重新產生對帳檔無法補回。
+
+重跑前後的差異：
+
+- RF-AIS 關聯的信心值多半會上升（不一定）。沒有指紋、且距離門檻內有多艘船的偵測，可能改關聯到另一艘船。
+- 舊版留下、已沒有任何有效定位的船舶，要到 `serve` 重跑後才會從船舶清單移除。
+- 請先重跑完成再處置事件。升級後、重跑前所做的處置，保存的是舊結果的證據快照，重跑後可能顯示為「處置後證據已變更」。
+- 升級前的處置沒有證據快照。
 
 加入 `station_degraded` 事件之前建立的資料庫，在重跑完成前，含非 `online` 心跳的批次不會有 `station_degraded` 事件，品質報告的關聯統計顯示為無法取得，評估報告回 409。
 
@@ -176,24 +199,68 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 | `GET /healthz` | 健康檢查（僅在 `api` 服務上，`web` 不代理） | |
 | `POST /api/ingest/batch` | 匯入原始訊息批次（只做落地），回傳 `batch_id` | 內容為 JSONL，`Content-Type: application/x-ndjson`，上限 50 MiB；`source_name` |
 | `POST /api/pipeline/run` | 對已匯入的批次執行管線，回傳 `run_id` | JSON：`batch_id`、`stage`（選填） |
-| `GET /api/pipeline/runs` | 管線執行紀錄與各階段筆數、耗時；失敗訊息僅回傳可公開的內容 | `batch_id`、`limit`、`offset` |
+| `GET /api/pipeline/runs` | 管線執行紀錄與各階段筆數、耗時；失敗訊息僅回傳可公開的內容 | `batch_id`、`limit`（1–200，預設 20）、`offset` |
 | `GET /api/batches`（擴充） | 已匯入批次與各階段最新狀態（`success`、`failed`、`stale`、`not_run`），新者在前 | `limit`（1–200，預設 20）、`offset` |
 | `GET /api/quality/report` | 批次品質報告與對帳結果 | `batch_id`（必填） |
 | `GET /api/evaluation/report`（擴充） | 單一批次的事件偵測評估（合成資料）：各事件類型的 TP、FP、FN、precision、recall 與是否達門檻；沒有對帳檔時 `status` 為 `no_ground_truth`，舊版對帳檔沒有站台標籤時不列 `station_degraded` | `batch_id`（必填） |
-| `GET /api/vessels` | 船舶清單與最新位置 | |
-| `GET /api/vessels/{mmsi}/track` | 船舶軌跡（含品質標記） | `from`、`to` |
-| `GET /api/detections`（擴充） | RF 偵測與其關聯結果 | `from`、`to`、`correlation_status`、`limit`、`offset` |
-| `GET /api/events` | 事件清單 | `status`、`type`、`batch_id`、`include_superseded`、`limit`、`offset` |
+| `GET /api/vessels` | 船舶清單與最新位置，依 MMSI 排序 | `limit`（1–5000，預設 5000）、`offset` |
+| `GET /api/vessels/{mmsi}/track` | 船舶軌跡（含品質標記） | `from`、`to`、`limit`（1–5000，預設 5000） |
+| `GET /api/detections`（擴充） | RF 偵測與其關聯結果 | `from`、`to`、`correlation_status`、`limit`（1–5000，預設 500）、`offset` |
+| `GET /api/events` | 事件清單 | `status`、`type`、`batch_id`、`include_superseded`、`limit`（1–1000，預設 200）、`offset` |
 | `GET /api/events/{event_id}`（擴充） | 事件明細：判定依據、關聯紀錄與原始訊息、軌跡片段、稽核紀錄 | |
 | `POST /api/events/{event_id}/disposition` | 寫入人工處置與稽核紀錄（成功回 201） | JSON：`status`、`expected_status`、`operator_role`、`note` |
 | `GET /api/stations` | 感測站狀態與心跳 | |
 | `GET /api/models` | 模型版本與推論統計 | |
 | `GET /api/dashboard/summary` | 即時計算的總覽指標 | |
-| `GET /api/quarantine`（擴充） | 隔離資料、原因與原始訊息 | `batch_id`、`limit`、`offset` |
+| `GET /api/quarantine`（擴充） | 隔離資料、原因與原始訊息 | `batch_id`、`limit`（1–500，預設 100）、`offset` |
 
 事件資料含 `station_id`（僅 `station_degraded` 事件有值，其 `mmsi` 為 `null`）；`lat`、`lon` 可能為 `null`（站台未列於座標設定時）。
 
 `from`、`to` 為含時區的 ISO 8601 時間，兩端皆含。`stage` 可為 `normalize`、`dedupe_validate`、`enrich_correlate`、`serve`；省略時依序執行這四個階段，指定單一階段時，回應的 `stale_stages` 列出之後必須接著重跑的階段。
+
+列舉值：
+
+- `operator_role`：`duty_operator`（值班操作員）、`data_engineer`（資料工程師）、`system_admin`（系統管理員）。
+- `correlation_status`：`matched`（已關聯到 AIS）、`unmatched`（未關聯）。
+- 處置的 `status`：`confirmed`、`false_positive`、`monitoring`；`expected_status` 另可為 `pending`。
+
+`POST /api/pipeline/run` 與處置請求含未定義的欄位時回 422 `invalid_request`。
+
+### 處置範例
+
+事件資料為合成資料。處置會寫入只能新增的稽核紀錄；`expected_status` 填查詢到的目前狀態。
+
+```bash
+# 1. 取得一筆待確認事件的 event_id
+curl 'http://localhost:8080/api/events?status=pending&limit=1'
+
+# 2. 寫入處置
+curl -H 'Content-Type: application/json' \
+  -d '{"status":"confirmed","expected_status":"pending","operator_role":"duty_operator","note":"合成資料示範"}' \
+  http://localhost:8080/api/events/<event_id>/disposition
+```
+
+### 回應筆數上限
+
+清單回應的 `total` 是符合條件的總筆數。
+
+- `GET /api/vessels`：超過 `limit` 的船舶以 `offset` 取得。
+- `GET /api/vessels/{mmsi}/track`：`total` 為時間範圍內的總點數；超量時保留最新的點。沒有 `offset`，較舊的點以 `from`、`to` 縮小時間範圍取得。
+- `GET /api/events/{event_id}`：
+  - `correlations` 至多 200 筆（事件主體優先，其餘依時間由早到晚），總數在 `correlations_total`。
+  - `ais_gap` 事件的 `details.evidence` 至多 199 筆，總數在 `details.evidence_total`。
+  - `dispositions` 全數回傳，但只有最新 20 筆附證據快照 `evidence_json`；較舊者該欄為 `null` 且 `evidence_json_omitted` 為 `true`，`evidence_changed` 仍照常比對。
+
+已知限制：超出上限的關聯紀錄與佐證不在 `correlations` 與 `details.evidence` 中，其原始訊息原文也無法查看。事件有處置紀錄時，最新 20 筆的證據快照仍列出處置當下的這些項目（不含原文）；更早的快照仍保存在資料庫，但無法經 API 或工作台讀取。單一快照收錄全部關聯，大小仍隨關聯筆數成長。
+
+### 服務限制與逾時
+
+- 上傳：上限 50 MiB，每個 `api` 行程同時只接收一個；讀完上傳內容的期限 60 秒。經 `web` 時，nginx 先收完整個內容才轉給 `api`，這 60 秒只涵蓋 nginx 到 `api` 的傳送；直接連 `api`（或經前端開發伺服器）時則涵蓋呼叫端的整個上傳。
+- 資料庫連線：每個 `api` 行程至多同時使用 20 個請求連線，超出的請求排隊等待。
+- PostgreSQL：API 請求的語句期限 30 秒、鎖等待期限 10 秒；匯入與管線執行不限語句時間，鎖等待期限仍適用。建立連線期限 5 秒（資料庫網址或 `PG*` 環境變數有指定時以指定值為準）。SQLite 沒有語句期限，鎖等待 5 秒。
+- `web`：連到 `api` 的期限 5 秒，等待回應的期限 300 秒。超過 300 秒時回 504 `upstream_timeout`，但管線可能仍在執行並完成；重跑前先查看執行紀錄（資料管線頁或 `GET /api/pipeline/runs`）。尚未結束的階段不會出現在紀錄中，因此執行中的紀錄也可能顯示為成功；完整執行須看到 `serve` 才算完成。仍在執行時再送出會回 409 `pipeline_busy`。
+
+上傳的大小上限與期限、連線數上限，以及 PostgreSQL 的語句與鎖等待期限，設定於 [apps/api/config/service.toml](apps/api/config/service.toml)。
 
 ### 錯誤格式
 
@@ -203,9 +270,10 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 
 | HTTP 狀態 | `code` |
 |---|---|
-| 400 | `host_not_allowed`（見[網路開放範圍](#網路開放範圍)） |
+| 400 | `host_not_allowed`（見[網路開放範圍](#網路開放範圍)）、`upload_incomplete`（上傳途中連線中斷，批次未匯入；通常只在不經 `web`、直接連 `api` 時發生，呼叫端多半收不到此回應） |
 | 404 | `not_found`、`batch_not_found`、`vessel_not_found`、`event_not_found` |
 | 405 | `method_not_allowed` |
+| 408 | `upload_timeout` |
 | 409 | `pipeline_busy`、`stage_prerequisite`、`event_status_conflict`、`event_not_current` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
@@ -214,20 +282,22 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 | 502、503、504 | `upstream_unavailable`、`database_unavailable`、`upstream_timeout` |
 | 其他 HTTP 錯誤 | `http_error` |
 
-`GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；或持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](#升級既有資料庫)）。503 `database_unavailable` 除了無法連線資料庫，也可能是 SQLite 鎖等待逾時（資料庫忙碌），稍後重送即可。
+`GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；或持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](#升級既有資料庫)）。503 `database_unavailable` 除了無法連線資料庫，也可能是資料庫忙碌：SQLite 鎖等待逾時，或 PostgreSQL 的鎖等待、語句逾時，稍後重送即可（重複上傳與重跑不會產生重複紀錄）。管線各階段分別提交，`POST /api/pipeline/run` 回 503 時較早的階段可能已經寫入。
 
-同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。使用 SQLite 時這個鎖只在單一行程內有效（例如命令列與 API 同時執行時不會互相回報忙碌）。管線在請求內同步執行，回應時即已完成。
+同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。另一個批次仍在上傳或匯入中時，新的匯入請求同樣回 409 `pipeline_busy`。使用 SQLite 時這個鎖只在單一行程內有效（例如命令列與 API 同時執行時不會互相回報忙碌）。管線在請求內同步執行，回應時即已完成。
 
 ## 工作台
 
 全部頁面都標示「合成資料」。
 
 - **態勢總覽**（`#/overview`，首頁）：監測船舶數、待確認事件、感測站健康與資料品質分數等指標卡、事件趨勢圖，以及待處理事件的快速跳轉。
-- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。地圖只載入最新的 500 筆 RF 偵測；尚未完成關聯的偵測顯示為「尚未關聯」。座標完全相同的事件（例如同一站台的多次異常）圖示會環狀散開。（`#/map`）
-- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成（僅比對到 AIS 的 RF-AIS 關聯有）、AIS 軌跡片段（`dark_target` 與 `station_degraded` 事件沒有）與稽核軌跡。（`#/events`）
-- **資料管線**（`#/pipeline`）：批次清單、各階段筆數與耗時、品質報告對帳結果、`quarantine` 隔離資料檢視，以及單階段重跑。
+- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。地圖只載入最新的 500 筆 RF 偵測與最新的 1000 筆事件；尚未完成關聯的偵測顯示為「尚未關聯」。座標完全相同的事件（例如同一站台的多次異常）圖示會環狀散開。船舶依 MMSI 排序至多顯示 5000 艘，單一航跡至多最新 5000 點，超出時畫面會註明。（`#/map`）
+- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成（僅比對到 AIS 的 RF-AIS 關聯有）、AIS 軌跡片段（`dark_target` 與 `station_degraded` 事件沒有）與稽核軌跡（含處置當下的證據快照與是否已變更）。（`#/events`）
+- **資料管線**（`#/pipeline`）：批次清單、各階段筆數與耗時、品質報告對帳結果、`quarantine` 隔離資料檢視，以及單階段重跑。可手動重新載入；品質報告、隔離資料與執行紀錄載入失敗時可分別重試。
 - **系統狀態**（`#/system`）：感測站心跳與時鐘偏移、模型版本與推論統計，以及合成資料的評估報告（precision／recall）。
 - **示範角色**：頁首可切換值班操作員、資料工程師、系統管理員。角色只會記錄在稽核紀錄中，不是權限控管；系統沒有帳號與登入，請勿對外公開服務。預設只接受本機連線，開放區網前請先閱讀[網路開放範圍](#網路開放範圍)的警告。
+
+頁面顯示發生錯誤時，頁首導覽仍可使用，可重試或改看其他頁面。
 
 地圖底圖的圖磚取自 OpenStreetMap，需要瀏覽器能連上網際網路；圖磚無法載入時改顯示經緯度格線。
 
@@ -238,6 +308,9 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 - 已失效（非現行）的事件不可處置。
 - 每次處置與狀態變更在同一交易寫入稽核表，稽核紀錄只能新增，不可修改或刪除。備註上限 1000 字。
 - 管線重跑後，事件狀態與稽核紀錄保留。
+- 每筆處置在同一交易保存寫入當下的事件證據快照（事件欄位、判定依據、全部關聯紀錄、相關紀錄的時間與座標、軌跡片段）。事件明細將快照與現行證據比對，回傳 `evidence_changed`；工作台顯示「處置後證據已變更」或「證據未變更」，並可展開快照。
+- 加入快照功能之前寫入的處置沒有快照（`evidence_json` 與 `evidence_changed` 為 `null`），也不事後回填。快照格式版本無法辨識時，`evidence_changed` 同樣為 `null`。
+- 已知限制：從開啟明細到送出處置之間若管線重跑，系統不會偵測。送出時只檢查事件仍為現行且狀態等於 `expected_status`，快照保存的是寫入當下的證據，未必是操作員看到的內容。
 - 送出處置後若收到 502、504、500 `internal_error`、無法解讀的回應或連線中斷，**結果不明**：處置可能已經寫入。工作台會重新載入，並在處置表單顯示訊息（沒有表單可接收時，例如已切換事件或頁面，改以通知顯示）；請先查看稽核軌跡，再決定是否重送。
 
 ## 指標定義（API）
@@ -260,6 +333,7 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 - 上述情況會讓內容重疊批次的評估報告低估 precision 或 recall：對帳檔只有一次中斷，評分卻可能計入兩個事件，多出者算誤報；若兩個事件各自的時間重疊都不足，還會算漏報。
 - 跨批次延續時，事件的起始時間與持續時間自本批次的第一筆異常心跳起算，異常心跳數等筆數則涵蓋本批次可見的整段期間。
 - 感測站座標是合成的設定值，不代表任何真實地點；未列於設定的站台，其事件出現在事件清單但不會畫在地圖上。
+- 主機 CPU 超過約 150 個時，`web` 的 nginx 依 CPU 數啟動的 worker 可能超出 256 MiB 記憶體上限（推估值，未實測）。
 - 頁面與 `GET /api/evaluation/report` 的評估只涵蓋一個批次；是否通過多種子門檻以 `python -m eval.run` 為準。
 
 ## 資料管線與品質報告
@@ -294,6 +368,8 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 
 階段順序為 `landing` → `normalize` → `dedupe_validate` → `enrich_correlate` → `serve`。重跑某一階段後，其後各階段的結果即過期，必須依上述順序接著重跑（例如重跑 `normalize` 後，依序重跑 `dedupe_validate`、`enrich_correlate`、`serve`）。`landing` 只增不改，重跑不影響下游。
 
+每個階段的資料與其成功紀錄在同一交易提交：紀錄寫不進去時，該階段的資料一併回滾；已完成的先前階段保留。`serve` 會移除已沒有任何有效定位的船舶（例如重跑後定位全數移入 `quarantine`）；重跑到 `serve` 之前，船舶清單仍列出舊資料，但其軌跡查詢回 404 `vessel_not_found`。
+
 `run` 與 `report` 的結束代碼如下；`stage` 只會回傳 0 或 2。
 
 | 代碼 | 意義 |
@@ -321,12 +397,27 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 
 每個來源須滿足 `received = duplicate + valid + quarantined`。`received` 與 `unique` 比對筆數；其餘對帳指標須筆數與成員（內容雜湊）皆相同。
 
+`time_corrected` 另外要求套用的偏移量是對帳檔注入給該站台的偏移量。偏移量不符的訊息同時列在「缺少」與「多出」（樣本各最多 10 筆），因此同一雜湊兩邊都出現代表校正量錯誤。同一站台注入多個偏移量時，套用到另一期間的值不會被偵測出來；對帳檔沒有 `injections.clock_offset` 時略過這項檢查。
+
 ### 尚未偵測的情況
 
 - 停止回報前的異常心跳不足門檻筆數（含完全沒有）的站台靜默。
 - 跨越兩個內容不重疊批次檔的 AIS 空窗或候選事件。
 - 批次結束時仍未恢復的 AIS 空窗。
 - 落在某艘船關聯距離門檻內（且時間窗內有該船 AIS）的無 AIS 目標：偵測會關聯到該船。
+
+### RF-AIS 關聯規則
+
+- AIS 定位在時間窗（±120 秒）內，依航速、航向推算到偵測時刻後，距偵測點不超過關聯距離門檻（150 公尺加 1.5 倍定位不確定度）的船舶才是候選。
+- 同一艘船有多筆符合時，取空間分數與時間分數加權（權重 0.40 與 0.15）最高的一筆，不只看距離；同分時依序取時間差、距離較小者。信心值以該筆計算，多艘候選取信心值最高者。
+- 指紋歷史由同指紋的其他偵測投票（各投給距離最近的候選船，不含自己）。只有得票最多的船唯一、總票數至少 2 且其占比至少 0.5，才視為指紋指向該船；同票時不指向任何船。信心值的指紋分數仍依各船得票占比計算。
+- 已知限制：沒有指紋的偵測，距離門檻內有多艘船時只能依距離與時間判定，可能關聯到錯誤的船。
+
+以上數值在 [apps/api/config/pipeline.toml](apps/api/config/pipeline.toml) 的 `[correlation]`。權重、中性分數、占比與信心門檻須介於 0 與 1（權重合計 1，中等級門檻不高於高等級門檻），否則無法載入設定。
+
+### `implausible_jump` 判定規則
+
+同一 MMSI 相鄰兩筆定位的推估航速超過船型上限的 3 倍，即為跳變。兩筆時間相同時算不出航速，相距超過 `same_time_tolerance_m`（500 公尺，經驗值）同樣視為跳變，事件沒有推估航速。跳變後 1 小時內回到原軌跡不另計一次。`same_time_tolerance_m` 與倍率 `jump_speed_factor` 在 [apps/api/config/pipeline.toml](apps/api/config/pipeline.toml) 的 `[enrichment]`。
 
 ### `station_degraded` 判定規則
 
@@ -336,7 +427,7 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 
 AIS 空窗超過 30 分鐘且至少有 1 筆 RF 佐證才提出事件。偵測時間須落在空窗之內，且未關聯到他船；另須符合下列其中一種：
 
-- **指紋佐證**：指紋歷史指向該船，且偵測位置滿足任一條件：
+- **指紋佐證**：指紋歷史指向該船（見[RF-AIS 關聯規則](#rf-ais-關聯規則)；同票的偵測兩種佐證都不成立），且偵測位置滿足任一條件：
   - 與空窗兩端連線上的推算位置相距不超過 `gap_nearby_m`（5000 公尺）；
   - 由空窗兩端都到得了：與每一端的距離，不超過「航速 × 與該端的時間差」加上該偵測的關聯距離門檻。航速取船型上限與空窗兩端推估航速中較大者。
 - **鄰近佐證**：偵測沒有指紋、未關聯到任何船舶，且距推算位置不超過 `gap_nearby_m`。
@@ -346,9 +437,15 @@ AIS 空窗超過 30 分鐘且至少有 1 筆 RF 佐證才提出事件。偵測�
 - 事件時間（時鐘校正後）比接收時間晚超過 `future_tolerance_s`（120 秒）的訊息，以 `future_timestamp` 移入 `quarantine`。心跳以自身回報的偏移量校正後判定。
 - 心跳的 `clock_offset_ms` 絕對值超過 `clock_offset_max_ms`（3600000，即 1 小時）時隔離。
 - 已隔離的心跳不會用來校正任何訊息。
-- 時鐘快超過 120 秒的站台，在它第一筆有效心跳之前（依回報時間）的訊息沒有可用的校正量，晚於接收時間超過 120 秒者會被隔離；之後的訊息依心跳回報的偏移量校正。心跳扣除自身回報的偏移量後仍晚於接收時間超過 120 秒時，心跳本身也會被隔離。
+- 訊息套用同一站台回報時間不晚於它的最近一筆有效心跳的偏移量。時鐘快超過 120 秒的站台，在第一筆有效心跳之前（依回報時間）且晚於接收時間超過 120 秒的訊息會被隔離。心跳扣除自身回報的偏移量後仍晚於接收時間超過 120 秒時，心跳本身也會被隔離。
 
 兩個門檻皆為經驗值，在 [apps/api/config/pipeline.toml](apps/api/config/pipeline.toml) 的 `[validation]`。
+
+時鐘校正的已知限制：
+
+- 偏移在兩筆心跳之間才開始時，下一筆心跳之前的訊息仍沿用前一筆的偏移量，新的偏移沒有被校正。
+- 站台時鐘重設（往回撥）後，回報時間與重設前重疊，訊息可能套用重設前的舊心跳。
+- 第一筆有效心跳之前（依回報時間）的訊息沒有可用的校正量，事件時間保留站台時鐘的誤差，時鐘慢的站台同樣如此。
 
 ## 事件偵測評估
 
@@ -406,7 +503,7 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
 
 ### 量測結果（合成資料）
 
-`python -m eval.run` 的結果為通過。模型 `rule-baseline 1.0+0423ba5a`（特徵版本 `rf-features-1`），種子 505、101、202、303、404，門檻 precision ≥ 0.8、recall ≥ 0.8、`ais_gap` 與 `station_degraded` 時間重疊 ≥ 0.5。模擬器版本以種子 42 原始批次的 SHA-256 識別（`454c3aca1e92baf73a5924c9d061e560c617322b9512360e7f5a8228b37baa9e`，由 [apps/simulator/tests/test_simulator.py](apps/simulator/tests/test_simulator.py) 固定）。
+`python -m eval.run` 的結果為通過。模型 `rule-baseline 1.0+0423ba5a`（特徵版本 `rf-features-2`），種子 505、101、202、303、404，門檻 precision ≥ 0.8、recall ≥ 0.8、`ais_gap` 與 `station_degraded` 時間重疊 ≥ 0.5。模擬器版本以種子 42 原始批次的 SHA-256 識別（`454c3aca1e92baf73a5924c9d061e560c617322b9512360e7f5a8228b37baa9e`，由 [apps/simulator/tests/test_simulator.py](apps/simulator/tests/test_simulator.py) 固定）。
 
 五個種子的彙總：
 
@@ -449,7 +546,7 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
   - `reconcile`：`apps/api/tests/test_reconcile.py`。
   - `simulator-eval`：`apps/simulator` 與 `eval` 的測試，並執行 `python -m eval.run` 多種子關卡。
 - `frontend`：型別檢查、測試與建置。
-- `images`：在 3 分鐘上限內執行 `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件出現，確認該批次對帳結果為 `matched` 且首頁可開啟，`demo-data` 以非零代碼結束時立即失敗；接著以 [.github/scripts/check-network-boundary.sh](.github/scripts/check-network-boundary.sh)（上限 2 分鐘）檢查同一套系統：只有 `web` 發布埠且僅在 `127.0.0.1`、`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限，以及 `web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`。之後執行 `docker compose build`。失敗時印出 Compose 日誌。
+- `images`：在 3 分鐘上限內執行 `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件出現，確認該批次對帳結果為 `matched` 且首頁可開啟，`demo-data` 以非零代碼結束時立即失敗；接著以 [.github/scripts/check-network-boundary.sh](.github/scripts/check-network-boundary.sh)（上限 2 分鐘）檢查同一套系統：只有 `web` 發布埠且僅在 `127.0.0.1`、`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限，以及 `web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`；同時檢查各容器設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`，以及 `web` 在處理請求時解析 `api`。之後執行 `docker compose build`。失敗時印出 Compose 日誌。
 
 ## 不使用 Docker 啟動
 
@@ -467,9 +564,11 @@ npm --prefix apps/web run dev
 
 開啟前端開發伺服器顯示的網址（預設 <http://localhost:5173>）。匯入資料的 `curl` 指令與上文相同，將 `http://localhost:8080` 改為 `http://127.0.0.1:8000`。
 
+API 的互動式文件在 <http://127.0.0.1:8000/docs>（介面資源由外部 CDN 載入，需要能連上網際網路）。以 Docker 啟動時 `api` 不發布埠，`web` 也不代理此路徑。
+
 ## 不使用 Docker 執行測試
 
-需要 [uv](https://docs.astral.sh/uv/)（Python 3.12）與 Node.js（`^20.19.0` 或 `>=22.12.0`；容器與 CI 使用 24）。
+需要 [uv](https://docs.astral.sh/uv/)（Python 3.12）與 Node.js（`^20.19.0`、`^22.13.0` 或 `>=24`；容器與 CI 使用 24）。
 
 ```bash
 # 後端測試（未設定 TEST_DATABASE_URL 時，PostgreSQL 案例會略過）
