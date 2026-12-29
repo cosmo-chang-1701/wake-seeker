@@ -4,6 +4,7 @@ import { fetchQuarantine } from "../../api/client";
 import type { QuarantineReason } from "../../api/types";
 import { useApiData } from "../../api/useApiData";
 import { formatTime, MESSAGE_SOURCE_LABELS } from "../../labels";
+import { SectionError } from "./SectionError";
 
 const PAGE_SIZE = 50;
 
@@ -30,7 +31,7 @@ interface QuarantineSectionProps {
 
 export function QuarantineSection({ batchId, revision }: QuarantineSectionProps) {
   const [offset, setOffset] = useState(0);
-  const { data, error, loading } = useApiData(`${batchId}:${revision}:${offset}`, (signal) =>
+  const { data, error, loading, reload } = useApiData(`${batchId}:${revision}:${offset}`, (signal) =>
     fetchQuarantine({ batch_id: batchId, limit: PAGE_SIZE, offset }, signal),
   );
   // 重跑後總數可能變少，停留在超出範圍的頁面會看似沒有資料
@@ -39,10 +40,12 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
   }
 
   return (
-    <section className="pipeline-section" aria-label="隔離資料">
+    <section className="pipeline-section" aria-label="隔離資料" tabIndex={-1}>
       <h3>隔離資料</h3>
       {loading && <p role="status">隔離資料載入中…</p>}
-      {error !== null && <p role="alert">無法載入隔離資料：{error.message}</p>}
+      {error !== null && (
+        <SectionError subject="隔離資料" message={error.message} onRetry={reload} />
+      )}
       {data !== null && <p>共 {data.total} 筆</p>}
       {data !== null && data.items.length > 0 && (
         <div className="table-scroll">
