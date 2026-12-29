@@ -62,7 +62,7 @@ export function EventTypeDetails({ details }: { details: EventDetails }) {
             <dd>{formatNumber(details.threshold_s / 60, "分鐘")}</dd>
           </dl>
           <table className="event-table">
-            <caption>中斷期間的 RF 偵測</caption>
+            <caption>中斷期間採認為佐證的 RF 偵測</caption>
             <thead>
               <tr>
                 <th scope="col">偵測編號</th>

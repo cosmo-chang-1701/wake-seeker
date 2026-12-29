@@ -25,6 +25,24 @@ from api.schemas.events import (
 _SUMMARY_COLUMNS = ", ".join(EventSummary.model_fields)
 _DETAILS: TypeAdapter[EventDetails] = TypeAdapter(EventDetails)
 
+# 以下三項限制事件明細的回應大小，皆為經驗值：僅限制回傳內容，儲存的資料、
+# 處置當下的證據快照與 evidence_changed 的比對範圍都不受影響
+# 回傳的關聯紀錄上限；每筆最多附帶兩份原始紀錄的原文
+_MAX_CORRELATIONS = 200
+# ais_gap 判定依據所列的佐證上限。事件主體占一筆關聯紀錄，扣除後在管線完整執行後，
+# 清單上的每個 raw_id 都有對應的關聯紀錄可看（兩者同依事件時間與 raw_id 排序）
+_MAX_GAP_EVIDENCE = _MAX_CORRELATIONS - 1
+# 附上證據快照的處置筆數（由新到舊），處置紀錄本身全數回傳。這裡只限制份數：每份快照
+# 收錄全部關聯，大小仍隨關聯筆數成長
+_MAX_DISPOSITION_SNAPSHOTS = 20
+
+_LINKED_CORRELATIONS = (
+    " FROM event_correlations l"
+    " JOIN correlations c ON c.correlation_id = l.correlation_id"
+    " JOIN normalized_messages n ON n.raw_id = c.anchor_raw_id"
+    " WHERE l.event_id = ?"
+)
+
 # 快照格式版本。任何鍵的增刪、更名或語意改變都須遞增，並保留舊版的建構方式才能比對舊紀錄；
 # 不認得的版本一律視為無法比對，避免把格式差異誤報為證據變更。
 # 鍵一律逐一列出，不沿用資料表或 details_json 的全部內容，內部欄位異動才不會悄悄改變格式
@@ -159,14 +177,26 @@ def get_event_detail(database: Database, event_id: str) -> EventDetail | None:
         return EventDetail.model_validate(
             {
                 **event,
-                "details": _DETAILS.validate_python({**details, "kind": event["event_type"]}),
+                "details": _response_details(event["event_type"], details),
                 "track_fragment": _track_fragment(
                     database, event["event_type"], event["anchor_raw_id"], details
                 ),
                 "correlations": _correlations(database, event_id),
+                "correlations_total": _count_correlations(database, event_id),
                 "dispositions": _dispositions(database, event_id),
             }
         )
+
+
+def _response_details(event_type: str, details: dict[str, Any]) -> EventDetails:
+    if event_type == "ais_gap":
+        evidence = details["evidence"]
+        details = {
+            **details,
+            "evidence": evidence[:_MAX_GAP_EVIDENCE],
+            "evidence_total": len(evidence),
+        }
+    return _DETAILS.validate_python({**details, "kind": event_type})
 
 
 def _track_sides(
@@ -201,21 +231,25 @@ def _track_fragment(
     return [TrackFragmentPoint.model_validate({**r, "side": sides[r["raw_id"]]}) for r in rows]
 
 
+def _count_correlations(database: Database, event_id: str) -> int:
+    rows = database.fetch_all(f"SELECT COUNT(*) AS total{_LINKED_CORRELATIONS}", (event_id,))
+    return int(rows[0]["total"])
+
+
 def _correlations(database: Database, event_id: str) -> list[CorrelationEvidence]:
+    """事件主體排最前，超量時被省略的必定是時間較晚的佐證。"""
     rows = database.fetch_all(
         "SELECT l.role, c.correlation_id, c.kind, c.status, c.mmsi, c.candidate_count,"
         " c.time_delta_ms, c.distance_m, c.gate_m, c.confidence, c.confidence_level,"
         " c.components_json, c.fingerprint_mmsi, c.fingerprint_support, c.fingerprint_share,"
         " c.is_current, c.anchor_raw_id, c.matched_raw_id"
-        " FROM event_correlations l"
-        " JOIN correlations c ON c.correlation_id = l.correlation_id"
-        " JOIN normalized_messages n ON n.raw_id = c.anchor_raw_id"
-        " WHERE l.event_id = ?"
+        f"{_LINKED_CORRELATIONS}"
         " ORDER BY CASE l.role WHEN 'subject' THEN 0 ELSE 1 END,"
-        " n.event_time_ms, c.correlation_id",
-        (event_id,),
+        " n.event_time_ms, c.correlation_id LIMIT ?",
+        (event_id, _MAX_CORRELATIONS),
     )
-    traces = _traces(database, event_id)
+    linked = {row[key] for row in rows for key in ("anchor_raw_id", "matched_raw_id")}
+    traces = _traces(database, sorted(linked - {None}))
     return [
         CorrelationEvidence.model_validate(
             {
@@ -238,12 +272,14 @@ def _components(components_json: str) -> list[ScoreComponent]:
     ]
 
 
-def _traces(database: Database, event_id: str) -> dict[str, RecordTrace]:
-    """一次取回事件全部關聯紀錄的原文；以子查詢篩選，佐證筆數多時不受參數上限限制。"""
-    linked = (
-        "SELECT c.{column} FROM event_correlations l"
-        " JOIN correlations c ON c.correlation_id = l.correlation_id WHERE l.event_id = ?"
-    )
+def _traces(database: Database, raw_ids: list[str]) -> dict[str, RecordTrace]:
+    """一次取回回傳中關聯紀錄的原文。
+
+    raw_ids 至多為 _MAX_CORRELATIONS 的兩倍，遠低於兩種方言的參數上限。
+    """
+    # PostgreSQL 不接受空的 IN ()
+    if not raw_ids:
+        return {}
     # 型別表的列可能已移入隔離區，故以 LEFT JOIN 取座標
     rows = database.fetch_all(
         "SELECT n.raw_id, r.batch_id, r.source, r.content_hash, r.received_at,"
@@ -255,9 +291,8 @@ def _traces(database: Database, event_id: str) -> dict[str, RecordTrace]:
         " JOIN raw_messages r ON r.raw_id = n.raw_id"
         " LEFT JOIN ais_positions a ON a.raw_id = n.raw_id"
         " LEFT JOIN rf_detections d ON d.raw_id = n.raw_id"
-        f" WHERE n.raw_id IN ({linked.format(column='anchor_raw_id')}"
-        f" UNION {linked.format(column='matched_raw_id')})",
-        (event_id, event_id),
+        f" WHERE n.raw_id IN ({', '.join('?' for _ in raw_ids)})",
+        raw_ids,
     )
     return {row["raw_id"]: RecordTrace.model_validate(row) for row in rows}
 
@@ -413,12 +448,22 @@ def _dispositions(database: Database, event_id: str) -> list[DispositionRecord]:
     if not rows:
         return []
     current = json.loads(current_evidence(database, event_id))
-    return [
-        DispositionRecord.model_validate(
-            {**row, "evidence_changed": _evidence_changed(row["evidence_json"], current)}
-        )
-        for row in rows
-    ]
+    return [_disposition(row, age, current) for age, row in enumerate(rows)]
+
+
+def _disposition(row: dict[str, Any], age: int, current: dict[str, Any]) -> DispositionRecord:
+    """age 為由新到舊的序位。比對一律使用儲存的快照，與回應是否附上無關。"""
+    stored: str | None = row["evidence_json"]
+    # 本來就沒有快照的舊紀錄不可標為省略，否則會讓人以為有快照可查
+    omitted = stored is not None and age >= _MAX_DISPOSITION_SNAPSHOTS
+    return DispositionRecord.model_validate(
+        {
+            **row,
+            "evidence_json": None if omitted else stored,
+            "evidence_json_omitted": omitted,
+            "evidence_changed": _evidence_changed(stored, current),
+        }
+    )
 
 
 def _evidence_changed(stored: str | None, current: dict[str, Any]) -> bool | None:

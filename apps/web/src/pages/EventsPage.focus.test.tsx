@@ -29,9 +29,16 @@ function summary(eventId: string): EventSummary {
 function detail(eventId: string): EventDetail {
   return {
     ...summary(eventId),
-    details: { kind: "ais_gap", duration_s: 900, threshold_s: 600, evidence: [] },
+    details: {
+      kind: "ais_gap",
+      duration_s: 900,
+      threshold_s: 600,
+      evidence: [],
+      evidence_total: 0,
+    },
     track_fragment: [],
     correlations: [],
+    correlations_total: 0,
     dispositions: [],
   };
 }

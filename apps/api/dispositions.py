@@ -70,6 +70,7 @@ def _insert_record(
         disposed_at=now_text(),
         # 與狀態變更同一交易讀取，快照即為寫入這筆紀錄時的證據
         evidence_json=current_evidence(database, event_id),
+        evidence_json_omitted=False,
         evidence_changed=False,
     )
     rows = database.fetch_all(

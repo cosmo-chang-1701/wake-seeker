@@ -55,6 +55,8 @@ class AisGapDetails(BaseModel):
     duration_s: float
     threshold_s: float
     evidence: list[GapEvidence]
+    # 佐證總筆數；大於 evidence 長度時，僅回傳前段
+    evidence_total: int
 
 
 class ImplausibleJumpDetails(BaseModel):
@@ -148,15 +150,19 @@ class DispositionRecord(BaseModel):
     operator_role: OperatorRole
     note: str
     disposed_at: str
-    # 處置當下的事件證據；null 表示紀錄早於證據快照功能
+    # 處置當下的事件證據；null 表示紀錄早於證據快照功能，或本回應未附上（見下一欄）
     evidence_json: str | None
+    # true 表示快照仍保存在稽核紀錄中，只是明細回應僅附最新幾筆處置的快照
+    evidence_json_omitted: bool
     # 讀取時與現行證據比對而得；沒有快照或快照格式版本無法辨識時為 null
     evidence_changed: bool | None
 
 
-# evidence_changed 於讀取時計算，稽核表沒有這一欄
+# evidence_changed 與 evidence_json_omitted 於讀取時決定，稽核表沒有這兩欄
 DISPOSITION_COLUMNS = tuple(
-    name for name in DispositionRecord.model_fields if name != "evidence_changed"
+    name
+    for name in DispositionRecord.model_fields
+    if name not in ("evidence_changed", "evidence_json_omitted")
 )
 
 
@@ -164,6 +170,8 @@ class EventDetail(EventSummary):
     details: EventDetails
     track_fragment: list[TrackFragmentPoint]
     correlations: list[CorrelationEvidence]
+    # 事件的關聯紀錄總筆數；大於 correlations 長度時，僅回傳事件主體與最早的部分
+    correlations_total: int
     dispositions: list[DispositionRecord]
 
 

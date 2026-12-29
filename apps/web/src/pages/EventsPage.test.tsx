@@ -85,6 +85,7 @@ const darkTarget: EventDetail = {
   },
   track_fragment: [],
   correlations: [unmatched],
+  correlations_total: 1,
   dispositions: [],
 };
 
@@ -116,6 +117,7 @@ function record(server: Server, request: DispositionRequest) {
     note: request.note,
     disposed_at: "2026-01-01T01:00:00Z",
     evidence_json: '{"version":1}',
+    evidence_json_omitted: false,
     evidence_changed: false,
   };
   server.detail = { ...server.detail, status: request.status, dispositions: [disposition] };
@@ -471,6 +473,7 @@ describe("處置依據", () => {
     note: "",
     disposed_at: "2026-01-01T01:00:00Z",
     evidence_json: snapshot,
+    evidence_json_omitted: false,
     evidence_changed: false,
   };
 
@@ -513,6 +516,26 @@ describe("處置依據", () => {
     expect(within(audit).queryByText("處置當下的證據快照")).toBeNull();
   });
 
+  it.each([
+    ["證據已變更", true, changedLabel],
+    ["快照版本無法辨識", null, "快照格式無法比對是否變更"],
+  ])("未附上快照（%s）：仍顯示比對結果與快照去向", async (_name, evidence_changed, label) => {
+    const { audit } = await openAudit({
+      evidence_json: null,
+      evidence_json_omitted: true,
+      evidence_changed,
+    });
+
+    expect(statusLabels.filter((text) => within(audit).queryByText(text) !== null)).toEqual([
+      label,
+    ]);
+    expect(
+      within(audit).getByText(/目前無法在工作台檢視；快照仍保存於稽核紀錄，並未刪除/),
+    ).toBeDefined();
+    expect(within(audit).queryByText("未保存處置當下的證據")).toBeNull();
+    expect(within(audit).queryByText("處置當下的證據快照")).toBeNull();
+  });
+
   it("重跑後不再成立的事件標示現行資料已不支持", async () => {
     const { panel, audit } = await openAudit({ evidence_changed: true }, false);
 
@@ -522,6 +545,27 @@ describe("處置依據", () => {
 });
 
 describe("事件明細", () => {
+  it("關聯紀錄與佐證超量時顯示回傳筆數與總數", async () => {
+    startServer({
+      ...darkTarget,
+      event_type: "ais_gap",
+      details: {
+        kind: "ais_gap",
+        duration_s: 2400,
+        threshold_s: 1800,
+        evidence: [{ raw_id: "raw-1", detection_id: "det-1", basis: "fingerprint" }],
+        evidence_total: 250,
+      },
+      correlations_total: 251,
+    });
+    const panel = await openDetail();
+
+    expect(
+      within(panel).getByText("採認為佐證的 RF 偵測共 250 筆，上表僅列出前 1 筆。"),
+    ).toBeDefined();
+    expect(within(panel).getByText(/關聯紀錄共 251 筆，僅回傳前 1 筆/)).toBeDefined();
+  });
+
   it("dark_target：無 AIS 候選、分類機率、原文以文字呈現", async () => {
     startServer();
     const panel = await openDetail();
@@ -530,6 +574,7 @@ describe("事件明細", () => {
     expect(within(panel).getByText("rule-baseline 1.0")).toBeDefined();
     expect(within(panel).getByText("<b>原文</b>")).toBeDefined();
     expect(within(panel).getByText("沒有相關的 AIS 軌跡片段。")).toBeDefined();
+    expect(within(panel).queryByText(/僅回傳前|僅列出前/)).toBeNull();
   });
 
   it("ais_gap：信心值組成與前後軌跡", async () => {
@@ -541,6 +586,7 @@ describe("事件明細", () => {
         duration_s: 2400,
         threshold_s: 1800,
         evidence: [{ raw_id: "raw-1", detection_id: "det-1", basis: "fingerprint" }],
+        evidence_total: 1,
       },
       track_fragment: [
         {
