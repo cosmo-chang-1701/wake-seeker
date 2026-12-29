@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 
 from api.db import Database
 from api.dependencies import get_database
@@ -14,9 +14,17 @@ from api.time_range import TimeRange, get_time_range
 
 router = APIRouter()
 
+# 單次回應的筆數上限，避免回應隨資料量無限成長；經驗值，與 /detections 一致。
+# 預設即上限，未指定 limit 的既有呼叫端在此筆數內拿到的資料不變
+_MAX_LIMIT = 5000
+# 超過 64 位元整數的位移量會讓資料庫驅動丟出例外
+_MAX_OFFSET = 2**63 - 1
+
+_Limit = Annotated[int, Query(ge=1, le=_MAX_LIMIT)]
+
 _SELECT_VESSELS = (
     "SELECT mmsi, ship_type, last_raw_id, batch_id, last_event_time, lat, lon, sog, cog"
-    " FROM vessels ORDER BY mmsi"
+    " FROM vessels ORDER BY mmsi LIMIT ? OFFSET ?"
 )
 # LEFT JOIN：衍生特徵階段尚未執行時，定位本身仍須顯示
 _SELECT_TRACK = (
@@ -31,9 +39,14 @@ _HAS_POSITION = "SELECT 1 AS found FROM ais_positions WHERE mmsi = ? LIMIT 1"
 @router.get("/vessels")
 def list_vessels(
     database: Annotated[Database, Depends(get_database, scope="function")],
+    limit: _Limit = _MAX_LIMIT,
+    offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,
 ) -> ItemList[Vessel]:
-    items = [Vessel(**row) for row in database.fetch_all(_SELECT_VESSELS)]
-    return ItemList[Vessel](items=items, total=len(items))
+    # total 與本頁內容須來自同一份資料
+    with database.snapshot():
+        total = database.fetch_all("SELECT COUNT(*) AS total FROM vessels")[0]["total"]
+        rows = database.fetch_all(_SELECT_VESSELS, (limit, offset))
+    return ItemList[Vessel](items=[Vessel(**row) for row in rows], total=total)
 
 
 @router.get("/vessels/{mmsi}/track")
@@ -41,21 +54,31 @@ def get_vessel_track(
     mmsi: Annotated[str, Path(pattern=r"^[0-9]{9}$")],
     time_range: Annotated[TimeRange, Depends(get_time_range)],
     database: Annotated[Database, Depends(get_database, scope="function")],
+    limit: _Limit = _MAX_LIMIT,
 ) -> VesselTrack:
-    # 軌跡與存在性檢查須看到同一份資料，避免重跑中途給出矛盾結果
+    # 軌跡、總數與存在性檢查須看到同一份資料，避免重跑中途給出矛盾結果
     with database.snapshot():
-        rows = _load_track(database, mmsi, time_range)
+        total, rows = _load_track(database, mmsi, time_range, limit)
         if not rows and not database.fetch_all(_HAS_POSITION, (mmsi,)):
             raise ApiError(404, "vessel_not_found", "找不到此船舶的定位資料")
-    return VesselTrack(mmsi=mmsi, points=build_track_points(rows))
+    return VesselTrack(mmsi=mmsi, points=build_track_points(rows), total=total)
 
 
-def _load_track(database: Database, mmsi: str, time_range: TimeRange) -> list[dict[str, Any]]:
+def _load_track(
+    database: Database, mmsi: str, time_range: TimeRange, limit: int
+) -> tuple[int, list[dict[str, Any]]]:
+    """回傳時間範圍內的總點數，以及其中最新的至多 limit 點（依時間由舊到新）。"""
     clauses, params = time_range.filters("p.event_time_ms")
-    where = " AND ".join(["p.mmsi = ?", *clauses])
-    return database.fetch_all(
-        f"{_SELECT_TRACK} WHERE {where} ORDER BY p.event_time_ms, p.raw_id", (mmsi, *params)
+    where = " WHERE " + " AND ".join(["p.mmsi = ?", *clauses])
+    counted = database.fetch_all(
+        f"SELECT COUNT(*) AS total FROM ais_positions p{where}", (mmsi, *params)
     )
+    # 超量時保留最新的點：由新到舊取 limit 筆，再反轉回時間順序
+    newest = database.fetch_all(
+        f"{_SELECT_TRACK}{where} ORDER BY p.event_time_ms DESC, p.raw_id DESC LIMIT ?",
+        (mmsi, *params, limit),
+    )
+    return counted[0]["total"], newest[::-1]
 
 
 def build_track_points(rows: Sequence[dict[str, Any]]) -> list[TrackPoint]:

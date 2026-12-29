@@ -99,7 +99,7 @@ def _payload(record: dict[str, Any], messages: list[RawMessage]) -> str:
                 "model_version",
             },
         ),
-        ("ais_gap", {"duration_s", "threshold_s", "evidence"}),
+        ("ais_gap", {"duration_s", "threshold_s", "evidence", "evidence_total"}),
         (
             "implausible_jump",
             {"implied_speed_kn", "speed_limit_kn", "distance_m", "elapsed_s"},
@@ -258,14 +258,12 @@ def test_detail_survives_positions_removed_from_typed_table(
     assert (removed["lat"], removed["raw_payload"]) == (None, _messages()[0].payload)
 
 
-def _dispose(client: TestClient, event_id: str) -> dict[str, Any]:
+def _dispose(
+    client: TestClient, event_id: str, status: str = "confirmed", expected: str = "pending"
+) -> dict[str, Any]:
     response = client.post(
         f"/api/events/{event_id}/disposition",
-        json={
-            "status": "confirmed",
-            "expected_status": "pending",
-            "operator_role": "duty_operator",
-        },
+        json={"status": status, "expected_status": expected, "operator_role": "duty_operator"},
     )
     assert response.status_code == 201, response.text
     return response.json()["disposition"]
@@ -481,7 +479,10 @@ def test_snapshot_v1_holds_what_the_operator_saw(
         k: seen[k] for k in _SNAPSHOT_EVENT_KEYS
     }
     assert set(snapshot["details"]) == _DETAIL_KEYS[event_type]
-    assert snapshot["details"] == {k: v for k, v in seen["details"].items() if k != "kind"}
+    # evidence_total 只是回應用的筆數，不屬於快照格式
+    assert snapshot["details"] == {
+        k: v for k, v in seen["details"].items() if k not in ("kind", "evidence_total")
+    }
 
     shown = {c["correlation_id"]: c for c in seen["correlations"]}
     assert sorted(link["correlation_id"] for link in snapshot["links"]) == sorted(shown)
@@ -583,3 +584,110 @@ def test_station_disposition_survives_pipeline_reruns(
     assert (detail["status"], detail["is_current"]) == ("monitoring", True)
     assert detail["dispositions"] == [record]
     assert table_counts(database) == counts
+
+
+def _crowded_gap(evidence: int) -> list[RawMessage]:
+    """一次中斷，佐證共 evidence 筆；另有 1 筆事件主體關聯。"""
+    later = [
+        _rf(
+            f"RF-{index}",
+            f"2026-01-01T00:{2 + index // 12:02d}:{index % 12 * 5:02d}Z",
+            fingerprint_id="FP-1",
+        )
+        for index in range(evidence - 3)
+    ]
+    return [*_messages(), *later]
+
+
+@pytest.mark.parametrize("evidence", [199, 200, 201])
+def test_detail_bounds_correlations_and_gap_evidence(
+    client: TestClient,
+    database: Database,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    evidence: int,
+) -> None:
+    batch = _load(database, tmp_path, _crowded_gap(evidence))
+    traced: list[str] = []
+    fetch_all = database.fetch_all
+
+    def spy(sql: str, params: Sequence[object] = ()) -> list[dict[str, Any]]:
+        rows = fetch_all(sql, params)
+        traced.extend(r["raw_id"] for r in rows if "raw_payload" in r)
+        return rows
+
+    monkeypatch.setattr(database, "fetch_all", spy)
+
+    detail = _detail(client, "ais_gap")
+
+    correlations = detail["correlations"]
+    total = evidence + 1
+    assert (len(correlations), detail["correlations_total"]) == (min(total, 200), total)
+    # 事件主體的時間最晚，仍須排在最前而不被省略
+    assert [c["role"] for c in correlations] == ["subject"] + ["evidence"] * (
+        len(correlations) - 1
+    )
+    times = [c["anchor"]["event_time"] for c in correlations[1:]]
+    assert times == sorted(times)
+    listed = detail["details"]["evidence"]
+    assert (len(listed), detail["details"]["evidence_total"]) == (min(evidence, 199), evidence)
+    assert listed[0]["raw_id"] == f"{batch.batch_id}:000003"
+    # 清單上的每一筆佐證都有對應的關聯紀錄
+    assert [item["raw_id"] for item in listed] == [
+        c["anchor"]["raw_id"] for c in correlations[1:]
+    ]
+    # 只讀取回傳中關聯紀錄的原文
+    returned = {
+        record["raw_id"]
+        for correlation in correlations
+        for record in (correlation["anchor"], correlation["matched"])
+        if record is not None
+    }
+    assert sorted(traced) == sorted(returned)
+
+
+def test_old_snapshots_are_omitted_but_still_stored_and_compared(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, _crowded_gap(201))
+    event_id = _detail(client, "ais_gap")["event_id"]
+    # 兩筆舊紀錄：早於證據快照功能者沒有快照可省略，不可標為省略；
+    # 快照版本無法辨識者照常省略，比對結果仍為 null
+    for seq, snapshot_text in ((1, None), (2, '{"version":999}')):
+        database.execute(
+            "INSERT INTO event_dispositions (disposition_id, event_id, seq, previous_status,"
+            " new_status, operator_role, note, disposed_at, evidence_json)"
+            " VALUES (?, ?, ?, 'monitoring', 'confirmed', 'duty_operator', '',"
+            " '2026-01-01T00:00:00.000Z', ?)",
+            (f"dsp-legacy-{seq}", event_id, seq, snapshot_text),
+        )
+    status = "pending"
+    posted: list[dict[str, Any]] = []
+    for turn in range(21):
+        target = "confirmed" if turn % 2 == 0 else "monitoring"
+        posted.append(_dispose(client, event_id, target, status))
+        status = target
+    stored = _stored_snapshots(database)
+
+    records = _detail(client, "ais_gap")["dispositions"]
+
+    assert len(records) == 23
+    assert records[:20] == posted[:0:-1]
+    assert records[20] == posted[0] | {"evidence_json": None, "evidence_json_omitted": True}
+    assert [
+        (r["evidence_json"], r["evidence_json_omitted"], r["evidence_changed"])
+        for r in records[21:]
+    ] == [(None, True, None), (None, False, None)]
+    # 快照本身完整保存，不受回應上限影響
+    snapshot = json.loads(posted[-1]["evidence_json"])
+    assert (len(snapshot["links"]), len(snapshot["details"]["evidence"])) == (202, 201)
+    assert _stored_snapshots(database) == stored
+
+    # 改動排在回傳上限之外的佐證紀錄，所有處置（含省略快照者）仍須標示已變更
+    hidden = snapshot["details"]["evidence"][-1]["raw_id"]
+    assert hidden.startswith(batch.batch_id)
+    database.execute("UPDATE rf_detections SET lat = lat + 0.001 WHERE raw_id = ?", (hidden,))
+
+    after = _detail(client, "ais_gap")
+    assert hidden not in {c["anchor"]["raw_id"] for c in after["correlations"]}
+    assert [r["evidence_changed"] for r in after["dispositions"]] == [True] * 21 + [None] * 2

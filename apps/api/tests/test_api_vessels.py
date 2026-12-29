@@ -1,10 +1,14 @@
+import os
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from api.db import Database
+from api.db import Database, connect
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
@@ -223,3 +227,155 @@ def test_track_errors(
 
     assert response.status_code == status_code
     assert response.json()["error"]["code"] == code
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({}, [_ANOMALOUS, _INTERLEAVED]),
+        ({"limit": 1}, [_ANOMALOUS]),
+        ({"limit": 1, "offset": 1}, [_INTERLEAVED]),
+        ({"limit": 5000, "offset": 2}, []),
+        ({"offset": 2**63 - 1}, []),
+    ],
+)
+def test_vessel_pages_report_the_real_total(
+    module_client: TestClient,
+    batches: dict[str, RawBatch],
+    params: dict[str, int],
+    expected: list[str],
+) -> None:
+    body = module_client.get("/api/vessels", params=params).json()
+
+    assert ([item["mmsi"] for item in body["items"]], body["total"]) == (expected, 2)
+
+
+@pytest.mark.parametrize(
+    ("params", "total", "returned", "breaks"),
+    [
+        ({}, 7, 7, [True, False, True, False, True, True, False]),
+        ({"limit": 5000}, 7, 7, [True, False, True, False, True, True, False]),
+        # 首點原本與前一點相連，裁切後仍須視為中斷
+        ({"limit": 4}, 7, 4, [True, True, True, False]),
+        ({"limit": 1}, 7, 1, [True]),
+    ],
+)
+def test_track_limit_keeps_the_newest_points_in_time_order(
+    module_client: TestClient,
+    batches: dict[str, RawBatch],
+    params: dict[str, int],
+    total: int,
+    returned: int,
+    breaks: list[bool],
+) -> None:
+    every = ["00:00", "00:10", "00:50", "01:00", "01:10", "01:20", "01:30"]
+
+    body = module_client.get(f"/api/vessels/{_ANOMALOUS}/track", params=params).json()
+
+    assert body["total"] == total
+    assert [p["event_time"][11:16] for p in body["points"]] == every[-returned:]
+    assert [p["segment_break"] for p in body["points"]] == breaks
+
+
+@pytest.mark.parametrize(
+    ("params", "total", "times"),
+    [
+        (
+            {"from": "2026-01-01T00:10:00Z", "to": "2026-01-01T01:00:00Z", "limit": 2},
+            3,
+            ["00:50", "01:00"],
+        ),
+        ({"from": "2027-01-01T00:00:00Z"}, 0, []),
+    ],
+)
+def test_track_total_counts_the_requested_range(
+    module_client: TestClient,
+    batches: dict[str, RawBatch],
+    params: dict[str, Any],
+    total: int,
+    times: list[str],
+) -> None:
+    body = module_client.get(f"/api/vessels/{_ANOMALOUS}/track", params=params).json()
+
+    assert body["total"] == total
+    assert [p["event_time"][11:16] for p in body["points"]] == times
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/vessels?limit=0",
+        "/api/vessels?limit=5001",
+        "/api/vessels?offset=-1",
+        f"/api/vessels?offset={2**63}",
+        f"/api/vessels/{_ANOMALOUS}/track?limit=0",
+        f"/api/vessels/{_ANOMALOUS}/track?limit=5001",
+    ],
+)
+def test_page_bounds(module_client: TestClient, batches: dict[str, RawBatch], path: str) -> None:
+    response = module_client.get(path)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_track_limit_cuts_between_points_of_the_same_time(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    batches = [
+        _batch(tmp_path, _ANOMALOUS, [("00:00:00", lat)], f"{index}.jsonl")
+        for index, lat in enumerate((10.50, 10.51))
+    ]
+    # raw_id 較大者先寫入，寫入順序才不會碰巧等於預期順序
+    for batch in sorted(batches, key=lambda b: b.batch_id, reverse=True):
+        run_pipeline(database, batch, CONFIG)
+    expected = sorted(f"{batch.batch_id}:000001" for batch in batches)
+
+    for limit in (1, 2):
+        points = _points(client, _ANOMALOUS, limit=str(limit))
+        assert [p["raw_id"] for p in points] == expected[-limit:]
+
+
+@contextmanager
+def _second_connection(database: Database) -> Iterator[Database]:
+    if database.dialect == "sqlite":
+        path = database.fetch_all("PRAGMA database_list")[0]["file"]
+        other = connect(f"sqlite:///{path}")
+        # 讀取快照會擋下寫入的提交；不等待，直接回報忙碌
+        other.execute("PRAGMA busy_timeout = 0")
+    else:
+        schema = database.fetch_all("SELECT current_schema() AS name")[0]["name"]
+        other = connect(os.environ["TEST_DATABASE_URL"], search_path=schema)
+    try:
+        yield other
+    finally:
+        other.close()
+
+
+def test_vessel_total_and_rows_come_from_one_snapshot(
+    client: TestClient, database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for mmsi in (_ANOMALOUS, _UNENRICHED):
+        run_pipeline(
+            database, _batch(tmp_path, mmsi, [("00:00:00", 10.50)], f"{mmsi}.jsonl"), CONFIG
+        )
+    fetch_all = database.fetch_all
+    attempts: list[str] = []
+
+    with _second_connection(database) as other:
+
+        def delete_after_count(sql: str, params: Sequence[object] = ()) -> list[dict[str, Any]]:
+            rows = fetch_all(sql, params)
+            if "COUNT(*) AS total FROM vessels" in sql:
+                attempts.append(sql)
+                try:
+                    other.execute("DELETE FROM vessels WHERE mmsi = ?", (_ANOMALOUS,))
+                except sqlite3.OperationalError:
+                    pass
+            return rows
+
+        monkeypatch.setattr(database, "fetch_all", delete_after_count)
+        body = client.get("/api/vessels").json()
+
+    assert len(attempts) == 1
+    assert (len(body["items"]), body["total"]) == (2, 2)
