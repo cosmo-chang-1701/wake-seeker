@@ -17,9 +17,16 @@ class EnrichmentConfig:
     jump_speed_factor: float
     default_max_speed_kn: float
     jump_return_window_s: int
+    same_time_tolerance_m: float
     heartbeat_silence_s: int
     coastline: tuple[tuple[float, float], ...]
     max_speed_kn: dict[str, float]
+
+    def __post_init__(self) -> None:
+        # 負值會把同一位置的重複回報判為跳變；無限大或 NaN 則讓同時刻規則永遠不成立
+        value = self.same_time_tolerance_m
+        if not (math.isfinite(value) and value >= 0):
+            raise ValueError(f"same_time_tolerance_m 必須是大於等於 0 的有限值，實際為 {value}")
 
 
 @dataclass(frozen=True)
@@ -48,6 +55,24 @@ class CorrelationConfig:
         # 權重合計不為 1 時信心值會超出 0–1，等級門檻即失去意義
         if not math.isclose(total, 1.0, rel_tol=0.0, abs_tol=1e-9):
             raise ValueError(f"關聯權重合計必須為 1，實際為 {total}")
+        # 負權重即使合計為 1，仍會讓信心值超出 0–1；NaN 的比較恆為否，一併擋下
+        for name in (
+            "weight_spatial",
+            "weight_temporal",
+            "weight_fingerprint",
+            "weight_course",
+            "neutral_score",
+            "fingerprint_min_share",
+        ):
+            value = getattr(self, name)
+            if not 0 <= value <= 1:
+                raise ValueError(f"{name} 必須介於 0 與 1，實際為 {value}")
+        # 門檻顛倒時中等級永遠不會出現，超出 0–1 時某些等級無法達到
+        if not 0 <= self.medium_threshold <= self.high_threshold <= 1:
+            raise ValueError(
+                "門檻必須符合 0 ≤ medium_threshold ≤ high_threshold ≤ 1，實際為 "
+                f"medium_threshold={self.medium_threshold}、high_threshold={self.high_threshold}"
+            )
 
 
 @dataclass(frozen=True)

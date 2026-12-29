@@ -74,8 +74,14 @@ def speed_limit_kn(ship_type: str, config: EnrichmentConfig) -> float:
     return config.jump_speed_factor * type_max_speed_kn(ship_type, config)
 
 
-def _over_limit(speed: float | None, ship_type: str, config: EnrichmentConfig) -> bool:
-    return speed is not None and speed > speed_limit_kn(ship_type, config)
+def _over_limit(
+    distance_m: float, elapsed_ms: int, ship_type: str, config: EnrichmentConfig
+) -> bool:
+    speed = speed_kn(distance_m, elapsed_ms)
+    # 同一時刻出現在兩個相距甚遠的位置即不可能，雖然算不出航速仍視為超限
+    if speed is None:
+        return distance_m > config.same_time_tolerance_m
+    return speed > speed_limit_kn(ship_type, config)
 
 
 def enrich_ais(fixes: Iterable[AisFix], config: EnrichmentConfig) -> list[AisEnrichment]:
@@ -101,15 +107,13 @@ def _enrich_track(track: list[AisFix], config: EnrichmentConfig) -> list[AisEnri
             distance = haversine_m(previous.lat, previous.lon, fix.lat, fix.lon)
             speed = speed_kn(distance, elapsed)
             is_gap = elapsed > config.ais_gap_threshold_s * 1000
-            over = _over_limit(speed, fix.ship_type, config)
+            over = _over_limit(distance, elapsed, fix.ship_type, config)
         if over and previous is not None:
             if fix.event_time_ms - jumped_at_ms > config.jump_return_window_s * 1000:
                 anchor = None
             if anchor is not None and not _over_limit(
-                speed_kn(
-                    haversine_m(anchor.lat, anchor.lon, fix.lat, fix.lon),
-                    fix.event_time_ms - anchor.event_time_ms,
-                ),
+                haversine_m(anchor.lat, anchor.lon, fix.lat, fix.lon),
+                fix.event_time_ms - anchor.event_time_ms,
                 fix.ship_type,
                 config,
             ):
