@@ -9,7 +9,7 @@ from api.pipeline.enrich import RfDetection, speed_kn
 from api.pipeline.geo import haversine_m
 
 # 欄位或算法改變時必須更新版本，推論紀錄才能對應到正確的輸入定義
-FEATURE_VERSION = "rf-features-1"
+FEATURE_VERSION = "rf-features-2"
 _DECIMALS = 6
 _MS_PER_HOUR = 3_600_000
 
