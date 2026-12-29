@@ -1,3 +1,5 @@
+import json
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -256,6 +258,118 @@ def test_detail_survives_positions_removed_from_typed_table(
     assert (removed["lat"], removed["raw_payload"]) == (None, _messages()[0].payload)
 
 
+def _dispose(client: TestClient, event_id: str) -> dict[str, Any]:
+    response = client.post(
+        f"/api/events/{event_id}/disposition",
+        json={
+            "status": "confirmed",
+            "expected_status": "pending",
+            "operator_role": "duty_operator",
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["disposition"]
+
+
+def _stored_snapshots(database: Database) -> list[str]:
+    rows = database.fetch_all("SELECT evidence_json FROM event_dispositions ORDER BY seq")
+    return [row["evidence_json"] for row in rows]
+
+
+def test_gap_evidence_links_are_part_of_the_disposition_snapshot(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, _messages())
+    seen = _detail(client, "ais_gap")
+    url = f"/api/events/{seen['event_id']}"
+    record = _dispose(client, seen["event_id"])
+    links = json.loads(record["evidence_json"])["links"]
+    assert [link["role"] for link in links] == ["evidence"] * 3 + ["subject"]
+    assert [link["correlation_id"] for link in links[:3]] == [
+        f"rf:{batch.batch_id}:00000{seq}" for seq in (3, 4, 5)
+    ]
+    assert all(link["matched_raw_id"] and link["components"] for link in links[:3])
+
+    for stage in ("enrich_correlate", "serve"):
+        run_single_stage(database, stage, batch.batch_id, CONFIG)
+    assert client.get(url).json()["dispositions"] == [record]
+
+    # 只重跑關聯：事件列原封不動，僅佐證的信心值組成改變
+    weights = replace(
+        CONFIG.correlation,
+        weight_spatial=CONFIG.correlation.weight_temporal,
+        weight_temporal=CONFIG.correlation.weight_spatial,
+    )
+    assert weights != CONFIG.correlation
+    before = client.get(url).json()
+    run_single_stage(
+        database, "enrich_correlate", batch.batch_id, replace(CONFIG, correlation=weights)
+    )
+
+    after = client.get(url).json()
+    assert after["details"] == before["details"]
+    assert after["correlations"] != before["correlations"]
+    assert after["dispositions"] == [record | {"evidence_changed": True}]
+
+
+def test_clock_correction_of_one_evidence_record_is_a_change(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    messages = _messages()
+    # 第一筆佐證改由另一站台接收，只有它受該站台回報的 2 秒偏移影響
+    messages[2] = _rf("RF-A", "2026-01-01T00:00:30Z", fingerprint_id="FP-1", station_id="ST-2")
+    messages.append(
+        message("heartbeat", heartbeat(station_id="ST-2", clock_offset_ms=2000), _RECEIVED)
+    )
+    batch = _load(database, tmp_path, messages)
+    seen = _detail(client, "ais_gap")
+    record = _dispose(client, seen["event_id"])
+    stored = _stored_snapshots(database)
+
+    # 偏移上限收緊後該心跳不再可信；只重跑 normalize，事件、關聯與軌跡都不重算
+    strict = replace(CONFIG, clock_offset_max_ms=1000)
+    run_single_stage(database, "normalize", batch.batch_id, strict)
+
+    after = _detail(client, "ais_gap")
+    anchor = after["correlations"][1]["anchor"]
+    assert anchor["raw_id"] == f"{batch.batch_id}:000003"
+    assert (anchor["clock_offset_ms"], anchor["event_time"]) == (0, "2026-01-01T00:00:30.000Z")
+    assert after["dispositions"] == [record | {"evidence_changed": True}]
+    assert _stored_snapshots(database) == stored
+    # 還原該筆的校時結果後應與處置當下完全相同，證明沒有其他內容改變
+    anchor.update(clock_offset_ms=2000, event_time="2026-01-01T00:00:28.000Z")
+    assert after | {"dispositions": []} == seen | {"status": "confirmed"}
+
+
+def test_snapshot_fetches_only_the_track_points_it_stores(
+    client: TestClient, database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 中斷後同一船舶另有大量定位，遠超過事件前後各取的點數
+    later = CONFIG.events.gap_track_points * 3
+    history = [
+        _ais(f"2026-01-01T00:{32 + i // 2:02d}:{i % 2 * 30:02d}Z", sog=0.0) for i in range(later)
+    ]
+    _load(database, tmp_path, [*_messages(), *history])
+    seen = _detail(client, "ais_gap")
+    fetched: list[str] = []
+    fetch_all = database.fetch_all
+
+    def spy(sql: str, params: Sequence[object] = ()) -> list[dict[str, Any]]:
+        rows = fetch_all(sql, params)
+        fetched.extend(r["record_raw_id"] for r in rows if r.get("section") == "track")
+        return rows
+
+    monkeypatch.setattr(database, "fetch_all", spy)
+
+    record = _dispose(client, seen["event_id"])
+
+    track = json.loads(record["evidence_json"])["track"]
+    assert track == seen["track_fragment"]
+    assert sorted(fetched) == sorted(point["raw_id"] for point in track)
+    vessel = fetch_all("SELECT raw_id FROM ais_positions WHERE mmsi = ?", (seen["mmsi"],))
+    assert len(vessel) > later > len(track)
+
+
 def _outage(station_id: str) -> list[RawMessage]:
     statuses = ("online", "degraded", "offline", "degraded", "online")
     return [
@@ -268,6 +382,140 @@ def _outage(station_id: str) -> list[RawMessage]:
         )
         for minute, status in enumerate(statuses)
     ]
+
+
+# v1 快照的鍵固定於此，刻意不引用產品端常數：增刪鍵而未遞增版本時測試會失敗
+_SNAPSHOT_EVENT_KEYS = {
+    "event_type",
+    "mmsi",
+    "station_id",
+    "started_at",
+    "ended_at",
+    "lat",
+    "lon",
+    "position_uncertainty_m",
+    "confidence",
+    "is_current",
+}
+_SNAPSHOT_KEYS = _SNAPSHOT_EVENT_KEYS | {"version", "details", "links", "records", "track"}
+# 與明細回應同名同值的連結欄位
+_SHARED_LINK_KEYS = {
+    "correlation_id",
+    "role",
+    "kind",
+    "status",
+    "mmsi",
+    "candidate_count",
+    "time_delta_ms",
+    "distance_m",
+    "gate_m",
+    "confidence",
+    "confidence_level",
+    "fingerprint_mmsi",
+    "fingerprint_support",
+    "fingerprint_share",
+    "is_current",
+}
+_LINK_KEYS = _SHARED_LINK_KEYS | {"anchor_raw_id", "matched_raw_id", "components"}
+_RECORD_KEYS = {
+    "raw_id",
+    "event_time",
+    "clock_offset_ms",
+    "late_arrival",
+    "lat",
+    "lon",
+    "position_uncertainty_m",
+}
+_TRACK_KEYS = {"raw_id", "side", "event_time", "lat", "lon", "sog", "cog"}
+_DETAIL_KEYS = {
+    "dark_target": {
+        "signal_strength_dbm",
+        "threshold_dbm",
+        "gate_m",
+        "candidate_count",
+        "label",
+        "probabilities",
+        "model_name",
+        "model_version",
+    },
+    "ais_gap": {"duration_s", "threshold_s", "evidence"},
+    "implausible_jump": {"implied_speed_kn", "speed_limit_kn", "distance_m", "elapsed_s"},
+    "station_degraded": {
+        "duration_s",
+        "abnormal_heartbeats",
+        "offline_heartbeats",
+        "min_heartbeats",
+        "max_buffered_records",
+        "recovered",
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("event_type", "messages", "track_length"),
+    [
+        ("dark_target", _messages(), 0),
+        ("ais_gap", _messages(), 2),
+        ("implausible_jump", _messages(), 2),
+        ("station_degraded", _outage("測站-01"), 0),
+    ],
+    ids=["dark_target", "ais_gap", "implausible_jump", "station_degraded"],
+)
+def test_snapshot_v1_holds_what_the_operator_saw(
+    client: TestClient,
+    database: Database,
+    tmp_path: Path,
+    event_type: str,
+    messages: list[RawMessage],
+    track_length: int,
+) -> None:
+    batch = _load(database, tmp_path, messages)
+    seen = _detail(client, event_type)
+
+    record = _dispose(client, seen["event_id"])
+
+    snapshot = json.loads(record["evidence_json"])
+    assert set(snapshot) == _SNAPSHOT_KEYS
+    assert snapshot["version"] == 1
+    assert {k: snapshot[k] for k in _SNAPSHOT_EVENT_KEYS} == {
+        k: seen[k] for k in _SNAPSHOT_EVENT_KEYS
+    }
+    assert set(snapshot["details"]) == _DETAIL_KEYS[event_type]
+    assert snapshot["details"] == {k: v for k, v in seen["details"].items() if k != "kind"}
+
+    shown = {c["correlation_id"]: c for c in seen["correlations"]}
+    assert sorted(link["correlation_id"] for link in snapshot["links"]) == sorted(shown)
+    for link in snapshot["links"]:
+        assert set(link) == _LINK_KEYS
+        correlation = shown[link["correlation_id"]]
+        assert {k: link[k] for k in _SHARED_LINK_KEYS} == {
+            k: correlation[k] for k in _SHARED_LINK_KEYS
+        }
+        matched = correlation["matched"]
+        assert link["anchor_raw_id"] == correlation["anchor"]["raw_id"]
+        assert link["matched_raw_id"] == (None if matched is None else matched["raw_id"])
+        assert link["components"] == {
+            c["name"]: {"value": c["value"], "weight": c["weight"]}
+            for c in correlation["components"]
+        }
+
+    traces = {
+        trace["raw_id"]: {k: trace[k] for k in _RECORD_KEYS}
+        for correlation in shown.values()
+        for trace in (correlation["anchor"], correlation["matched"])
+        if trace is not None
+    }
+    assert snapshot["records"] == [traces[raw_id] for raw_id in sorted(traces)]
+    assert len(snapshot["track"]) == track_length
+    assert all(set(point) == _TRACK_KEYS for point in snapshot["track"])
+    assert snapshot["track"] == seen["track_fragment"]
+    # 非 ASCII 字元照原樣儲存，稽核人員讀原文時不必解跳脫序列
+    if event_type == "station_degraded":
+        assert '"station_id":"測站-01"' in record["evidence_json"]
+
+    run_pipeline(database, batch, CONFIG)
+
+    assert _detail(client, event_type)["dispositions"] == [record]
 
 
 def test_station_detail_traces_first_and_closing_heartbeats(

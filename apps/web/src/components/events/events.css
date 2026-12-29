@@ -107,6 +107,24 @@
   overflow-wrap: anywhere;
 }
 
+/* 證據列與上一列同屬一筆紀錄，中間不畫分隔線 */
+.event-table tr:has(+ .event-evidence-row) td {
+  border-bottom: none;
+}
+
+.event-evidence-changed {
+  color: #a3261b;
+}
+
+.event-evidence pre {
+  /* 內容寬度不參與表格欄寬計算 */
+  contain: inline-size;
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .event-feedback {
   padding: 0.5rem;
   border: 2px solid;

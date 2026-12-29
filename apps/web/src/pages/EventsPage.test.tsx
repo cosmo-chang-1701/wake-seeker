@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type {
   CorrelationEvidence,
+  DispositionRecord,
   DispositionRequest,
   EventDetail,
   EventSummary,
@@ -114,6 +115,8 @@ function record(server: Server, request: DispositionRequest) {
     operator_role: request.operator_role,
     note: request.note,
     disposed_at: "2026-01-01T01:00:00Z",
+    evidence_json: '{"version":1}',
+    evidence_changed: false,
   };
   server.detail = { ...server.detail, status: request.status, dispositions: [disposition] };
   return json({ event: { ...summary, status: request.status }, disposition });
@@ -451,6 +454,70 @@ describe("指定事件開啟", () => {
       screen.getByRole<HTMLInputElement>("checkbox", { name: "顯示已失效事件" }).checked,
     ).toBe(true);
     expect(urls).toContain("/api/events/evt-0b");
+  });
+});
+
+describe("處置依據", () => {
+  const snapshot = '{"confidence":0.8,"version":1}';
+  const changedLabel = "處置後證據已變更";
+  const unsupportedLabel = /現行資料已不再支持此事件/;
+
+  const disposed: DispositionRecord = {
+    disposition_id: "dsp-1",
+    event_id: "evt-1",
+    previous_status: "pending",
+    new_status: "confirmed",
+    operator_role: "duty_operator",
+    note: "",
+    disposed_at: "2026-01-01T01:00:00Z",
+    evidence_json: snapshot,
+    evidence_changed: false,
+  };
+
+  async function openAudit(evidence: Partial<DispositionRecord>, isCurrent = true) {
+    startServer({
+      ...darkTarget,
+      status: "confirmed",
+      is_current: isCurrent,
+      dispositions: [{ ...disposed, ...evidence }],
+    });
+    const panel = await openDetail();
+    return { panel, audit: within(panel).getByRole("table", { name: "處置紀錄（新到舊）" }) };
+  }
+
+  const statusLabels = ["證據未變更", changedLabel, "快照格式無法比對是否變更"];
+
+  it.each([
+    ["證據未變更", false, "證據未變更"],
+    ["證據已變更", true, changedLabel],
+    ["快照版本無法辨識", null, "快照格式無法比對是否變更"],
+  ])("%s：只顯示對應標示，快照獨占整列並縮排呈現", async (_name, evidence_changed, label) => {
+    const { panel, audit } = await openAudit({ evidence_changed });
+
+    expect(statusLabels.filter((text) => within(audit).queryByText(text) !== null)).toEqual([
+      label,
+    ]);
+    const shown = within(audit).getByText("處置當下的證據快照").closest("details");
+    expect(shown?.querySelector("pre")?.textContent).toBe(
+      '{\n  "confidence": 0.8,\n  "version": 1\n}',
+    );
+    expect(shown?.closest("td")?.colSpan).toBe(within(audit).getAllByRole("columnheader").length);
+    expect(within(panel).queryByText(unsupportedLabel)).toBeNull();
+  });
+
+  it("沒有快照的舊紀錄明示未保存證據", async () => {
+    const { audit } = await openAudit({ evidence_json: null, evidence_changed: null });
+
+    expect(within(audit).getByText("未保存處置當下的證據")).toBeDefined();
+    expect(within(audit).queryByText(changedLabel)).toBeNull();
+    expect(within(audit).queryByText("處置當下的證據快照")).toBeNull();
+  });
+
+  it("重跑後不再成立的事件標示現行資料已不支持", async () => {
+    const { panel, audit } = await openAudit({ evidence_changed: true }, false);
+
+    expect(within(panel).getByText(unsupportedLabel)).toBeDefined();
+    expect(within(audit).getByText(changedLabel)).toBeDefined();
   });
 });
 
