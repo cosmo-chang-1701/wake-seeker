@@ -1,4 +1,6 @@
 import json
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +12,7 @@ from api.db import Database
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import run_pipeline
+from api.pipeline.serve import serve_batch
 from api.tests.factories import ais, make_batch, message, rf
 
 CONFIG = load_pipeline_config()
@@ -147,6 +150,9 @@ def test_failed_audit_insert_keeps_status(
         _body(note="\ud800"),
         _body(note="字" * 1001),
         {"status": "confirmed", "operator_role": "duty_operator"},
+        # 未知欄位，含試圖自帶稽核內容者
+        _body(comment="多餘欄位"),
+        _body(evidence_json="{}"),
     ],
 )
 def test_invalid_request_writes_nothing(
@@ -204,4 +210,141 @@ def test_pipeline_rerun_keeps_status_and_history(
     after = _detail(client, event_ids[0])
     assert (after["status"], after["is_current"]) == ("confirmed", True)
     assert after["dispositions"] == before["dispositions"]
+    assert [r["evidence_changed"] for r in after["dispositions"]] == [False]
     assert _audit_count(database) == 1
+
+
+def _stored_evidence(database: Database) -> list[str | None]:
+    rows = database.fetch_all("SELECT evidence_json FROM event_dispositions ORDER BY seq")
+    return [row["evidence_json"] for row in rows]
+
+
+def test_disposition_stores_the_evidence_it_was_based_on(
+    client: TestClient, database: Database, event_ids: list[str]
+) -> None:
+    seen = _detail(client, event_ids[0])
+
+    _, result = _post(client, event_ids[0], _body())
+
+    record = result["disposition"]
+    assert record["evidence_changed"] is False
+    assert _stored_evidence(database) == [record["evidence_json"]]
+    evidence = json.loads(record["evidence_json"])
+    assert (evidence["version"], evidence["confidence"]) == (1, seen["confidence"])
+    assert evidence["details"]["signal_strength_dbm"] == -70.0
+
+
+def test_rerun_that_changes_evidence_is_flagged_without_touching_the_snapshot(
+    client: TestClient, database: Database, batch: RawBatch, event_ids: list[str]
+) -> None:
+    _post(client, event_ids[0], _body())
+    stored = _stored_evidence(database)
+    looser = replace(CONFIG, events=replace(CONFIG.events, dark_signal_threshold_dbm=-75.0))
+
+    serve_batch(database, batch.batch_id, looser)
+
+    detail = _detail(client, event_ids[0])
+    assert detail["is_current"] is True
+    assert detail["details"]["threshold_dbm"] == -75.0
+    (record,) = detail["dispositions"]
+    assert (record["evidence_changed"], record["evidence_json"]) == (True, stored[0])
+    assert _stored_evidence(database) == stored
+
+    # 之後的處置依新證據另存快照，舊紀錄維持「已變更」
+    _, result = _post(client, event_ids[0], _body("monitoring", "confirmed"))
+    assert result["disposition"]["evidence_changed"] is False
+    history = _detail(client, event_ids[0])["dispositions"]
+    assert [r["evidence_changed"] for r in history] == [False, True]
+
+
+def test_event_no_longer_supported_counts_as_changed_evidence(
+    client: TestClient, database: Database, batch: RawBatch, event_ids: list[str]
+) -> None:
+    _post(client, event_ids[0], _body())
+    stored = _stored_evidence(database)
+    strict = replace(CONFIG, events=replace(CONFIG.events, dark_signal_threshold_dbm=-60.0))
+
+    serve_batch(database, batch.batch_id, strict)
+
+    detail = _detail(client, event_ids[0])
+    assert (detail["is_current"], detail["status"]) == (False, "confirmed")
+    assert [r["evidence_changed"] for r in detail["dispositions"]] == [True]
+    assert _stored_evidence(database) == stored
+
+    serve_batch(database, batch.batch_id, CONFIG)
+
+    restored = _detail(client, event_ids[0])
+    assert restored["is_current"] is True
+    assert [r["evidence_changed"] for r in restored["dispositions"]] == [False]
+
+
+def _insert_earlier_record(
+    database: Database, event_id: str, seq: int, evidence_json: str | None
+) -> None:
+    """直接寫入稽核列，模擬 API 之外寫下的快照。"""
+    database.execute(
+        "INSERT INTO event_dispositions (disposition_id, event_id, seq, previous_status,"
+        " new_status, operator_role, note, disposed_at, evidence_json)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            f"dsp-old-{seq}",
+            event_id,
+            seq,
+            "pending",
+            "confirmed",
+            "duty_operator",
+            "",
+            "2026-01-01T00:00:00.000Z",
+            evidence_json,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("alter", "changed"),
+    [
+        pytest.param(lambda s: s, False, id="only-formatting"),
+        pytest.param(lambda s: s | {"lat": s["lat"] + 1e-12}, False, id="float-noise"),
+        pytest.param(lambda s: s | {"lat": s["lat"] + 1e-5}, True, id="moved"),
+        pytest.param(
+            lambda s: s | {"details": s["details"] | {"signal_strength_dbm": -70}},
+            False,
+            id="integer-for-float",
+        ),
+        pytest.param(lambda s: s | {"is_current": 1}, True, id="number-for-boolean"),
+        pytest.param(lambda s: s | {"records": []}, True, id="shorter-list"),
+        pytest.param(
+            lambda s: {k: v for k, v in s.items() if k != "lat"}, True, id="missing-key"
+        ),
+    ],
+)
+def test_comparison_is_on_parsed_content_with_float_tolerance(
+    client: TestClient,
+    database: Database,
+    event_ids: list[str],
+    alter: Callable[[dict[str, Any]], dict[str, Any]],
+    changed: bool,
+) -> None:
+    _post(client, event_ids[0], _body())
+    (stored,) = _stored_evidence(database)
+    assert stored is not None
+    # 預設分隔符含空白，字串必然與現行快照不同
+    altered = json.dumps(alter(json.loads(stored)))
+    assert altered != stored
+    _insert_earlier_record(database, event_ids[0], 2, altered)
+
+    history = _detail(client, event_ids[0])["dispositions"]
+
+    assert [r["evidence_changed"] for r in history] == [changed, False]
+
+
+@pytest.mark.parametrize("evidence_json", [None, '{"version":999}'])
+def test_missing_or_unknown_snapshot_cannot_be_compared(
+    client: TestClient, database: Database, event_ids: list[str], evidence_json: str | None
+) -> None:
+    # 升級前的紀錄沒有快照；較新版本寫下的快照此版本無法解讀
+    _insert_earlier_record(database, event_ids[0], 1, evidence_json)
+
+    (record,) = _detail(client, event_ids[0])["dispositions"]
+
+    assert (record["evidence_json"], record["evidence_changed"]) == (evidence_json, None)

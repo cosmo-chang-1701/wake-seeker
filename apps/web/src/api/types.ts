@@ -242,6 +242,10 @@ export interface DispositionRecord {
   operator_role: OperatorRole;
   note: string;
   disposed_at: string;
+  /** 處置當下的事件證據（JSON 原文）；null 表示紀錄早於證據快照功能 */
+  evidence_json: string | null;
+  /** 與現行證據比對的結果；沒有快照或快照格式版本無法辨識時為 null */
+  evidence_changed: boolean | null;
 }
 
 export interface DispositionResult {

@@ -125,6 +125,8 @@ function startServer(options: ServerOptions = {}) {
           operator_role: body.operator_role,
           note: body.note,
           disposed_at: "2026-01-01T01:00:00Z",
+          evidence_json: '{"version":1}',
+          evidence_changed: false,
         },
       });
     }
