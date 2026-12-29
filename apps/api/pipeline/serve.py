@@ -136,7 +136,15 @@ def _require_correlated(database: Database, batch_id: str) -> None:
 
 
 def _write_vessels(database: Database, batch_id: str) -> None:
-    """最新定位取自全部批次，匯入舊批次才不會讓船舶位置倒退。"""
+    """最新定位取自全部批次，匯入舊批次才不會讓船舶位置倒退。
+
+    vessels 是衍生資料：重跑可能把定位移入隔離區，指向它的列須改指仍存在的定位，
+    已無任何定位的船舶則移除。
+    """
+    database.execute(
+        "DELETE FROM vessels WHERE NOT EXISTS ("
+        "SELECT 1 FROM ais_positions p WHERE p.mmsi = vessels.mmsi)"
+    )
     rows = database.fetch_all(
         "SELECT mmsi, ship_type, raw_id AS last_raw_id, batch_id,"
         " event_time AS last_event_time, event_time_ms AS last_event_time_ms,"
@@ -144,7 +152,10 @@ def _write_vessels(database: Database, batch_id: str) -> None:
         "SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.mmsi"
         " ORDER BY p.event_time_ms DESC, p.raw_id DESC) AS position_rank"
         " FROM ais_positions p WHERE p.mmsi IN ("
-        f"SELECT mmsi FROM ais_positions WHERE {in_batch_content('raw_id')})"
+        f"SELECT mmsi FROM ais_positions WHERE {in_batch_content('raw_id')}"
+        # 移出的定位已不在 ais_positions，不論原屬哪個批次，前一個子查詢都無法憑它找到船舶
+        " UNION SELECT v.mmsi FROM vessels v WHERE NOT EXISTS ("
+        "SELECT 1 FROM ais_positions f WHERE f.raw_id = v.last_raw_id))"
         ") ranked WHERE position_rank = 1",
         (batch_id,),
     )
