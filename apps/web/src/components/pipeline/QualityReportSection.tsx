@@ -14,6 +14,7 @@ import {
   RECONCILIATION_STATUS_LABELS,
 } from "../../labels";
 import { formatDifference } from "./format";
+import { SectionError } from "./SectionError";
 
 type Metric = Exclude<keyof SourceCounts, "balanced">;
 
@@ -184,19 +185,19 @@ interface QualityReportSectionProps {
 }
 
 export function QualityReportSection({ batchId, revision }: QualityReportSectionProps) {
-  const { data, error, loading } = useApiData(`${batchId}:${revision}`, (signal) =>
+  const { data, error, loading, reload } = useApiData(`${batchId}:${revision}`, (signal) =>
     fetchQualityReport(batchId, signal),
   );
   return (
-    <section className="pipeline-section" aria-label="資料品質報告">
+    <section className="pipeline-section" aria-label="資料品質報告" tabIndex={-1}>
       <h3>資料品質報告</h3>
       {loading && <p role="status">品質報告載入中…</p>}
       {error !== null &&
         (error.code === "stage_prerequisite" ? (
-          // 尚未跑完所需階段是正常狀態，以引導文字呈現而非錯誤警示
+          // 尚未跑完所需階段是正常狀態，以引導文字呈現而非錯誤警示；重試無濟於事，故不提供
           <p>尚無法產生品質報告：{error.message}</p>
         ) : (
-          <p role="alert">無法載入品質報告：{error.message}</p>
+          <SectionError subject="品質報告" message={error.message} onRetry={reload} />
         ))}
       {data !== null && <ReportBody report={data} />}
     </section>

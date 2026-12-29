@@ -3,6 +3,7 @@ import type { RunRecord } from "../../api/types";
 import { useApiData } from "../../api/useApiData";
 import { formatTime, STAGE_LABELS, STAGE_STATE_LABELS } from "../../labels";
 import { formatDuration } from "./format";
+import { SectionError } from "./SectionError";
 
 const RUN_LIMIT = 10;
 
@@ -33,14 +34,16 @@ interface RunHistorySectionProps {
 }
 
 export function RunHistorySection({ batchId, revision }: RunHistorySectionProps) {
-  const { data, error, loading } = useApiData(`${batchId}:${revision}`, (signal) =>
+  const { data, error, loading, reload } = useApiData(`${batchId}:${revision}`, (signal) =>
     fetchPipelineRuns({ batch_id: batchId, limit: RUN_LIMIT }, signal),
   );
   return (
-    <section className="pipeline-section" aria-label="執行紀錄">
+    <section className="pipeline-section" aria-label="執行紀錄" tabIndex={-1}>
       <h3>執行紀錄</h3>
       {loading && <p role="status">執行紀錄載入中…</p>}
-      {error !== null && <p role="alert">無法載入執行紀錄：{error.message}</p>}
+      {error !== null && (
+        <SectionError subject="執行紀錄" message={error.message} onRetry={reload} />
+      )}
       {data !== null && data.items.length === 0 && <p>此批次尚無執行紀錄。</p>}
       {data !== null && data.items.length > 0 && (
         <>

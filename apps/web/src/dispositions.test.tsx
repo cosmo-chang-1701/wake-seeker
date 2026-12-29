@@ -151,6 +151,16 @@ function fillAndSubmit(text: string) {
   fireEvent.click(submitButton());
 }
 
+/** 由網址開啟事件：不像「檢視」會移動焦點，之後焦點若被搶走只可能來自殘留的通知開啟要求 */
+async function openByUrl(eventId: string) {
+  if (window.location.hash !== "#/events") {
+    window.location.hash = "#/events";
+    await waitFor(() => expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull());
+  }
+  window.location.hash = `#/events/${eventId}`;
+  await formReady(eventId);
+}
+
 /** 開啟事件清單、送出 A 的處置並停在送出中 */
 async function submitA(hash = "#/events") {
   const server = startServer();
@@ -305,12 +315,13 @@ describe("啟動通知開啟事件", () => {
       await server.fail();
 
       fireEvent.click(screen.getByRole("link", { name: `事件 ${A}` }), { [modifier]: true });
+      // jsdom 不理會修飾鍵，仍會非同步跟隨連結；先讓它完成，才不會蓋掉後面設定的網址
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
 
       expect(within(panel()).getByText(B)).toBeDefined();
       const view = screen.getByRole("button", { name: new RegExp(`檢視 .*${A}`) });
       view.focus();
-      fireEvent.click(view);
-      await formReady(A);
+      await openByUrl(A);
       expect(document.activeElement).toBe(view);
     },
   );
@@ -321,8 +332,7 @@ describe("啟動通知開啟事件", () => {
     const view = screen.getByRole("button", { name: new RegExp(`檢視 .*${B}`) });
     view.focus();
 
-    fireEvent.click(view);
-    await formReady(B);
+    await openByUrl(B);
 
     expect(document.activeElement).toBe(view);
   });
