@@ -31,7 +31,7 @@ _COLUMNS = (
 @router.get("/detections")
 def list_detections(
     time_range: Annotated[TimeRange, Depends(get_time_range)],
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     correlation_status: CorrelationStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=_MAX_LIMIT)] = 500,
     offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,

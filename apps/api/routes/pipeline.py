@@ -7,7 +7,7 @@ from typing import Annotated, Any, get_args
 from fastapi import APIRouter, Depends, Query
 
 from api.batch_queries import list_batches
-from api.db import Database, is_sqlite_busy
+from api.db import Database, is_database_busy
 from api.dependencies import get_database, get_pipeline_config
 from api.errors import ApiError
 from api.pipeline.config import PipelineConfig
@@ -44,9 +44,11 @@ _STORED_ERROR = re.compile(r"(?P<type_name>[A-Za-z_]\w*): (?P<message>.*)", re.D
 @router.post("/pipeline/run")
 def run_stages(
     request: PipelineRunRequest,
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     config: Annotated[PipelineConfig, Depends(get_pipeline_config)],
 ) -> PipelineRunResponse:
+    # 批次語句可能超過一般請求的期限；鎖等待期限維持不變
+    database.set_timeouts(statement_s=0)
     # 須在執行前檢查：交給各階段檢查的話，會替不存在的批次留下失敗紀錄
     try:
         require_landed_batch(database, request.batch_id)
@@ -85,7 +87,7 @@ def _execute(
         raise ApiError(409, "stage_prerequisite", _without_report_hint(str(error))) from None
     except Exception as error:
         # 鎖等待逾時可重試，交給統一錯誤處理回應 503
-        if is_sqlite_busy(error):
+        if is_database_busy(error):
             raise
         _logger.exception("批次 %s 的管線執行失敗", request.batch_id)
         stage = request.stage or _failed_stage(database, request.batch_id, previous_seq)
@@ -128,7 +130,7 @@ def _failed_stage(database: Database, batch_id: str, after_seq: int) -> str | No
 
 @router.get("/pipeline/runs")
 def list_runs(
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     batch_id: Annotated[str | None, Query(pattern=BATCH_ID_PATTERN)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
     offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,
@@ -200,7 +202,7 @@ def _to_record(rows: list[dict[str, Any]]) -> RunRecord:
 
 @router.get("/batches")
 def get_batches(
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
     offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,
 ) -> ItemList[BatchItem]:

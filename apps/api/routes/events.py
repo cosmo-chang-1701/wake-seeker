@@ -18,7 +18,7 @@ from api.schemas.events import (
 
 router = APIRouter()
 
-_DatabaseDependency = Annotated[Database, Depends(get_database)]
+_DatabaseDependency = Annotated[Database, Depends(get_database, scope="function")]
 _EventId = Annotated[str, Path(pattern=r"^evt-[0-9a-f]{16}$")]
 # 超過 64 位元整數的位移量會讓資料庫驅動丟出例外
 _MAX_OFFSET = 2**63 - 1

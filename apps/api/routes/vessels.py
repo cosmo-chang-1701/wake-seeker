@@ -30,7 +30,7 @@ _HAS_POSITION = "SELECT 1 AS found FROM ais_positions WHERE mmsi = ? LIMIT 1"
 
 @router.get("/vessels")
 def list_vessels(
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
 ) -> ItemList[Vessel]:
     items = [Vessel(**row) for row in database.fetch_all(_SELECT_VESSELS)]
     return ItemList[Vessel](items=items, total=len(items))
@@ -40,7 +40,7 @@ def list_vessels(
 def get_vessel_track(
     mmsi: Annotated[str, Path(pattern=r"^[0-9]{9}$")],
     time_range: Annotated[TimeRange, Depends(get_time_range)],
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
 ) -> VesselTrack:
     # 軌跡與存在性檢查須看到同一份資料，避免重跑中途給出矛盾結果
     with database.snapshot():

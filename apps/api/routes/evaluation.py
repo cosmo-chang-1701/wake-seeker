@@ -36,7 +36,7 @@ _STAGES = ("normalize", "dedupe_validate", "enrich_correlate", "serve")
 @router.get("/evaluation/report")
 def evaluation_report(
     batch_id: Annotated[str, Query(pattern=BATCH_ID_PATTERN)],
-    database: Annotated[Database, Depends(get_database)],
+    database: Annotated[Database, Depends(get_database, scope="function")],
     ground_truth_dir: Annotated[Path, Depends(get_ground_truth_dir)],
 ) -> EvaluationReport:
     # 另行檢查批次是否存在：直接攔截 LookupError 會把程式內的 KeyError 也誤報為 404
