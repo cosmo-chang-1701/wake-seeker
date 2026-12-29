@@ -47,6 +47,8 @@ jump_speed_factor = 3.0
 default_max_speed_kn = 30.0
 # 經驗值：跳變後此時間內回到原軌跡視為返回，不另計一次跳變
 jump_return_window_s = 3600
+# 經驗值：同一時刻的兩筆定位相距超過此距離（公尺）即視為跳變；容許定位誤差
+same_time_tolerance_m = 500.0
 # 經驗值：站台心跳間隔超過此秒數即結束異常期間；與 service.toml 的 heartbeat_stale_after_s 一致
 heartbeat_silence_s = 300
 # 經驗值：通過各岸基站的簡化合成參考線（[緯度, 經度]），並非真實海岸線

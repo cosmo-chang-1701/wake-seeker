@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from api.pipeline.config import load_pipeline_config
@@ -79,11 +81,48 @@ def test_speed_limit_is_factor_times_ship_type_maximum() -> None:
     assert speed_limit_kn("unknown", CONFIG) == 90.0
 
 
-def test_same_time_fixes_have_no_speed() -> None:
+def test_same_time_fixes_far_apart_are_a_jump_without_speed() -> None:
     rows = _track((0, 0.0), (0, 0.5))
 
     assert (rows[1].elapsed_ms, rows[1].implied_speed_kn) == (0, None)
-    assert not rows[1].is_jump
+    assert (rows[1].is_jump, rows[1].segment_break) == (True, True)
+
+
+# 緯度 0.004 度約 445 m、0.005 度約 556 m，分居容許值 500 m 兩側
+@pytest.mark.parametrize(("lat", "jump"), [(0.004, False), (0.005, True)])
+def test_same_time_tolerance(lat: float, jump: bool) -> None:
+    rows = _track((0, 0.0), (0, lat))
+
+    assert rows[1].implied_speed_kn is None
+    assert (rows[1].is_jump, rows[1].segment_break) == (jump, jump)
+
+
+def test_return_check_applies_same_time_rule() -> None:
+    # 第三筆與跳變前位置同一時刻但相距約 11 公里，不是返回原軌跡，須另計一次跳變
+    rows = _track((0, 0.0), (0, 0.5), (0, 0.1))
+
+    assert _flags(rows, "is_jump") == [1, 2]
+
+
+def test_return_to_anchor_at_same_time_is_not_a_second_jump() -> None:
+    rows = _track((0, 0.0), (0, 0.5), (0, 0.001))
+
+    assert _flags(rows, "is_jump") == [1]
+    assert _flags(rows, "segment_break") == [1, 2]
+
+
+@pytest.mark.parametrize("value", [-0.1, float("inf"), float("nan")])
+def test_invalid_same_time_tolerance_raises(value: float) -> None:
+    with pytest.raises(ValueError, match="same_time_tolerance_m"):
+        replace(CONFIG, same_time_tolerance_m=value)
+
+
+def test_zero_same_time_tolerance_is_accepted() -> None:
+    config = replace(CONFIG, same_time_tolerance_m=0.0)
+
+    rows = enrich_ais([_fix(0, 0), _fix(1, 0), _fix(2, 0, 0.0001)], config)
+
+    assert _flags(rows, "is_jump") == [2]
 
 
 def test_rf_delta_follows_same_fingerprint_only() -> None:

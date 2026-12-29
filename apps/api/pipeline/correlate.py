@@ -4,7 +4,7 @@ import math
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from api.pipeline.config import CorrelationConfig
@@ -21,11 +21,13 @@ ConfidenceLevel = Literal["high", "medium", "low"]
 
 @dataclass(frozen=True)
 class Candidate:
-    """某 MMSI 在時間窗內推算位置最接近偵測點的一筆 AIS。"""
+    """某 MMSI 在時間窗與距離門檻內、空間與時間加權分數最高的一筆 AIS。"""
 
     fix: AisFix
     time_delta_ms: int
     distance_m: float
+    # 該船門檻內各筆的最小距離（未必出自 fix）；指紋投票只看距離，不受時間差影響
+    nearest_distance_m: float
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,12 @@ class FingerprintHistory:
             return None
         mmsi = min(self.votes, key=lambda m: (-self.votes[m], m))
         return mmsi, self.share(mmsi)
+
+    @property
+    def has_unique_top(self) -> bool:
+        """同票時 top 只是依 MMSI 排序取一個，不足以指認船隻。"""
+        counts = sorted(self.votes.values(), reverse=True)
+        return bool(counts) and (len(counts) == 1 or counts[0] > counts[1])
 
 
 @dataclass(frozen=True)
@@ -77,18 +85,33 @@ def gate_m(detection: RfDetection, config: CorrelationConfig) -> float:
     return config.gate_base_m + config.gate_uncertainty_factor * detection.position_uncertainty_m
 
 
+def spatial_score(distance_m: float, gate: float) -> float:
+    return 1 - (distance_m / gate) ** 2
+
+
+def temporal_score(time_delta_ms: int, config: CorrelationConfig) -> float:
+    return 1 - abs(time_delta_ms) / (config.time_window_s * 1000)
+
+
 def find_candidates(
     detection: RfDetection,
     fixes: Sequence[AisFix],
     times: Sequence[int],
     config: CorrelationConfig,
 ) -> list[Candidate]:
-    """fixes 須依 event_time_ms 遞增，times 為其對應時間。"""
+    """每個 MMSI 回傳一筆候選；fixes 須依 event_time_ms 遞增，times 為其對應時間。
+
+    是否成為候選只由距離門檻決定。同船多筆時取空間與時間加權分數最高者：
+    只看距離會讓略近但時間差大得多的一筆勝出，反而壓低信心值。
+    同分時依序取時間差絕對值、距離、raw_id 較小者。
+    航向分數不參與挑選（位置推算仍使用各筆的 cog），僅在選定後計分。
+    """
     window = config.time_window_s * 1000
     gate = gate_m(detection, config)
     start = bisect_left(times, detection.event_time_ms - window)
     end = bisect_right(times, detection.event_time_ms + window)
-    best: dict[str, Candidate] = {}
+    best: dict[str, tuple[tuple[float, int, float, str], Candidate]] = {}
+    nearest_m: dict[str, float] = {}
     for fix in fixes[start:end]:
         seconds = (detection.event_time_ms - fix.event_time_ms) / 1000
         travelled = fix.sog * METERS_PER_NAUTICAL_MILE / 3600 * seconds
@@ -96,10 +119,20 @@ def find_candidates(
         distance = haversine_m(lat, lon, detection.lat, detection.lon)
         if distance > gate:
             continue
+        nearest_m[fix.mmsi] = min(distance, nearest_m.get(fix.mmsi, distance))
+        delta_ms = fix.event_time_ms - detection.event_time_ms
+        spatial = spatial_score(distance, gate)
+        temporal = temporal_score(delta_ms, config)
+        weighted = config.weight_spatial * spatial + config.weight_temporal * temporal
+        rank = (-weighted, abs(delta_ms), distance, fix.raw_id)
         current = best.get(fix.mmsi)
-        if current is None or (distance, fix.raw_id) < (current.distance_m, current.fix.raw_id):
-            best[fix.mmsi] = Candidate(fix, fix.event_time_ms - detection.event_time_ms, distance)
-    return list(best.values())
+        if current is None or rank < current[0]:
+            # nearest_distance_m 要掃完所有定位才確定，先以本筆距離佔位
+            best[fix.mmsi] = (rank, Candidate(fix, delta_ms, distance, distance))
+    return [
+        replace(candidate, nearest_distance_m=nearest_m[mmsi])
+        for mmsi, (_, candidate) in best.items()
+    ]
 
 
 def fingerprint_histories(
@@ -107,7 +140,9 @@ def fingerprint_histories(
 ) -> dict[str, FingerprintHistory]:
     """第一輪只看距離投票；排除自己的票，避免以本次結果佐證本次結果。"""
     ballots = {
-        d.raw_id: min(candidates[d.raw_id], key=lambda c: (c.distance_m, c.fix.mmsi)).fix.mmsi
+        d.raw_id: min(
+            candidates[d.raw_id], key=lambda c: (c.nearest_distance_m, c.fix.mmsi)
+        ).fix.mmsi
         for d in detections
         if d.fingerprint_id is not None and candidates[d.raw_id]
     }
@@ -153,8 +188,8 @@ def score(
     config: CorrelationConfig,
 ) -> Components:
     return Components(
-        spatial=1 - (candidate.distance_m / gate_m(detection, config)) ** 2,
-        temporal=1 - abs(candidate.time_delta_ms) / (config.time_window_s * 1000),
+        spatial=spatial_score(candidate.distance_m, gate_m(detection, config)),
+        temporal=temporal_score(candidate.time_delta_ms, config),
         fingerprint=history.share(candidate.fix.mmsi) if history.support else config.neutral_score,
         course=course_score(detection, previous, candidate.fix.cog, config),
     )
@@ -220,6 +255,7 @@ def _decide(
     top = history.top
     trusted = (
         top is not None
+        and history.has_unique_top
         and history.support >= config.fingerprint_min_support
         and top[1] >= config.fingerprint_min_share
     )
