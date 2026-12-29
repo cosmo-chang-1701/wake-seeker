@@ -9,7 +9,7 @@ from api.db import Database
 from api.pipeline import runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
-from api.pipeline.quality import METRICS, measure_batch
+from api.pipeline.quality import METRICS, AppliedCorrection, measure_batch
 from api.pipeline.queries import StagePrerequisiteError
 from api.pipeline.reconcile import build_report
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
@@ -112,6 +112,12 @@ def test_hand_written_batch_gives_expected_counts(database: Database, tmp_path: 
     )
     assert members["missing_value"] == Counter([_hash("999000002", sog=None)])
     assert members["late_arrival"] == Counter([_hash("999000004")])
+    # 只有 ST-1 的訊息被校正，且帶有實際套用的偏移量
+    for source in ("rf", "heartbeat"):
+        corrections = quality.sources[source].corrections
+        assert list(corrections.values()) == [AppliedCorrection("ST-1", 90_000)]
+        assert Counter(corrections.keys()) == quality.sources[source].members["time_corrected"]
+    assert quality.sources["ais"].corrections == {}
 
 
 def test_counts_describe_the_batch_file_even_when_keys_belong_to_another_batch(
