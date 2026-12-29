@@ -18,7 +18,7 @@ from api.pipeline.features import FEATURE_VERSION
 from api.pipeline.messages import RawBatch, RawMessage
 from api.pipeline.quality import measure_batch
 from api.pipeline.queries import StagePrerequisiteError
-from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
+from api.pipeline.runner import rerun_batch, run_landing, run_pipeline, run_single_stage
 from api.pipeline.serve import serve_batch
 from api.schemas.events import DispositionRequest
 from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
@@ -219,6 +219,104 @@ def test_track_break_with_a_removed_fix_raises(database: Database, tmp_path: Pat
     run_single_stage(database, "enrich_correlate", second.batch_id, CONFIG)
     serve_batch(database, second.batch_id, CONFIG)
     assert _types(database) == ["dark_target"]
+
+
+def _vessels(database: Database) -> dict[str, dict[str, Any]]:
+    rows = database.fetch_all("SELECT * FROM vessels")
+    return {row["mmsi"]: row for row in rows}
+
+
+def test_vessel_with_every_fix_quarantined_is_removed(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _load(
+        database,
+        tmp_path,
+        [
+            _ais("2026-01-01T00:00:00Z"),
+            _ais("2026-01-01T00:10:00Z"),
+            _ais("2026-01-01T00:00:00Z", mmsi="999000002", sog=5.0),
+        ],
+    )
+    before = _vessels(database)
+    assert set(before) == {"999000001", "999000002"}
+    strict = replace(CONFIG, sog_max=10.0)
+
+    rerun_batch(database, batch.batch_id, strict)
+
+    assert _vessels(database) == {"999000002": before["999000002"]}
+    vessels, counts = _vessels(database), table_counts(database)
+
+    rerun_batch(database, batch.batch_id, strict)
+
+    assert (_vessels(database), table_counts(database)) == (vessels, counts)
+
+
+def test_vessel_falls_back_to_the_newest_fix_left_in_another_batch(
+    database: Database, tmp_path: Path
+) -> None:
+    first = _load(
+        database,
+        tmp_path,
+        [
+            _ais("2026-01-01T00:00:00Z", sog=5.0),
+            _ais("2026-01-01T00:10:00Z", sog=5.0),
+            _ais("2026-01-01T00:00:00Z", mmsi="999000002", sog=5.0),
+        ],
+    )
+    # 本批次只有一筆定位，隔離後其內容不再包含這艘船
+    second = _load(database, tmp_path, [_ais("2026-01-01T00:20:00Z")], "b.jsonl")
+    before = _vessels(database)
+    assert before["999000001"]["last_raw_id"] == f"{second.batch_id}:000001"
+    strict = replace(CONFIG, sog_max=10.0)
+
+    rerun_batch(database, second.batch_id, strict)
+
+    after = _vessels(database)
+    vessel = after["999000001"]
+    assert (vessel["last_raw_id"], vessel["batch_id"], vessel["last_event_time"]) == (
+        f"{first.batch_id}:000002",
+        first.batch_id,
+        "2026-01-01T00:10:00.000Z",
+    )
+    assert vessel["sog"] == 5.0
+    assert after["999000002"] == before["999000002"]
+    counts = table_counts(database)
+
+    rerun_batch(database, second.batch_id, strict)
+
+    assert (_vessels(database), table_counts(database)) == (after, counts)
+
+
+def test_serving_another_batch_repairs_vessels_left_stale(
+    database: Database, tmp_path: Path
+) -> None:
+    first = _load(
+        database,
+        tmp_path,
+        [
+            _ais("2026-01-01T00:00:00Z", sog=5.0),
+            _ais("2026-01-01T00:10:00Z"),
+            _ais("2026-01-01T00:00:00Z", mmsi="999000003"),
+        ],
+    )
+    second = _load(
+        database,
+        tmp_path,
+        [_ais("2026-01-01T00:00:00Z", mmsi="999000002", sog=5.0)],
+        "b.jsonl",
+    )
+    before = _vessels(database)
+    assert set(before) == {"999000001", "999000002", "999000003"}
+    strict = replace(CONFIG, sog_max=10.0)
+
+    run_single_stage(database, "dedupe_validate", first.batch_id, strict)
+    serve_batch(database, second.batch_id, strict)
+
+    after = _vessels(database)
+    assert set(after) == {"999000001", "999000002"}
+    assert after["999000001"]["last_raw_id"] == f"{first.batch_id}:000001"
+    assert after["999000002"] == before["999000002"]
 
 
 def test_cross_batch_gap_evidence_retires_dark_target_on_rerun(

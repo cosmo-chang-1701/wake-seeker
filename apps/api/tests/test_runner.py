@@ -1,9 +1,12 @@
+import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from api.db import Database
-from api.pipeline import dedupe_validate, normalize
+from api.pipeline import dedupe_validate, normalize, runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import rerun_batch, run_landing, run_pipeline, run_single_stage
@@ -98,6 +101,60 @@ def test_failed_stage_rolls_back_and_can_rerun(
     counts = table_counts(database)
     assert (counts["normalized_messages"], counts["deduped_messages"]) == (5, 4)
     assert (counts["ais_positions"], counts["quarantine"]) == (1, 1)
+
+
+def _statuses(database: Database) -> list[dict[str, object]]:
+    return database.fetch_all(
+        "SELECT raw_id, validation_status FROM deduped_messages ORDER BY raw_id"
+    )
+
+
+@pytest.mark.parametrize("failure", ["interrupt", "constraint"])
+def test_stage_data_is_rolled_back_when_no_success_record_is_written(
+    database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    batch = _batch(tmp_path)
+    run_pipeline(database, batch, CONFIG)
+    counts, statuses = table_counts(database), _statuses(database)
+    runs = _runs(database)
+    # 重跑時唯一的合格定位（12 節）改判隔離，資料若已提交即可觀察到
+    strict = replace(CONFIG, sog_max=10.0)
+    expected: tuple[type[BaseException], ...]
+
+    with monkeypatch.context() as patched:
+        if failure == "interrupt":
+            stage = runner.dedupe_and_validate_batch
+
+            def interrupt_after_stage(*args: object) -> None:
+                stage(*args)
+                raise KeyboardInterrupt
+
+            patched.setattr(runner, "dedupe_and_validate_batch", interrupt_after_stage)
+            expected = (KeyboardInterrupt,)
+        else:
+            # 首次匯入已占用該批次該階段的成功列，重跑的成功紀錄違反限制，失敗紀錄則不受限
+            database.execute(
+                "CREATE UNIQUE INDEX one_success ON pipeline_runs (batch_id, stage)"
+                " WHERE status = 'success'"
+            )
+            expected = (sqlite3.IntegrityError, psycopg.IntegrityError)
+        with pytest.raises(expected) as raised:
+            run_single_stage(database, "dedupe_validate", batch.batch_id, strict)
+
+    assert (table_counts(database), _statuses(database)) == (counts, statuses)
+    errors = database.fetch_all("SELECT error FROM pipeline_runs WHERE status = 'failed'")
+    if failure == "interrupt":
+        assert (_runs(database), errors) == (runs, [])
+    else:
+        assert _runs(database) == [*runs, ("dedupe_validate", "failed", len(runs) + 1)]
+        assert errors == [{"error": f"{type(raised.value).__name__}: {raised.value}"}]
+
+    # 同一連線須仍可使用
+    database.execute("DROP INDEX IF EXISTS one_success")
+    run_single_stage(database, "dedupe_validate", batch.batch_id, strict)
+
+    assert table_counts(database)["ais_positions"] == 0
+    assert _runs(database)[-1][:2] == ("dedupe_validate", "success")
 
 
 def test_unknown_batch_is_recorded_as_failed(database: Database) -> None:
