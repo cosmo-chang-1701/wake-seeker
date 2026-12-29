@@ -1,7 +1,19 @@
 # 不設定 name 與 container_name，讓不同工作目錄的堆疊彼此隔離
 # 預設值僅供本機開發，使未建立 .env 時也能啟動
+
+# 所有服務都以非 root 執行且不使用特權埠，故移除全部 capability，並禁止執行期間再取得權限
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# 資源上限用來避免單一容器耗盡主機資源。以約 44 MB、18 萬則訊息的批次上傳並執行，實測記憶體
+# 峰值為 api 577 MiB、db 549 MiB、web 26 MiB；其他負載未必相同，mem_limit 不保證一律足夠。
+# pids_limit 為經驗值
 # api 與 demo-data 共用同一套建置與執行設定，避免兩邊各自修改而不一致
 x-api-base: &api-base
+  <<: *hardening
+  mem_limit: 1g
+  pids_limit: 256
   build:
     context: .
     dockerfile: apps/api/Dockerfile
@@ -24,8 +36,11 @@ x-api-environment: &api-environment
 
 services:
   db:
+    <<: *hardening
     image: postgres:17-alpine
     user: postgres
+    mem_limit: 1g
+    pids_limit: 200
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-harbor}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
@@ -73,6 +88,13 @@ services:
     restart: "no"
 
   web:
+    <<: *hardening
+    mem_limit: 256m
+    # nginx 的 worker_processes auto 會依主機 CPU 數各開一個 worker，須容得下多核心主機（經驗值）
+    pids_limit: 512
+    # 明確設定 ndots 後，Docker 內建 DNS 不會把 api 這類單一標籤名稱轉送給外部 DNS；
+    # 否則 api 重建期間，nginx 可能解析到外部主機並把請求送過去
+    dns_opt: ["ndots:1"]
     build:
       context: ./apps/web
     environment:
