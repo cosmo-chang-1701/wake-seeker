@@ -40,13 +40,30 @@ function SourceError({ label, source }: SourceStatusProps) {
   );
 }
 
-function truncation<T>(label: string, list: ItemList<T> | null) {
+/** 僅適用於超量時保留最新資料的來源 */
+function truncation(label: string, shown: number, total: number) {
+  if (total <= shown) {
+    return null;
+  }
+  return (
+    <p>
+      {label}：顯示最近 {shown}／共 {total} 筆
+    </p>
+  );
+}
+
+function listTruncation<T>(label: string, list: ItemList<T> | null) {
+  return list === null ? null : truncation(label, list.items.length, list.total);
+}
+
+/** 船舶清單依 MMSI 排序，超量時省略的不是較舊的資料，措辭須與其他來源區分 */
+function vesselTruncation<T>(list: ItemList<T> | null) {
   if (list === null || list.total <= list.items.length) {
     return null;
   }
   return (
     <p>
-      {label}：顯示最近 {list.items.length}／共 {list.total} 筆
+      船舶：依 MMSI 排序僅顯示前 {list.items.length}／共 {list.total} 艘
     </p>
   );
 }
@@ -122,8 +139,10 @@ export function MapPage() {
           <SourceError label="事件" source={events} />
           <SourceError label="航跡" source={track} />
           {empty && <p>目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。</p>}
-          {truncation("RF 偵測", detections.data)}
-          {truncation("事件", events.data)}
+          {vesselTruncation(vessels.data)}
+          {track.data && truncation("航跡", track.data.points.length, track.data.total)}
+          {listTruncation("RF 偵測", detections.data)}
+          {listTruncation("事件", events.data)}
           {unpositioned > 0 && (
             <p>
               {unpositioned} 筆事件沒有位置，未顯示在地圖上；請至<a href="#/events">事件清單</a>查看。

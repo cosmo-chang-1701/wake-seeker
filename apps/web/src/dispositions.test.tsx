@@ -93,6 +93,7 @@ function startServer() {
         },
         track_fragment: [],
         correlations: [],
+        correlations_total: 0,
         dispositions: [],
       };
       if (server.holdDetails) {

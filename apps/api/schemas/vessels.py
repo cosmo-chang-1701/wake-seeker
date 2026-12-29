@@ -33,3 +33,5 @@ class TrackPoint(BaseModel):
 class VesselTrack(BaseModel):
     mmsi: str
     points: list[TrackPoint]
+    # 查詢時間範圍內的總點數；大於 points 長度時，僅回傳其中最新的部分
+    total: int

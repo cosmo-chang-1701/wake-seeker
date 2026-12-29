@@ -40,6 +40,7 @@ const detail: EventDetail = {
   },
   track_fragment: [],
   correlations: [],
+  correlations_total: 0,
   dispositions: [],
 };
 
@@ -92,10 +93,14 @@ interface ServerOptions {
   reloadedEvents?: (current: EventSummary) => EventSummary[];
   /** 處置回覆狀態衝突，事件已由他處改為持續觀察 */
   conflict?: boolean;
+  /** 船舶與航跡點的實際總數，回應一律只附一筆 */
+  vesselTotal?: number;
+  trackTotal?: number;
 }
 
 function startServer(options: ServerOptions = {}) {
   const { failVessels = false, eventItems, reloadedEvents, conflict = false } = options;
+  const { vesselTotal = eventItems === undefined ? 1 : 0, trackTotal = 1 } = options;
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -126,6 +131,7 @@ function startServer(options: ServerOptions = {}) {
           note: body.note,
           disposed_at: "2026-01-01T01:00:00Z",
           evidence_json: '{"version":1}',
+          evidence_json_omitted: false,
           evidence_changed: false,
         },
       });
@@ -134,10 +140,10 @@ function startServer(options: ServerOptions = {}) {
     if (url === "/api/vessels") {
       return failVessels
         ? json({ error: { code: "boom", message: "服務暫停" } }, 500)
-        : json({ items: eventItems === undefined ? [vessel] : [], total: 1 });
+        : json({ items: eventItems === undefined ? [vessel] : [], total: vesselTotal });
     }
     if (url.startsWith("/api/vessels/")) {
-      return json({ mmsi: vessel.mmsi, points: [trackPoint] });
+      return json({ mmsi: vessel.mmsi, points: [trackPoint], total: trackTotal });
     }
     if (url.startsWith("/api/detections")) {
       return json({ items: [], total: 1200 });
@@ -357,6 +363,28 @@ describe("態勢地圖頁", () => {
     expect(document.querySelectorAll(".map-uncertainty, .map-marker .map-shape-diamond")).toHaveLength(0);
     fireEvent.click(events);
     expect(document.querySelectorAll(".map-marker .map-shape-diamond")).toHaveLength(1);
+  });
+
+  it("船舶與航跡超量時顯示實際總數", async () => {
+    startServer({ vesselTotal: 7, trackTotal: 9 });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
+
+    expect(screen.getByText("船舶：依 MMSI 排序僅顯示前 1／共 7 艘")).toBeDefined();
+    expect(await screen.findByText("航跡：顯示最近 1／共 9 筆")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "清除航跡" }));
+    expect(screen.queryByText(/航跡：顯示最近/)).toBeNull();
+  });
+
+  it("船舶與航跡完整時不顯示筆數說明", async () => {
+    startServer();
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
+    await waitFor(() => expect(document.querySelectorAll(".map-track-point")).toHaveLength(1));
+
+    expect(screen.queryByText(/^(船舶|航跡)：/)).toBeNull();
   });
 
   it("單一來源失敗時仍顯示地圖與其他資料", async () => {

@@ -103,7 +103,7 @@ function TrackFragment({ points }: { points: TrackFragmentPoint[] }) {
 
 /** 三種比對結果與沒有快照都要明示，空白會讓人分不清是未變更還是無從比對 */
 function EvidenceStatus({ record }: { record: DispositionRecord }) {
-  if (record.evidence_json === null) {
+  if (record.evidence_json === null && !record.evidence_json_omitted) {
     return <span>未保存處置當下的證據</span>;
   }
   return (
@@ -113,11 +113,17 @@ function EvidenceStatus({ record }: { record: DispositionRecord }) {
       )}
       {record.evidence_changed === false && <span>證據未變更</span>}
       {record.evidence_changed === null && <span>快照格式無法比對是否變更</span>}
-      <details className="event-evidence">
-        <summary>處置當下的證據快照</summary>
-        {/* 縮排僅供閱讀，儲存與回傳的原文不變 */}
-        <pre>{JSON.stringify(JSON.parse(record.evidence_json), null, 2)}</pre>
-      </details>
+      {record.evidence_json === null ? (
+        <p>
+          較舊處置的證據快照未隨明細回傳，目前無法在工作台檢視；快照仍保存於稽核紀錄，並未刪除。
+        </p>
+      ) : (
+        <details className="event-evidence">
+          <summary>處置當下的證據快照</summary>
+          {/* 縮排僅供閱讀，儲存與回傳的原文不變 */}
+          <pre>{JSON.stringify(JSON.parse(record.evidence_json), null, 2)}</pre>
+        </details>
+      )}
     </>
   );
 }
@@ -231,8 +237,21 @@ function EventDetailBody({ eventId }: { eventId: string }) {
           <Summary detail={data} />
           <h4>判定依據</h4>
           <EventTypeDetails details={data.details} />
+          {data.details.kind === "ais_gap" &&
+            data.details.evidence_total > data.details.evidence.length && (
+              <p>
+                採認為佐證的 RF 偵測共 {data.details.evidence_total} 筆，上表僅列出前{" "}
+                {data.details.evidence.length} 筆。
+              </p>
+            )}
           <h4>證據鏈</h4>
           {data.correlations.length === 0 && <p>沒有關聯紀錄。</p>}
+          {data.correlations_total > data.correlations.length && (
+            <p>
+              關聯紀錄共 {data.correlations_total} 筆，僅回傳前 {data.correlations.length}{" "}
+              筆（事件主體優先，其餘依時間由早到晚），其餘未顯示。
+            </p>
+          )}
           {data.correlations.map((correlation) => (
             <CorrelationEvidenceView key={correlation.correlation_id} correlation={correlation} />
           ))}
