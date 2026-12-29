@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -7,8 +8,10 @@ import pytest
 from api.db import Database
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, read_batch_file
+from api.pipeline.quality import METRICS, measure_batch
 from api.pipeline.reconcile import build_report
 from api.pipeline.runner import run_pipeline
+from api.tests.factories import heartbeat, make_batch, message, rf
 from simulator.output import write_batch
 
 CONFIG = load_pipeline_config()
@@ -181,6 +184,53 @@ def test_changed_count_is_reported(
     assert (item["source"], item["metric"], item["difference"]) == ("rf", "received", -1)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"), [("offset_ms", 60_000), ("station_id", "ST-unknown")]
+)
+def test_wrong_clock_offset_is_reported_although_counts_agree(
+    loaded: tuple[Database, RawBatch],
+    simulated: Path,
+    tmp_path: Path,
+    field: str,
+    value: int | str,
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    (injection,) = truth["injections"]["clock_offset"]
+    assert injection[field] != value
+    injection[field] = value
+    path.write_text(json.dumps(truth), encoding="utf-8")
+
+    report = build_report(database, batch.batch_id, path.parent)
+
+    assert report["reconciliation"]["status"] == "mismatched"
+    items = _mismatches(report)
+    assert {(item["source"], item["metric"]) for item in items} == {
+        (source, "time_corrected")
+        for source, members in truth["members"].items()
+        if members["time_corrected"]
+    }
+    assert items
+    for item in items:
+        expected = sorted(truth["members"][item["source"]]["time_corrected"])[:10]
+        assert item["difference"] == 0
+        assert item["missing_samples"] == expected
+        assert item["unexpected_samples"] == expected
+
+
+def test_ground_truth_without_clock_offsets_still_reconciles(
+    loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    del truth["injections"]["clock_offset"]
+    path.write_text(json.dumps(truth), encoding="utf-8")
+
+    report = build_report(database, batch.batch_id, path.parent)
+
+    _assert_matched(report, 42)
+
+
 @pytest.mark.parametrize("metric", ["late_arrival", "duplicate"])
 def test_swapped_member_is_reported_with_samples(
     loaded: tuple[Database, RawBatch], simulated: Path, tmp_path: Path, metric: str
@@ -227,6 +277,89 @@ def test_malformed_matching_ground_truth_raises(
 
     with pytest.raises(ValueError, match="對帳檔結構不符"):
         build_report(database, batch.batch_id, path.parent)
+
+
+@pytest.mark.parametrize(
+    "clock_offset", [None, [{"station_id": "ST-03"}]], ids=["null", "entry_without_offset"]
+)
+def test_malformed_clock_offset_raises(
+    loaded: tuple[Database, RawBatch],
+    simulated: Path,
+    tmp_path: Path,
+    clock_offset: list[dict[str, str]] | None,
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    truth["injections"]["clock_offset"] = clock_offset
+    path.write_text(json.dumps(truth), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="對帳檔結構不符"):
+        build_report(database, batch.batch_id, path.parent)
+
+
+def test_only_the_station_with_a_wrong_offset_is_listed(
+    database: Database, tmp_path: Path
+) -> None:
+    offsets = {"ST-1": 90_000, "ST-2": 30_000}
+    received_at = "2026-01-01T00:05:00.000Z"
+    detections = {
+        station: message("rf", rf(event_id=f"RF-{station}", station_id=station), received_at)
+        for station in offsets
+    }
+    heartbeats = [
+        message("heartbeat", heartbeat(station_id=station, clock_offset_ms=offset), received_at)
+        for station, offset in offsets.items()
+    ]
+    batch = make_batch(tmp_path, [*heartbeats, *detections.values()])
+    run_pipeline(database, batch, CONFIG)
+    quality = measure_batch(database, batch.batch_id)
+    assert quality.sources["rf"].members["time_corrected"].total() == 2
+    # 除注入偏移量外直接取量測值，使唯一的差異來源是偏移量比對
+    truth: dict[str, Any] = {
+        "seed": 0,
+        "raw_sha256": batch.content_sha256,
+        "counts": {name: source.counts for name, source in quality.sources.items()},
+        "members": {
+            name: {
+                metric: dict(source.members[metric])
+                if metric == "duplicate"
+                else list(source.members[metric])
+                for metric in METRICS
+                if metric != "received"
+            }
+            for name, source in quality.sources.items()
+        },
+        "injections": {
+            "ais_gap": [],
+            "dark_target": [],
+            "implausible_jump": [],
+            "clock_offset": [
+                {"station_id": "ST-1", "offset_ms": offsets["ST-1"]},
+                {"station_id": "ST-2", "offset_ms": 60_000},
+            ],
+        },
+    }
+    directory = tmp_path / "truth"
+    directory.mkdir()
+    (directory / "truth.json").write_text(json.dumps(truth), encoding="utf-8")
+
+    report = build_report(database, batch.batch_id, directory)
+
+    assert report["reconciliation"]["status"] == "mismatched"
+    items = _mismatches(report)
+    assert {(item["source"], item["metric"]) for item in items} == {
+        ("rf", "time_corrected"),
+        ("heartbeat", "time_corrected"),
+    }
+    wrong = {
+        "rf": detections["ST-2"],
+        "heartbeat": heartbeats[1],
+    }
+    for item in items:
+        expected = [hashlib.sha256(wrong[item["source"]].payload.encode("utf-8")).hexdigest()]
+        assert item["difference"] == 0
+        assert item["missing_samples"] == expected
+        assert item["unexpected_samples"] == expected
 
 
 def test_station_outages_are_all_detected(

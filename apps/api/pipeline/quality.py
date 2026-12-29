@@ -17,6 +17,7 @@ from api.pipeline.queries import (
     in_batch_content,
     require_stages_current,
 )
+from api.pipeline.station_episodes import station_owners
 
 METRICS = (
     "received",
@@ -46,11 +47,20 @@ _KEPT = (
 
 
 @dataclass(frozen=True)
+class AppliedCorrection:
+    station_id: str
+    offset_ms: int
+
+
+@dataclass(frozen=True)
 class SourceQuality:
     """members 以內容雜湊計次；duplicate 的次數即多出的份數。"""
 
     received: int
     members: dict[str, Counter[str]]
+    # 只含時間校正成員（以內容雜湊為鍵）：筆數與成員相符時仍可能校正錯量。
+    # 值取自本批次自己的收件，可能與保留筆（由其他批次持有時）的校正不同
+    corrections: dict[str, AppliedCorrection]
 
     @property
     def counts(self) -> dict[str, int]:
@@ -123,7 +133,8 @@ def _require_batch(database: Database, batch_id: str) -> str:
 
 def _measure_source(database: Database, batch_id: str, source: str) -> SourceQuality:
     receipts = database.fetch_all(
-        "SELECT r.content_hash, n.late_arrival, n.clock_offset_ms, n.format_normalized"
+        "SELECT r.content_hash, n.late_arrival, n.clock_offset_ms, n.format_normalized,"
+        " n.station_id"
         " FROM raw_messages r LEFT JOIN normalized_messages n ON n.raw_id = r.raw_id"
         " WHERE r.batch_id = ? AND r.source = ? ORDER BY r.received_at, r.seq",
         (batch_id, source),
@@ -147,6 +158,11 @@ def _measure_source(database: Database, batch_id: str, source: str) -> SourceQua
         " WHERE r.batch_id = ? AND r.source = ?",
         (batch_id, source),
     )
+    corrections = {
+        content_hash: AppliedCorrection(str(row["station_id"]), int(row["clock_offset_ms"]))
+        for content_hash, row in own.items()
+        if row["clock_offset_ms"] not in (None, 0)
+    }
     members = {
         "unique": Counter(own.keys()),
         "duplicate": copies - Counter(own.keys()),
@@ -155,13 +171,11 @@ def _measure_source(database: Database, batch_id: str, source: str) -> SourceQua
             {row["content_hash"] for row in quarantine_rows if row["reason"] == "missing_value"}
         ),
         "quarantined": Counter({row["content_hash"] for row in quarantine_rows}),
-        "time_corrected": Counter(
-            h for h, row in own.items() if row["clock_offset_ms"] not in (None, 0)
-        ),
+        "time_corrected": Counter(corrections.keys()),
         "format_normalized": Counter(h for h, row in own.items() if row["format_normalized"] == 1),
         "valid": Counter(row["content_hash"] for row in valid_rows),
     }
-    return SourceQuality(received=len(receipts), members=members)
+    return SourceQuality(received=len(receipts), members=members, corrections=corrections)
 
 
 def _measure_correlation(database: Database, batch_id: str) -> dict[str, Any]:
@@ -217,24 +231,15 @@ def _stale_station_reason(database: Database, batch_id: str) -> str | None:
     它們不再列入檢查，但 A 先前的站台事件在重跑 serve 前仍為現行，
     內容重疊的批次仍會計入（AIS 與 RF 事件亦同）。
     """
-    rows = database.fetch_all(
-        "SELECT DISTINCT h.batch_id, EXISTS ("
-        "SELECT 1 FROM correlations c WHERE c.kind = 'station_heartbeat'"
-        " AND c.batch_id = h.batch_id AND c.is_current = 1) AS correlated"
-        " FROM station_heartbeats h"
-        f" WHERE h.status <> 'online' AND {in_batch_content('h.raw_id')}"
-        " ORDER BY h.batch_id",
-        (batch_id,),
-    )
-    for row in rows:
-        owner = str(row["batch_id"])
+    for station_owner in station_owners(database, batch_id):
+        owner = station_owner.batch_id
         # 先檢查階段：斷點可能早於 enrich_correlate，此時直接建議執行它會再次失敗
         try:
             require_stages_current(database, owner, _CORRELATION_STAGES)
         except StagePrerequisiteError as error:
             detail = str(error).removesuffix("，無法產生品質報告")
             return f"批次 {owner} 的站台事件尚未完成現行處理（{detail}），之後依序重跑至 serve 階段"
-        if not row["correlated"]:
+        if not station_owner.correlated:
             return (
                 f"批次 {owner} 持有的非 online 心跳缺少現行站台關聯，"
                 f"請對批次 {owner} 依序執行 enrich_correlate 與 serve"

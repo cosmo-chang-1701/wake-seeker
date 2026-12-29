@@ -1,8 +1,22 @@
 import random
+from pathlib import Path
 
-from api.pipeline.station_episodes import Episode, Heartbeat, group_episodes, owned_episodes
+from api.db import Database
+from api.pipeline.config import load_pipeline_config
+from api.pipeline.messages import RawBatch, RawMessage
+from api.pipeline.runner import run_pipeline
+from api.pipeline.station_episodes import (
+    Episode,
+    Heartbeat,
+    StationOwner,
+    group_episodes,
+    owned_episodes,
+    station_owners,
+)
+from api.tests.factories import heartbeat, make_batch, message
 
 _SILENCE_S = 300
+_CONFIG = load_pipeline_config()
 
 
 def _beat(
@@ -119,3 +133,49 @@ def test_matched_is_absent_only_when_the_anchor_closes_the_episode() -> None:
 
     assert lone.matched is None
     assert recovered.matched is not None and recovered.matched.raw_id == "2"
+
+
+def _raw_beat(station_id: str, status: str) -> RawMessage:
+    return message(
+        "heartbeat",
+        heartbeat(station_id=station_id, status=status),
+        "2026-01-01T00:00:05.000Z",
+    )
+
+
+def _run(database: Database, tmp_path: Path, name: str, *messages: RawMessage) -> RawBatch:
+    batch = make_batch(tmp_path, list(messages), name)
+    run_pipeline(database, batch, _CONFIG)
+    return batch
+
+
+def test_station_owners_reports_each_owner_in_batch_id_order(
+    database: Database, tmp_path: Path
+) -> None:
+    shared = _raw_beat("ST-1", "degraded")
+    first = _run(database, tmp_path, "first.jsonl", shared)
+    # 第二批重送共用心跳（仍由第一批持有），另帶一筆自己的異常心跳
+    second = _run(database, tmp_path, "second.jsonl", shared, _raw_beat("ST-2", "offline"))
+    owners = sorted([first.batch_id, second.batch_id])
+
+    assert station_owners(database, second.batch_id) == [
+        StationOwner(owner, True) for owner in owners
+    ]
+
+    database.execute(
+        "UPDATE correlations SET is_current = 0"
+        " WHERE kind = 'station_heartbeat' AND batch_id = ?",
+        (first.batch_id,),
+    )
+
+    assert station_owners(database, second.batch_id) == [
+        StationOwner(owner, owner != first.batch_id) for owner in owners
+    ]
+
+
+def test_station_owners_is_empty_without_abnormal_heartbeats(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _run(database, tmp_path, "online.jsonl", _raw_beat("ST-1", "online"))
+
+    assert station_owners(database, batch.batch_id) == []

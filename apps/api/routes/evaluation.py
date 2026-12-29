@@ -16,6 +16,7 @@ from api.pipeline.queries import (
     require_stages_current,
 )
 from api.pipeline.reconcile import find_ground_truth
+from api.pipeline.station_episodes import station_owners
 from api.routes.quality import get_ground_truth_dir
 from api.schemas.evaluation import (
     EvaluationGroundTruth,
@@ -96,16 +97,10 @@ def _require_owners_processed(database: Database, batch_id: str) -> None:
 
 def _require_station_correlations(database: Database, batch_id: str) -> None:
     """升級後未重跑的資料庫階段紀錄仍顯示成功，但沒有站台關聯與事件，照常評分會全數誤算為漏報。"""
-    rows = database.fetch_all(
-        "SELECT DISTINCT h.batch_id FROM station_heartbeats h"
-        f" WHERE h.status <> 'online' AND {in_batch_content('h.raw_id')}"
-        " AND NOT EXISTS (SELECT 1 FROM correlations c WHERE c.kind = 'station_heartbeat'"
-        " AND c.batch_id = h.batch_id AND c.is_current = 1)"
-        " ORDER BY h.batch_id",
-        (batch_id,),
+    owner = next(
+        (o.batch_id for o in station_owners(database, batch_id) if not o.correlated), None
     )
-    if rows:
-        owner = str(rows[0]["batch_id"])
+    if owner is not None:
         message = (
             f"批次 {owner} 持有的非 online 心跳缺少現行站台關聯，"
             f"請對批次 {owner} 依序執行 enrich_correlate 與 serve 後再取得評估報告"

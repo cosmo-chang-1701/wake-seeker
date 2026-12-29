@@ -11,7 +11,7 @@ from typing import Any
 from api.db import Database
 from api.pipeline.events import EVENT_TYPES, EventType
 from api.pipeline.messages import SOURCES
-from api.pipeline.quality import METRICS, BatchQuality, measure_batch
+from api.pipeline.quality import METRICS, BatchQuality, SourceQuality, measure_batch
 
 # valid 不在對帳檔內，改由收支平衡檢查
 RECONCILED_METRICS = tuple(metric for metric in METRICS if metric != "valid")
@@ -111,6 +111,29 @@ def find_ground_truth(
     return None, sorted(unreadable)
 
 
+def _wrong_offsets(
+    measured: SourceQuality, truth: dict[str, Any], members: Counter[str]
+) -> Counter[str]:
+    """回傳套用的偏移量不屬於該站任何注入值的成員。
+
+    期間不另外比對：成員清單本身已限定哪些訊息該被校正。因此同一站有多個注入偏移量時，
+    套用到另一期間的值不會被偵測出來。
+    舊版或手寫的對帳檔沒有注入偏移量，此時略過檢查。
+    """
+    if "clock_offset" not in truth["injections"]:
+        return Counter()
+    injected = {
+        (entry["station_id"], entry["offset_ms"])
+        for entry in truth["injections"]["clock_offset"]
+    }
+    wrong: Counter[str] = Counter()
+    for content_hash, count in members.items():
+        applied = measured.corrections[content_hash]
+        if (applied.station_id, applied.offset_ms) not in injected:
+            wrong[content_hash] = count
+    return wrong
+
+
 def _compare(
     quality: BatchQuality, truth: dict[str, Any], source: str, metric: str
 ) -> dict[str, Any]:
@@ -124,6 +147,11 @@ def _compare(
         expected_members = Counter(truth["members"][source][metric])
         missing = expected_members - measured.members[metric]
         unexpected = measured.members[metric] - expected_members
+        if metric == "time_corrected":
+            # 校正量錯誤的成員兩邊都列出：預期的校正未出現，出現的是另一種校正
+            wrong = _wrong_offsets(measured, truth, expected_members & measured.members[metric])
+            missing += wrong
+            unexpected += wrong
     return {
         "source": source,
         "metric": metric,
