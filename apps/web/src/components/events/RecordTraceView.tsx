@@ -30,7 +30,7 @@ export function RecordTraceView({ title, trace }: { title: string; trace: Record
         <dd>{formatOptionalTime(trace.event_time)}</dd>
         <dt>時鐘偏移（已扣除）</dt>
         <dd>{formatNumber(trace.clock_offset_ms, "ms")}</dd>
-        <dt>延遲到達</dt>
+        <dt>補傳</dt>
         <dd>{trace.late_arrival ? "是" : "否"}</dd>
         <dt>位置</dt>
         <dd>{formatPosition(trace.lat, trace.lon)}</dd>

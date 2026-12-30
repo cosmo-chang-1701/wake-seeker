@@ -4,6 +4,7 @@ import { fetchQuarantine } from "../../api/client";
 import type { QuarantineReason } from "../../api/types";
 import { useApiData } from "../../api/useApiData";
 import { formatTime, MESSAGE_SOURCE_LABELS } from "../../labels";
+import { LoadingStatus } from "../LoadingStatus";
 import { SectionError } from "./SectionError";
 
 const PAGE_SIZE = 50;
@@ -39,10 +40,13 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
     setOffset(Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1) * PAGE_SIZE);
   }
 
+  const atStart = loading || offset === 0;
+  const atEnd = data === null || offset + PAGE_SIZE >= data.total;
+
   return (
     <section className="pipeline-section" aria-label="隔離資料" tabIndex={-1}>
       <h3>隔離資料</h3>
-      {loading && <p role="status">隔離資料載入中…</p>}
+      <LoadingStatus loading={loading} text="隔離資料載入中…" />
       {error !== null && (
         <SectionError subject="隔離資料" message={error.message} onRetry={reload} />
       )}
@@ -76,21 +80,29 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
           </table>
         </div>
       )}
-      {/* 換頁載入中仍保留按鈕，鍵盤操作的焦點才不會因元素消失而遺失 */}
+      {/* 換頁載入中保留按鈕且只標 aria-disabled，鍵盤操作的焦點才不會遺失 */}
       {(offset > 0 || data === null || data.total > PAGE_SIZE) && (
         <div className="pipeline-pager">
           <button
             type="button"
-            disabled={loading || offset === 0}
-            onClick={() => setOffset(offset - PAGE_SIZE)}
+            aria-disabled={atStart}
+            onClick={() => {
+              if (!atStart) {
+                setOffset(offset - PAGE_SIZE);
+              }
+            }}
           >
             上一頁
           </button>
           <span>第 {offset / PAGE_SIZE + 1} 頁</span>
           <button
             type="button"
-            disabled={data === null || offset + PAGE_SIZE >= data.total}
-            onClick={() => setOffset(offset + PAGE_SIZE)}
+            aria-disabled={atEnd}
+            onClick={() => {
+              if (!atEnd) {
+                setOffset(offset + PAGE_SIZE);
+              }
+            }}
           >
             下一頁
           </button>

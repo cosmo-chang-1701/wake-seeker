@@ -103,6 +103,7 @@ describe("工作台外框", () => {
       expect(window.location.hash).toBe(hash);
       expect(currentLinks()).toEqual([label]);
       expect(screen.getByText("合成資料")).toBeDefined();
+      expect(document.title).toBe(`${label}｜Harbor Signal Platform（合成資料）`);
     }
   });
 
@@ -110,6 +111,7 @@ describe("工作台外框", () => {
     renderAt("#/events/evt-0a1b");
     expect(screen.getByText(/指定事件：evt-0a1b/)).toBeDefined();
     expect(currentLinks()).toEqual(["事件清單"]);
+    expect(document.title).toBe("事件清單｜Harbor Signal Platform（合成資料）");
 
     window.location.hash = "#/events/evt-ff02";
     expect(await screen.findByText(/指定事件：evt-ff02/)).toBeDefined();
@@ -129,7 +131,7 @@ describe("工作台外框", () => {
     renderAt("#/map");
     expect(screen.getByText("假地圖頁 duty_operator")).toBeDefined();
 
-    fireEvent.change(screen.getByRole("combobox", { name: /操作角色（demo）/ }), {
+    fireEvent.change(screen.getByRole("combobox", { name: /操作角色（示範）/ }), {
       target: { value: "data_engineer" },
     });
 

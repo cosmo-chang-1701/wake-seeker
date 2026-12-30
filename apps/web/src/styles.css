@@ -69,6 +69,17 @@ main {
   outline-offset: 2px;
 }
 
+/* 以 aria-disabled 取代 disabled 的控制項仍可聚焦，不可操作的外觀須自行呈現 */
+:is(button, input, textarea)[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* 常駐的 live region 尚無文字時不占版面；不可用 display: none，否則輔助技術看不到它 */
+p[role="status"]:empty {
+  margin: 0;
+}
+
 /* 欄位多，窄畫面時只讓表格區域橫向捲動 */
 .table-scroll {
   overflow-x: auto;

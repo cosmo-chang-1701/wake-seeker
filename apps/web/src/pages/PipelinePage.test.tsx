@@ -147,9 +147,9 @@ const list = <T,>(items: T[], total = items.length): ItemList<T> => ({ items, to
 
 interface Stubs {
   batches?: () => Reply | Promise<Reply>;
-  report?: () => Reply;
-  quarantine?: () => Reply;
-  runs?: () => Reply;
+  report?: () => Reply | Promise<Reply>;
+  quarantine?: () => Reply | Promise<Reply>;
+  runs?: () => Reply | Promise<Reply>;
   run?: () => Reply | Promise<Reply>;
 }
 
@@ -172,11 +172,11 @@ function stubApi(stubs: Stubs = {}) {
       if (input.startsWith("/api/batches")) {
         reply = (await stubs.batches?.()) ?? ok(list([batch(NEW_ID), batch(OLD_ID)], 30));
       } else if (input.startsWith("/api/quality/report")) {
-        reply = stubs.report?.() ?? ok(report);
+        reply = (await stubs.report?.()) ?? ok(report);
       } else if (input.startsWith("/api/quarantine")) {
-        reply = stubs.quarantine?.() ?? ok(list([quarantined], 120));
+        reply = (await stubs.quarantine?.()) ?? ok(list([quarantined], 120));
       } else {
-        reply = stubs.runs?.() ?? ok(list([failedRun], 14));
+        reply = (await stubs.runs?.()) ?? ok(list([failedRun], 14));
       }
     }
     return new Response(JSON.stringify(reply.body), { status: reply.status });
@@ -328,12 +328,14 @@ describe("PipelinePage", () => {
 
     expect(posts).toHaveLength(1);
     expect(screen.getByText(/可能需要數十秒/)).toBeTruthy();
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect((rerunButton("正規化") as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(rerunButton("正規化").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(rerunButton("正規化"));
+    expect(posts).toHaveLength(1);
 
     finish(ok({ run_id: "run-2", batch_id: NEW_ID, stages: [], stale_stages: [] }));
     await screen.findByText(/執行完成/);
-    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("false");
   });
 
   it("管線忙碌時顯示伺服器訊息，之後可再操作", async () => {
@@ -343,7 +345,7 @@ describe("PipelinePage", () => {
     fireEvent.click(fullButton());
 
     expect(await screen.findByText(/另一個管線正在執行/)).toBeTruthy();
-    expect((fullButton() as HTMLButtonElement).disabled).toBe(false);
+    expect(fullButton().getAttribute("aria-disabled")).toBe("false");
   });
 
   it("重跑後報告因前置階段未完成時清除舊數字並顯示引導", async () => {
@@ -593,5 +595,189 @@ describe("PipelinePage", () => {
     expect(requested.filter((url) => url.includes(NEW_ID))).toEqual([]);
     const row = screen.getByRole("button", { name: `檢視批次 ${OLD_ID}` }).closest("tr");
     expect(row?.getAttribute("aria-current")).toBe("true");
+  });
+});
+
+describe("PipelinePage 的鍵盤操作與訊息", () => {
+  it.each([
+    ["完整管線", fullButton],
+    ["單一階段", () => rerunButton("正規化")],
+  ] as const)("執行%s期間焦點留在按鈕上，重複啟動不送出請求", async (_name, control) => {
+    let finish: (reply: Reply) => void = () => undefined;
+    const { posts } = stubApi({
+      run: () => new Promise<Reply>((resolve) => (finish = resolve)),
+    });
+    await renderLoaded({ wrapper: StrictMode });
+    const button = control();
+    button.focus();
+
+    fireEvent.click(button);
+
+    expect(document.activeElement).toBe(button);
+    expect(button.matches(":disabled")).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    expect(posts).toHaveLength(1);
+
+    await act(async () =>
+      finish(ok({ run_id: "run-2", batch_id: NEW_ID, stages: [], stale_stages: [] })),
+    );
+    await screen.findByText(/執行完成/);
+    expect(control()).toBe(button);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("隔離分頁換頁期間焦點不遺失，停用中的按鈕不換頁", async () => {
+    let gate: Promise<void> | null = null;
+    let respond: () => void = () => undefined;
+    const { gets } = stubApi({
+      quarantine: async () => {
+        await gate;
+        return ok(list([quarantined], 60));
+      },
+    });
+    await renderLoaded({ wrapper: StrictMode });
+    await screen.findByText("共 60 筆");
+    const requests = () => gets.filter((url) => url.startsWith("/api/quarantine")).length;
+    const previous = screen.getByRole("button", { name: "上一頁" });
+    const next = screen.getByRole("button", { name: "下一頁" });
+    let before = requests();
+    previous.focus();
+    fireEvent.click(previous);
+    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByText("第 1 頁")).toBeTruthy();
+    expect(requests()).toBe(before);
+
+    gate = new Promise<void>((resolve) => (respond = resolve));
+    next.focus();
+    fireEvent.click(next);
+
+    expect(document.activeElement).toBe(next);
+    expect(next.matches(":disabled")).toBe(false);
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(next);
+    fireEvent.click(previous);
+    expect(screen.getByText("第 2 頁")).toBeTruthy();
+    expect(requests()).toBe(before + 1);
+
+    await act(async () => respond());
+    await screen.findByText("共 60 筆");
+    // 已是末頁：焦點仍在「下一頁」，再次啟動不發請求
+    expect(document.activeElement).toBe(next);
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    before = requests();
+    fireEvent.click(next);
+    expect(screen.getByText("第 2 頁")).toBeTruthy();
+    expect(requests()).toBe(before);
+  });
+
+  it.each([
+    ["資料品質報告", "品質報告載入中…"],
+    ["隔離資料", "隔離資料載入中…"],
+    ["執行紀錄", "執行紀錄載入中…"],
+  ])("%s的狀態列在載入開始前就存在，只改變文字", async (name, text) => {
+    let gate: Promise<void> | null = null;
+    let respond: () => void = () => undefined;
+    const held = async (body: unknown) => {
+      await gate;
+      return ok(body);
+    };
+    stubApi({
+      report: () => held(report),
+      quarantine: () => held(list([quarantined])),
+      runs: () => held(list([failedRun])),
+    });
+    await renderLoaded({ wrapper: StrictMode });
+    const status = within(section(name)).getByRole("status");
+    await waitFor(() => expect(status.textContent).toBe(""));
+
+    gate = new Promise<void>((resolve) => (respond = resolve));
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    expect(within(section(name)).getByRole("status")).toBe(status);
+    expect(status.textContent).toBe(text);
+    await act(async () => respond());
+    await waitFor(() => expect(status.textContent).toBe(""));
+  });
+
+  it("執行失敗、執行紀錄與品質報告的階段代號顯示為中文名稱", async () => {
+    stubApi({
+      run: () => failure(409, "stage_prerequisite", "批次 batch-new 尚未執行 normalize 階段"),
+      report: () =>
+        ok({
+          ...report,
+          correlation: {
+            status: "not_available",
+            success_rate: null,
+            reason: "請依序執行 enrich_correlate 與 serve",
+          },
+        }),
+      runs: () =>
+        ok(
+          list([
+            {
+              ...failedRun,
+              stages: [{ ...failedRun.stages[0], error: "請先重跑 dedupe_validate" }],
+            },
+          ]),
+        ),
+    });
+    await renderLoaded();
+
+    fireEvent.click(fullButton());
+
+    expect(await screen.findByText(/尚未執行「正規化」階段/)).toBeTruthy();
+    expect(await screen.findByText(/請先重跑「去重與驗證」/)).toBeTruthy();
+    expect(await screen.findByText(/請依序執行「特徵與關聯」與「服務與事件」/)).toBeTruthy();
+  });
+
+  it.each([
+    ["stage_prerequisite", 409],
+    ["internal_error", 500],
+  ])("品質報告的 %s 訊息以中文名稱指稱階段", async (code, status) => {
+    stubApi({ report: () => failure(status, code, "尚未執行 enrich_correlate 階段") });
+    render(<PipelinePage />);
+
+    expect(await screen.findByText(/尚未執行「特徵與關聯」階段/)).toBeTruthy();
+  });
+});
+
+describe("切換批次時的狀態列", () => {
+  it("各區塊的狀態列先以空白插入，之後才填入文字", async () => {
+    let gate: Promise<void> | null = null;
+    let respond: () => void = () => undefined;
+    const held = async (body: unknown) => {
+      await gate;
+      return ok(body);
+    };
+    stubApi({
+      report: () => held(report),
+      quarantine: () => held(list([quarantined])),
+      runs: () => held(list([failedRun])),
+    });
+    await renderLoaded();
+    gate = new Promise<void>((resolve) => (respond = resolve));
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((items) => records.push(...items));
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    fireEvent.click(screen.getByRole("button", { name: `檢視批次 ${OLD_ID}` }));
+
+    const statuses = [
+      screen.getByText("品質報告載入中…"),
+      screen.getByText("隔離資料載入中…"),
+      screen.getByText("執行紀錄載入中…"),
+    ];
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    // 帶著文字一起插入的區塊，不會有「對該區塊新增子節點」的紀錄
+    for (const status of statuses) {
+      expect(records.some((item) => item.target === status && item.addedNodes.length > 0)).toBe(
+        true,
+      );
+    }
+    await act(async () => respond());
   });
 });

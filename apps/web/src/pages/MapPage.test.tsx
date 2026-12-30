@@ -2,7 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import L from "leaflet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DispositionRequest, EventDetail, EventSummary, TrackPoint } from "../api/types";
+import type {
+  Detection,
+  DispositionRequest,
+  EventDetail,
+  EventSummary,
+  TrackPoint,
+} from "../api/types";
 import { DETECTION_LIMIT, INITIAL_VIEW } from "../components/map/config";
 import { DispositionProvider } from "../dispositions";
 import { RoleProvider } from "../role";
@@ -72,6 +78,25 @@ const trackPoint: TrackPoint = {
   segment_break: false,
 };
 
+const detection: Detection = {
+  raw_id: "raw-9",
+  detection_id: "det-1",
+  station_id: "station-1",
+  event_time: "2026-01-01T00:00:00Z",
+  lat: 24.71,
+  lon: 122.31,
+  position_uncertainty_m: 300,
+  signal_strength_dbm: -60,
+  freq_mhz: 162,
+  fingerprint_id: null,
+  late_arrival: false,
+  clock_offset_ms: 0,
+  correlation_status: "unmatched",
+  mmsi: null,
+  confidence: null,
+  confidence_level: null,
+};
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
@@ -94,7 +119,7 @@ interface ServerOptions {
   reloadedEvents?: (current: EventSummary) => EventSummary[];
   /** 處置回覆狀態衝突，事件已由他處改為持續觀察 */
   conflict?: boolean;
-  /** 船舶與航跡點的實際總數，回應一律只附一筆 */
+  /** 船舶與軌跡點的實際總數，回應一律只附一筆 */
   vesselTotal?: number;
   trackTotal?: number;
 }
@@ -314,7 +339,7 @@ describe("態勢地圖頁", () => {
     await disposeFirstEvent();
     const map = create.mock.results[0].value as L.Map;
     const center = map.getCenter();
-    const layer = screen.getByRole("checkbox", { name: "航跡" });
+    const layer = screen.getByRole("checkbox", { name: "軌跡" });
     layer.focus();
     await server.releaseEvents();
     await screen.findByRole("button", { name: /事件，已確認.*evt-1/ });
@@ -322,21 +347,21 @@ describe("態勢地圖頁", () => {
     expect(map.getCenter()).toEqual(center);
   });
 
-  it("清除航跡後焦點移到該船舶標記", async () => {
+  it("清除軌跡後焦點移到該船舶標記", async () => {
     startServer();
     renderPage();
     const marker = await screen.findByRole("button", { name: /船舶 416000001/ });
     fireEvent.click(marker);
-    fireEvent.click(screen.getByRole("button", { name: "清除航跡" }));
+    fireEvent.click(screen.getByRole("button", { name: "清除軌跡" }));
     expect(document.activeElement).toBe(marker);
   });
 
-  it("船舶圖層關閉時清除航跡，焦點移到地圖", async () => {
+  it("船舶圖層關閉時清除軌跡，焦點移到地圖", async () => {
     startServer();
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "船舶" }));
-    fireEvent.click(screen.getByRole("button", { name: "清除航跡" }));
+    fireEvent.click(screen.getByRole("button", { name: "清除軌跡" }));
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "海域態勢圖" }));
   });
 
@@ -350,7 +375,7 @@ describe("態勢地圖頁", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "海域態勢圖" }));
   });
 
-  it("選取船舶載入航跡；圖層開關與超量提示", async () => {
+  it("選取船舶載入軌跡；圖層開關與超量提示", async () => {
     const server = startServer();
     renderPage();
 
@@ -366,33 +391,94 @@ describe("態勢地圖頁", () => {
     expect(document.querySelectorAll(".map-marker .map-shape-diamond")).toHaveLength(1);
   });
 
-  it("船舶與航跡超量時顯示實際總數", async () => {
+  it("船舶與軌跡超量時顯示實際總數", async () => {
     startServer({ vesselTotal: 7, trackTotal: 9 });
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
 
     expect(screen.getByText("船舶：依 MMSI 排序僅顯示前 1／共 7 艘")).toBeDefined();
-    expect(await screen.findByText("航跡：顯示最近 1／共 9 筆")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "清除航跡" }));
-    expect(screen.queryByText(/航跡：顯示最近/)).toBeNull();
+    expect(await screen.findByText("軌跡：顯示最近 1／共 9 筆")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "清除軌跡" }));
+    expect(screen.queryByText(/軌跡：顯示最近/)).toBeNull();
   });
 
-  it("船舶與航跡完整時不顯示筆數說明", async () => {
+  it("船舶與軌跡完整時不顯示筆數說明", async () => {
     startServer();
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
     await waitFor(() => expect(document.querySelectorAll(".map-track-point")).toHaveLength(1));
 
-    expect(screen.queryByText(/^(船舶|航跡)：/)).toBeNull();
+    expect(screen.queryByText(/^(船舶|軌跡)：/)).toBeNull();
+  });
+
+  it("重試按鈕不停用；按下後隨即消失，焦點留在地圖欄", async () => {
+    const server = startServer({ failVessels: true });
+    renderPage();
+    const retry = await screen.findByRole<HTMLButtonElement>("button", { name: "重試船舶" });
+    const requests = () => server.urls.filter((url) => url === "/api/vessels").length;
+    const before = requests();
+    expect(retry.disabled).toBe(false);
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    const column = screen.getByRole("group", { name: "地圖與資料狀態" });
+    expect(document.activeElement).toBe(column);
+    await screen.findByRole("button", { name: "重試船舶" });
+    expect(document.activeElement).toBe(column);
+    expect(requests()).toBe(before + 1);
+  });
+
+  it("事件重新載入失敗時註明地圖上是舊資料", async () => {
+    startServer();
+    const base = globalThis.fetch;
+    let broken = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      broken && url.startsWith("/api/events?")
+        ? json({ error: { code: "x", message: "服務暫停" } }, 500)
+        : base(url, init),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /evt-1/ }));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    fireEvent.click(await within(panel).findByRole("radio", { name: "已確認" }));
+    expect(screen.queryByText("以下為上次成功載入的資料。")).toBeNull();
+
+    broken = true;
+    fireEvent.click(within(panel).getByRole("button", { name: "送出處置" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "無法載入事件：服務暫停 以下為上次成功載入的資料。",
+    );
+    expect(screen.getByRole("button", { name: /事件，待確認.*evt-1/ })).toBeDefined();
+  });
+
+  it("地圖下方提供 RF 偵測表格", async () => {
+    startServer();
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      url.startsWith("/api/detections")
+        ? json({ items: [detection], total: 1 })
+        : base(url, init),
+    );
+    renderPage();
+
+    const toggle = await screen.findByText("以表格檢視 RF 偵測");
+    const map = screen.getByRole("region", { name: "海域態勢圖" });
+    expect(map.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("rowheader", { name: "det-1" })).toBeDefined();
   });
 
   it("單一來源失敗時仍顯示地圖與其他資料", async () => {
     startServer({ failVessels: true });
     renderPage();
 
-    expect((await screen.findByRole("alert")).textContent).toContain("無法載入船舶：服務暫停");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("無法載入船舶：服務暫停");
+    expect(alert.textContent).not.toContain("上次成功載入");
     expect(await screen.findByRole("button", { name: /evt-1/ })).toBeDefined();
     expect(screen.getByRole("region", { name: "海域態勢圖" })).toBeDefined();
   });

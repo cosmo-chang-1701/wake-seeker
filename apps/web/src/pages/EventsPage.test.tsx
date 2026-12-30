@@ -193,7 +193,9 @@ describe("事件清單", () => {
     const panel = await openDetail();
     fireEvent.click(screen.getByRole("button", { name: "切換角色" }));
     expect(within(panel).getByText("將以資料工程師身分記錄（示範角色）")).toBeDefined();
-    expect(submitButton().disabled).toBe(true);
+    expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(submitButton());
+    expect(server.posted).toEqual([]);
     expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
     const listCount = server.listUrls.length;
 
@@ -283,7 +285,9 @@ describe("事件清單", () => {
     const list = screen.getAllByRole("table")[0];
     await waitFor(() => expect(within(list).getByText("持續觀察")).toBeDefined());
     expect(noteValue()).toBe("保留這段");
-    expect(submitButton().disabled).toBe(true);
+    expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(submitButton());
+    expect(server.posted).toHaveLength(1);
   });
 
   it("其他錯誤顯示訊息並保留輸入，不重新載入", async () => {
@@ -370,6 +374,26 @@ describe("事件清單", () => {
     expect(server.listUrls).toHaveLength(listCount + 1);
   });
 
+  it.each([
+    ["送出按鈕", () => submitButton()],
+    ["備註", () => screen.getByRole("textbox", { name: /備註/ })],
+  ])("事件失效使表單收起時，%s的焦點移到事件明細", async (_name, control) => {
+    const server = startServer();
+    server.respond = async () => {
+      server.detail = { ...server.detail, is_current: false };
+      return json({ error: { code: "event_not_current", message: "事件已失效" } }, 409);
+    };
+    const panel = await openDetail();
+    fillForm("誤報", "");
+    const element = control();
+    element.focus();
+
+    fireEvent.submit(element.closest("form") as HTMLFormElement);
+
+    await waitFor(() => expect(element.isConnected).toBe(false));
+    expect(document.activeElement).toBe(panel);
+  });
+
   it("切換事件不沿用上一筆的明細與備註", async () => {
     const other = { ...summary, event_id: "evt-2" };
     vi.stubGlobal("fetch", async (url: string) => {
@@ -415,7 +439,7 @@ describe("事件清單", () => {
     fireEvent.click(submitButton());
 
     expect(server.posted).toHaveLength(1);
-    expect(submitButton().disabled).toBe(true);
+    expect(submitButton().getAttribute("aria-disabled")).toBe("true");
     finish();
     expect(await within(panel).findByText(/已記錄處置/)).toBeDefined();
     expect(server.posted).toHaveLength(1);
@@ -863,6 +887,12 @@ describe("超出回應上限的內容", () => {
     evidence_changed: false,
   };
 
+  /**
+   * findBy* 在 DOM 一出現就返回，StrictMode 的模擬重新掛載可能還沒執行；
+   * 不先讓它跑完，隨後點擊發出的請求會被它的清除函式取消
+   */
+  const flushEffects = () => act(async () => {});
+
   interface Call {
     url: string;
     signal: AbortSignal;
@@ -912,6 +942,7 @@ describe("超出回應上限的內容", () => {
     fireEvent.click(await screen.findByRole("button", { name: /檢視 .*evt-1/ }));
     const panel = await screen.findByRole("region", { name: "事件明細" });
     await within(panel).findByText("人工處置");
+    await flushEffects();
     return { ...context, panel };
   }
 
@@ -1139,6 +1170,35 @@ describe("超出回應上限的內容", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("明細重新載入一完成就點擊，新請求不被舊版的清除取消", async () => {
+    const { server, calls } = startOverflowServer(crowded);
+    render(<EventsPage initialEventId="evt-1" />, { wrapper: Providers });
+    await screen.findByText("人工處置");
+    const button = more();
+    let release: () => void = () => undefined;
+    server.gate = new Promise<void>((resolve) => (release = resolve));
+    reloadByConflict(server);
+    await screen.findByText("事件明細載入中…");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    // MutationObserver 的回呼緊接在 commit 之後、passive effect 之前
+    const observer = new MutationObserver(() => {
+      if (button.getAttribute("aria-disabled") === "false") {
+        observer.disconnect();
+        button.click();
+      }
+    });
+    observer.observe(button, { attributeFilter: ["aria-disabled"] });
+
+    // 不包在 act 內放行，commit 與 effect 才會照瀏覽器中的順序排程
+    release();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await flushEffects();
+
+    expect(calls[0].signal.aborted).toBe(false);
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 1 });
+    expect(correlationNames()).toEqual(["cor-1", "cor-2"]);
+  });
+
   it("「重新載入明細」進行中標示載入，失敗後可再按一次", async () => {
     const { server, calls } = await openStrict(crowded);
     fireEvent.click(more());
@@ -1288,5 +1348,79 @@ describe("超出回應上限的內容", () => {
     await calls[1].respond(full(disposedTwice.dispositions[1]));
     expect(screen.queryByText("處置當下的證據快照")).toBeNull();
     expect(snapshotButton(later).textContent).toBe("載入快照");
+  });
+});
+
+describe("重新載入失敗", () => {
+  const busy = () => json({ error: { code: "x", message: "服務忙碌" } }, 503);
+  const STALE = "以下為上次成功載入的資料。";
+
+  it("清單仍留有舊資料時註明；按鈕不停用，焦點不遺失", async () => {
+    let broken = false;
+    vi.stubGlobal("fetch", async () =>
+      broken ? busy() : json({ items: [summary], total: 1 }),
+    );
+    render(<EventsPage />, { wrapper: Providers });
+    await screen.findByText("共 1 筆");
+    expect(screen.queryByText(STALE)).toBeNull();
+    broken = true;
+    const reload = screen.getByRole("button", { name: "重新載入" });
+    reload.focus();
+
+    fireEvent.click(reload);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(STALE);
+    expect(screen.getByRole("table")).toBeDefined();
+    expect(document.activeElement).toBe(reload);
+    expect(reload.matches(":disabled")).toBe(false);
+  });
+
+  it("首次載入就失敗時不宣稱有舊資料", async () => {
+    vi.stubGlobal("fetch", async () => busy());
+    render(<EventsPage />, { wrapper: Providers });
+
+    expect((await screen.findByRole("alert")).textContent).not.toContain("上次成功載入");
+  });
+
+  it("明細的狀態列在載入開始前就存在，重載失敗時註明舊資料", async () => {
+    const server = startServer();
+    const base = globalThis.fetch;
+    let gate: Promise<void> | null = null;
+    let release: () => void = () => undefined;
+    let broken = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url !== "/api/events/evt-1") {
+        return base(url, init);
+      }
+      await gate;
+      return broken ? busy() : base(url, init);
+    });
+    const panel = await openDetail();
+    const status = panel.querySelector(':scope > p[role="status"]');
+    expect(status?.textContent).toBe("");
+
+    gate = new Promise<void>((resolve) => (release = resolve));
+    server.respond = async () =>
+      json({ error: { code: "event_status_conflict", message: "conflict" } }, 409);
+    fillForm("誤報", "");
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText("事件明細載入中…")).toBe(status);
+    expect(screen.queryByText(STALE)).toBeNull();
+    broken = true;
+    await act(async () => release());
+    await screen.findByText(/無法載入事件明細/);
+    expect(within(panel).getByText(STALE)).toBeDefined();
+    expect(within(panel).getByText("人工處置")).toBeDefined();
+  });
+
+  it("明細首次載入就失敗時不宣稱有舊資料", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.startsWith("/api/events/") ? busy() : json({ items: [], total: 0 }),
+    );
+    render(<EventsPage initialEventId="evt-1" />, { wrapper: Providers });
+
+    await screen.findByText(/無法載入事件明細/);
+    expect(screen.queryByText(STALE)).toBeNull();
   });
 });

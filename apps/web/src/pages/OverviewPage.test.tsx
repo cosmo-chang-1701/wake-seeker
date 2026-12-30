@@ -78,6 +78,8 @@ function stubApi(
   return fetchMock;
 }
 
+const loadingNotice = () => screen.queryByText("總覽資料載入中…");
+
 function card(label: string): HTMLElement {
   return screen.getByRole("link", { name: new RegExp(`^${label}`) });
 }
@@ -149,7 +151,10 @@ describe("OverviewPage", () => {
     stubApi(summary);
     render(<OverviewPage />, { wrapper: DispositionProvider });
     const button = screen.getByRole<HTMLButtonElement>("button", { name: "重新載入" });
-    await waitFor(() => expect(button.disabled).toBe(false));
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+      expect(loadingNotice()).toBeNull();
+    });
     expect(screen.queryByText(/上次成功載入/)).toBeNull();
     stubApi(null, null);
     fireEvent.click(button);
@@ -242,14 +247,36 @@ describe("OverviewPage", () => {
     expect(card("監測船舶數").textContent).toContain("41");
   });
 
+  it("重新載入按鈕在載入中不停用，焦點不遺失", async () => {
+    stubApi(summary);
+    render(<OverviewPage />, { wrapper: DispositionProvider });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "重新載入" });
+    await waitFor(() => expect(loadingNotice()).toBeNull());
+    button.focus();
+
+    fireEvent.click(button);
+
+    expect(loadingNotice()).not.toBeNull();
+    expect(button.disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
+    await waitFor(() => expect(loadingNotice()).toBeNull());
+    expect(document.activeElement).toBe(button);
+  });
+
   it("重新載入會同時重抓兩個端點", async () => {
     const fetchMock = stubApi(summary);
     render(<OverviewPage />, { wrapper: DispositionProvider });
     const button = screen.getByRole<HTMLButtonElement>("button", { name: "重新載入" });
-    await waitFor(() => expect(button.disabled).toBe(false));
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+      expect(loadingNotice()).toBeNull();
+    });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     fireEvent.click(button);
-    await waitFor(() => expect(button.disabled).toBe(false));
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+      expect(loadingNotice()).toBeNull();
+    });
     expect(fetchMock.mock.calls.slice(2).map(([url]) => url)).toEqual([
       "/api/dashboard/summary",
       "/api/events?status=pending&limit=10",
