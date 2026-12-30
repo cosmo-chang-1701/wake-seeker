@@ -1,6 +1,7 @@
 """由注入標籤建立對帳檔；刻意不從輸出內容反推異常。"""
 
 import hashlib
+from typing import Any
 
 from simulator import settings
 from simulator.messages import Message
@@ -19,8 +20,8 @@ def _has_label(message: Message, label: str) -> bool:
     return message.late if label == "late_arrival" else getattr(message, label)
 
 
-def _source_members(messages: list[Message]) -> dict:
-    hashes = {label: [] for label in LABELS}
+def _source_members(messages: list[Message]) -> dict[str, Any]:
+    hashes: dict[str, list[str]] = {label: [] for label in LABELS}
     duplicate: dict[str, int] = {}
     for message in messages:
         digest = content_hash(message.text)
@@ -29,14 +30,14 @@ def _source_members(messages: list[Message]) -> dict:
                 hashes[label].append(digest)
         if message.copy_delays_ms:
             duplicate[digest] = len(message.copy_delays_ms)
-    members: dict = {label: sorted(values) for label, values in hashes.items()}
+    members: dict[str, Any] = {label: sorted(values) for label, values in hashes.items()}
     # 缺值是唯一會被驗證拒絕的注入
     members["quarantined"] = list(members["missing_value"])
     members["duplicate"] = duplicate
     return members
 
 
-def _source_counts(messages: list[Message], members: dict) -> dict[str, int]:
+def _source_counts(messages: list[Message], members: dict[str, Any]) -> dict[str, int]:
     unique = len({content_hash(m.text) for m in messages})
     # 兩則不同訊息內容相同會使計數與標籤失準，寧可中止
     if unique != len(messages):
@@ -52,7 +53,7 @@ def _true_time(time_s: int) -> str:
     return format_utc(to_datetime(time_s))
 
 
-def _injections(scenario: Scenario) -> dict:
+def _injections(scenario: Scenario) -> dict[str, Any]:
     detections = sorted(
         (m for m in scenario.messages if m.source == "rf"),
         key=lambda m: str(m.payload["event_id"]),
@@ -118,9 +119,9 @@ def _injections(scenario: Scenario) -> dict:
 
 def build_ground_truth(
     seed: int, scenario: Scenario, raw_file: str, raw_bytes: bytes
-) -> dict:
-    members: dict = {}
-    counts: dict = {}
+) -> dict[str, Any]:
+    members: dict[str, dict[str, Any]] = {}
+    counts: dict[str, dict[str, int]] = {}
     for source in SOURCES:
         messages = [m for m in scenario.messages if m.source == source]
         members[source] = _source_members(messages)

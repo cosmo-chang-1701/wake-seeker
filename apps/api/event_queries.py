@@ -2,7 +2,7 @@
 
 import json
 import math
-from typing import Any
+from typing import Any, TypeGuard
 
 from pydantic import TypeAdapter
 
@@ -568,12 +568,17 @@ def _same_evidence(stored: object, current: object) -> bool:
         )
     if isinstance(stored, list) and isinstance(current, list):
         return len(stored) == len(current) and all(map(_same_evidence, stored, current))
-    if isinstance(stored, float) and type(current) in (int, float):
+    if isinstance(stored, float) and _is_number(current):
         return _close(stored, current)
-    if isinstance(current, float) and type(stored) in (int, float):
+    if isinstance(current, float) and _is_number(stored):
         return _close(stored, current)
     # 型別一併比對，true 才不會等同於 1
     return type(stored) is type(current) and stored == current
+
+
+def _is_number(value: object) -> TypeGuard[float]:
+    # 比對確切型別而非 isinstance：bool 是 int 的子類別，不可視為數值
+    return type(value) in (int, float)
 
 
 def _close(stored: float, current: float) -> bool:

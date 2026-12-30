@@ -246,6 +246,10 @@ def _decide(
     previous: RfDetection | None,
     config: CorrelationConfig,
 ) -> RfCorrelation:
+    # 沒有任何候選時三者皆為 None，須先宣告為可空型別
+    confidence: float | None
+    match: Candidate | None
+    components: Components | None
     scored = []
     for candidate in candidates:
         components = score(detection, candidate, history, previous, config)
