@@ -1,7 +1,7 @@
 ## 2. 技術架構與部署
 
 ### Monorepo 結構
-- `apps/web`：React + Vite + TypeScript（strict mode）+ Leaflet
+- `apps/web`：React + Vite + TypeScript（strict mode）+ Tailwind CSS v4 + visx + Leaflet
 - `apps/api`：Python 3.12 + FastAPI + Pydantic
 - `apps/simulator`：Python 合成資料模擬器（固定亂數種子，確保確定性輸出）
 - `data/ground_truth`：模擬器問題注入對帳檔
