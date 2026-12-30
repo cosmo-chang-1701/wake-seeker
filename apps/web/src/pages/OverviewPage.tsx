@@ -51,7 +51,8 @@ export function OverviewPage() {
   return (
     <section>
       <h2>態勢總覽</h2>
-      <button type="button" onClick={reload} disabled={loading}>
+      {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+      <button type="button" onClick={reload}>
         重新載入
       </button>
       <p role="status">{loading && "總覽資料載入中…"}</p>
@@ -68,8 +69,8 @@ export function OverviewPage() {
             </p>
           ) : (
             <p>
-              目前沒有任何資料。執行 <code>docker compose up</code> 會自動載入 demo
-              合成資料，通常在啟動後不久即可就緒，請稍候再按「重新載入」。若仍沒有資料，可用{" "}
+              目前沒有任何資料。執行 <code>docker compose up</code>{" "}
+              會自動載入示範合成資料，通常在啟動後不久即可就緒，請稍候再按「重新載入」。若仍沒有資料，可用{" "}
               <code>docker compose logs demo-data</code> 查看載入紀錄。
             </p>
           )}

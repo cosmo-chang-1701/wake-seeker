@@ -16,6 +16,7 @@ import {
   type DispositionOutcome,
 } from "../../dispositions";
 import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime, ROLE_LABELS } from "../../labels";
+import { LoadingStatus } from "../LoadingStatus";
 import { DispositionForm } from "./DispositionForm";
 import { EventTypeDetails } from "./EventTypeDetails";
 import { formatNumber, formatPosition, formatScore, MISSING } from "./format";
@@ -230,12 +231,20 @@ function EventDetailBody({ eventId }: { eventId: string }) {
 
   return (
     <>
-      {loading && <p role="status">事件明細載入中…</p>}
+      <LoadingStatus loading={loading} text="事件明細載入中…" />
       {error !== null && (
         <div role="alert">
           <p>無法載入事件明細：{error.message}</p>
+          {data !== null && <p>以下為上次成功載入的資料。</p>}
           {data === null && outcome !== null && <p>{describeOutcome(outcome, "load_error")}</p>}
-          <button type="button" onClick={reload}>
+          <button
+            type="button"
+            onClick={(event) => {
+              // 按鈕隨即消失，先把焦點移到事件明細（須可聚焦）才不會落到 body
+              event.currentTarget.closest<HTMLElement>(".event-panel")?.focus();
+              reload();
+            }}
+          >
             重試
           </button>
         </div>

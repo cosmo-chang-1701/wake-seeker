@@ -53,6 +53,21 @@ export const STAGE_LABELS: Record<StageName, string> = {
   serve: "服務與事件",
 };
 
+// 識別字、批次編號、檔名與路徑中的片段不可換掉（normalize_batch、batch-serve、serve.py、/api/serve）；
+// 句尾的句點不算檔名
+const STAGE_ID_PATTERN = new RegExp(
+  ` *(?<![\\w./-])(${Object.keys(STAGE_LABELS).join("|")})(?![\\w/-]|\\.\\w) *`,
+  "g",
+);
+
+/** 後端訊息以代號指稱階段（API 呼叫端需要代號），只在畫面端換成中文名稱 */
+export function localizeStageNames(message: string): string {
+  return message.replace(
+    STAGE_ID_PATTERN,
+    (_match, stage: StageName) => `「${STAGE_LABELS[stage]}」`,
+  );
+}
+
 export const STAGE_STATE_LABELS: Record<StageState, string> = {
   success: "成功",
   failed: "失敗",

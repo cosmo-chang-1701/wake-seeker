@@ -27,16 +27,12 @@ export function SystemPage() {
   );
 
   const sources = [stations, models, batches, evaluation];
-  const loading = sources.some((source) => source.loading);
 
   return (
     <section>
       <h2>系統狀態</h2>
-      <button
-        type="button"
-        onClick={() => sources.forEach((source) => source.reload())}
-        disabled={loading}
-      >
+      {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+      <button type="button" onClick={() => sources.forEach((source) => source.reload())}>
         重新載入
       </button>
       <StationSection stations={stations} />

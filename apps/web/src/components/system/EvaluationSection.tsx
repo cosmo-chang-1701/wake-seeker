@@ -1,6 +1,6 @@
 import type { BatchItem, EvaluationReport, ItemList } from "../../api/types";
 import type { ApiData } from "../../api/useApiData";
-import { EVENT_TYPE_LABELS, formatTime } from "../../labels";
+import { EVENT_TYPE_LABELS, formatTime, localizeStageNames } from "../../labels";
 import type { EvaluationResult } from "./evaluation";
 import { SourceStatus } from "./SourceStatus";
 
@@ -116,7 +116,9 @@ export function EvaluationSection({
         <>
           <p>評估對象批次：{batchId}</p>
           <SourceStatus label="評估報告" source={evaluation} />
-          {result?.kind === "prerequisite" && <p>尚無法評估：{result.message}</p>}
+          {result?.kind === "prerequisite" && (
+            <p>尚無法評估：{localizeStageNames(result.message)}</p>
+          )}
           {result?.kind === "report" && <Report report={result.report} />}
         </>
       )}

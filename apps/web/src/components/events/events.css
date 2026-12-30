@@ -78,16 +78,6 @@
   border-left: 3px solid #c9d3db;
 }
 
-/* 尚無訊息的狀態列不占版面 */
-.event-more p:empty {
-  margin: 0;
-}
-
-.event-more button[aria-disabled="true"] {
-  cursor: default;
-  opacity: 0.6;
-}
-
 .event-trace pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

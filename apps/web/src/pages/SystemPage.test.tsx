@@ -258,7 +258,10 @@ describe("SystemPage", () => {
 
     broken = true;
     const reload = screen.getByRole("button", { name: "重新載入" });
-    await waitFor(() => expect(reload).toHaveProperty("disabled", false));
+    await waitFor(() => {
+      expect(reload).toHaveProperty("disabled", false);
+      expect(screen.queryByText(/載入中…/)).toBeNull();
+    });
     fireEvent.click(reload);
 
     expect(await region("感測站").findByText("以下為上次成功載入的資料")).toBeTruthy();
@@ -329,10 +332,44 @@ describe("SystemPage", () => {
     expect(screen.queryByRole("alert")).toBeNull();
 
     // 再次重新載入的等待期間，過期分數也不得重新出現
-    await waitFor(() => expect(reload).toHaveProperty("disabled", false));
+    await waitFor(() => {
+      expect(reload).toHaveProperty("disabled", false);
+      expect(screen.queryByText(/載入中…/)).toBeNull();
+    });
     fireEvent.click(reload);
     expect(screen.queryByRole("row", { name: /無 AIS 目標/ })).toBeNull();
-    await waitFor(() => expect(reload).toHaveProperty("disabled", false));
+    await waitFor(() => {
+      expect(reload).toHaveProperty("disabled", false);
+      expect(screen.queryByText(/載入中…/)).toBeNull();
+    });
+  });
+
+  it("重新載入按鈕在載入中不停用，焦點不遺失", async () => {
+    stubApi();
+    render(<SystemPage />);
+    await screen.findByRole("row", { name: /無 AIS 目標/ });
+    const reload = screen.getByRole<HTMLButtonElement>("button", { name: "重新載入" });
+    reload.focus();
+
+    fireEvent.click(reload);
+
+    expect(screen.getByText("感測站狀態載入中…")).toBeTruthy();
+    expect(reload.disabled).toBe(false);
+    expect(document.activeElement).toBe(reload);
+    await waitFor(() => expect(screen.queryByText(/載入中…/)).toBeNull());
+    expect(document.activeElement).toBe(reload);
+  });
+
+  it("評估前置條件訊息以中文名稱指稱階段", async () => {
+    stubApi({
+      evaluation: () =>
+        failure(409, "stage_prerequisite", "請對批次 b1 依序執行 enrich_correlate 與 serve"),
+    });
+    render(<SystemPage />);
+
+    expect(
+      await screen.findByText("尚無法評估：請對批次 b1 依序執行「特徵與關聯」與「服務與事件」"),
+    ).toBeTruthy();
   });
 
   it("切換批次時請求該批次的評估", async () => {

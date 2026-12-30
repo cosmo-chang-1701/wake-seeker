@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import L from "leaflet";
 import { StrictMode, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -224,6 +224,27 @@ describe("SituationMap", () => {
     expect(zoomIn.classList.contains("leaflet-disabled")).toBe(true);
     expect(count(".map-grid-line")).toBeGreaterThan(1);
     expect(count(".map-grid-label")).toBeGreaterThan(1);
+  });
+
+  it("縮放按鈕使用中文名稱", () => {
+    render(<SituationMap {...props} />);
+    expect(screen.getByRole("button", { name: "放大" }).getAttribute("title")).toBe("放大");
+    expect(screen.getByRole("button", { name: "縮小" }).getAttribute("title")).toBe("縮小");
+    expect(screen.queryByRole("button", { name: /Zoom/ })).toBeNull();
+    expect(count(".leaflet-control-zoom")).toBe(1);
+  });
+
+  it("合成資料標示在連線與離線格線下都存在", () => {
+    render(<SituationMap {...props} />);
+    const attribution = () =>
+      document.querySelector(".leaflet-control-attribution")?.textContent;
+    expect(attribution()).toContain("船舶、偵測與事件為合成資料");
+    expect(attribution()).toContain("OpenStreetMap");
+
+    fireEvent.error(tile());
+
+    expect(count("img.leaflet-tile")).toBe(0);
+    expect(attribution()).toContain("船舶、偵測與事件為合成資料");
   });
 
   it("視角只依資料調整一次，重新整理不再調整", () => {
