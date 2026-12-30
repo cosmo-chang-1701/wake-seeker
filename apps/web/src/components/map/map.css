@@ -1,3 +1,57 @@
+.map-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin: 0;
+  padding: 0.3125rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.map-layers legend {
+  float: left;
+  margin-right: 0.25rem;
+  padding: 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.map-layer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-subtle);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.map-layer-toggle:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-accent-soft);
+}
+
+.map-layer-toggle:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+  font-weight: 600;
+}
+
+.map-layer-toggle input {
+  margin: 0;
+}
+
 .map-layout {
   display: flex;
   flex-wrap: wrap;
@@ -6,48 +60,108 @@
 }
 
 .map-main {
-  flex: 2 1 32rem;
+  flex: 2 1 34rem;
   min-width: 0;
 }
 
 .map-layout > .map-panel {
-  flex: 1 1 24rem;
+  position: sticky;
+  top: 4.5rem;
+  flex: 1 1 26rem;
   min-width: 0;
-  max-height: 85vh;
+  max-height: calc(100vh - 5.5rem);
   overflow: auto;
+  scrollbar-width: thin;
 }
 
-.map-layers {
+.map-status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-bottom: 0.625rem;
+}
+
+.map-meta-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  align-items: center;
+  gap: 0.375rem 1.25rem;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: 0.8125rem;
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-meta-row p {
+  margin: 0;
+}
+
+.map-track-active {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  color: var(--color-ink);
+}
+
+.map-track-active strong {
+  font-family: var(--font-mono);
+  color: var(--color-accent);
+}
+
+.map-frame {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  background: #e6eef3;
 }
 
 .situation-map {
-  height: 70vh;
-  min-height: 24rem;
+  height: calc(100vh - 18.5rem);
+  min-height: 28rem;
   /* 將 Leaflet 的高 z-index 限制在地圖內 */
   isolation: isolate;
   background: #e6eef3;
 }
 
 .map-notice {
-  margin: 0.25rem 0;
+  margin: 0;
   font-weight: 700;
+}
+
+.map-notice:not(:empty) {
+  padding: 0.4375rem 0.75rem;
+  border-bottom: 1px solid var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-ink);
+  font-size: 0.8125rem;
+}
+
+.map-footer {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
 }
 
 .map-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
+  margin: 0;
   padding: 0;
   list-style: none;
+  font-size: 0.8125rem;
+  color: var(--color-ink-muted);
 }
 
 .map-legend li {
   display: flex;
   align-items: center;
   gap: 0.375rem;
+  white-space: nowrap;
 }
 
 .map-marker {
@@ -58,15 +172,16 @@
 }
 
 .map-marker.is-selected {
-  border: 3px solid #14212b;
+  border: 3px solid var(--color-ink);
   border-radius: 50%;
-  background: #ffffffcc;
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .map-shape {
   display: inline-block;
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
 }
 
 .map-shape-vessel {
@@ -98,7 +213,8 @@
   width: 10px;
   height: 10px;
   border: 2px solid;
-  border-radius: 50%;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 
 .map-legend-matched {
@@ -116,14 +232,26 @@
 }
 
 .map-legend-uncertainty {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border: 1px solid #b3261e;
-  background: #b3261e14;
+  background: rgba(179, 38, 30, 0.08);
 }
 
 .map-grid-label {
   color: #3d4f5f;
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+@media (max-width: 1020px) {
+  .map-layout > .map-panel {
+    position: static;
+    max-height: none;
+  }
+
+  .situation-map {
+    height: 62vh;
+    min-height: 22rem;
+  }
 }

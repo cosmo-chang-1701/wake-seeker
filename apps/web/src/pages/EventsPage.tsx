@@ -47,13 +47,23 @@ function EventTable({ events, selectedId, onSelect, rowButtonRef }: EventTablePr
       <tbody>
         {events.map((event) => (
           <tr key={event.event_id} aria-current={event.event_id === selectedId ? "true" : undefined}>
-            <td>{EVENT_TYPE_LABELS[event.event_type]}</td>
-            <td>{EVENT_STATUS_LABELS[event.status]}</td>
-            <td>{formatTime(event.started_at)}</td>
-            <td>{event.mmsi ?? event.station_id ?? "無"}</td>
-            <td>{formatScore(event.confidence)}</td>
-            <td>{event.is_current ? "有效" : <span className="event-stale">已失效</span>}</td>
-            <td>
+            <td className="event-col-nowrap">
+              <span className={`event-type-tag event-type-${event.event_type}`}>
+                {EVENT_TYPE_LABELS[event.event_type]}
+              </span>
+            </td>
+            <td className="event-col-nowrap">
+              <span className={`event-status-badge event-status-${event.status}`}>
+                {EVENT_STATUS_LABELS[event.status]}
+              </span>
+            </td>
+            <td className="event-col-time">{formatTime(event.started_at)}</td>
+            <td className="event-col-mono">{event.mmsi ?? event.station_id ?? "無"}</td>
+            <td className="event-col-score">{formatScore(event.confidence)}</td>
+            <td className="event-col-nowrap">
+              {event.is_current ? "有效" : <span className="event-stale">已失效</span>}
+            </td>
+            <td className="event-col-action">
               <button
                 ref={rowButtonRef}
                 type="button"
@@ -172,12 +182,23 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
   }
 
   return (
-    <section>
-      <h2>事件清單</h2>
-      <p>以下為系統提出的候選事件，處置結果一律由人員判定。</p>
+    <section className="events-page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h2>事件清單</h2>
+          <p className="page-subtitle">以下為系統提出的候選事件，處置結果一律由人員判定。</p>
+        </div>
+        <div className="page-actions">
+          {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+          <button type="button" onClick={reload}>
+            重新載入
+          </button>
+        </div>
+      </div>
+
       <div className="events-filters">
-        <label>
-          事件類型{" "}
+        <label className="filter-field">
+          <span>事件類型</span>
           <select
             value={type}
             onChange={(event) =>
@@ -192,8 +213,8 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
             ))}
           </select>
         </label>
-        <label>
-          事件狀態{" "}
+        <label className="filter-field">
+          <span>事件狀態</span>
           <select
             value={status}
             onChange={(event) =>
@@ -208,7 +229,7 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
             ))}
           </select>
         </label>
-        <label>
+        <label className="filter-checkbox">
           <input
             type="checkbox"
             checked={includeSuperseded}
@@ -216,16 +237,12 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
           />
           顯示已失效事件
         </label>
-        {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-        <button type="button" onClick={reload}>
-          重新載入
-        </button>
       </div>
 
       <div className="events-layout">
         <div
           ref={listRef}
-          className="events-list"
+          className="events-list surface-card"
           role="region"
           aria-label="事件列表"
           tabIndex={-1}
@@ -245,7 +262,7 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
             </p>
           )}
           {data !== null && data.items.length === 0 && (
-            <p>目前沒有符合條件的事件。若尚未匯入資料，請先匯入資料批次並執行管線。</p>
+            <p className="empty-note">目前沒有符合條件的事件。若尚未匯入資料，請先匯入資料批次並執行管線。</p>
           )}
           {data !== null && data.items.length > 0 && (
             <EventTable

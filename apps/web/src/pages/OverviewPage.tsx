@@ -49,44 +49,60 @@ export function OverviewPage() {
   useDispositionChanges(reload);
 
   return (
-    <section>
-      <h2>態勢總覽</h2>
-      {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-      <button type="button" onClick={reload}>
-        重新載入
-      </button>
+    <section className="overview-page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h2>態勢總覽</h2>
+          {summary.data !== null && summary.data.data_time !== null && (
+            <p className="page-subtitle">
+              指標依合成資料時間 {formatTime(summary.data.data_time)} 計算。
+            </p>
+          )}
+        </div>
+        <div className="page-actions">
+          {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+          <button type="button" onClick={reload}>
+            重新載入
+          </button>
+        </div>
+      </div>
+
       <p role="status">{loading && "總覽資料載入中…"}</p>
 
       <LoadError label="總覽指標" error={summary.error} stale={summary.data !== null} />
       {summary.data !== null && (
         <>
-          {summary.data.data_time !== null ? (
-            <p>指標依合成資料時間 {formatTime(summary.data.data_time)} 計算。</p>
-          ) : summary.data.quality.valid + summary.data.quality.quarantined > 0 ? (
-            // 訊息全數遭隔離時也沒有資料時間，請使用者載入資料無法解決問題
-            <p>
-              目前還沒有有效資料。請至<a href="#/pipeline">資料管線頁面</a>查看隔離原因。
-            </p>
-          ) : (
-            <p>
-              目前沒有任何資料。執行 <code>docker compose up</code>{" "}
-              會自動載入示範合成資料，通常在啟動後不久即可就緒，請稍候再按「重新載入」。若仍沒有資料，可用{" "}
-              <code>docker compose logs demo-data</code> 查看載入紀錄。
-            </p>
-          )}
+          {summary.data.data_time === null &&
+            (summary.data.quality.valid + summary.data.quality.quarantined > 0 ? (
+              // 訊息全數遭隔離時也沒有資料時間，請使用者載入資料無法解決問題
+              <p className="empty-note">
+                目前還沒有有效資料。請至<a href="#/pipeline">資料管線頁面</a>查看隔離原因。
+              </p>
+            ) : (
+              <p className="empty-note">
+                目前沒有任何資料。執行 <code>docker compose up</code>{" "}
+                會自動載入示範合成資料，通常在啟動後不久即可就緒，請稍候再按「重新載入」。若仍沒有資料，可用{" "}
+                <code>docker compose logs demo-data</code> 查看載入紀錄。
+              </p>
+            ))}
           <MetricCards summary={summary.data} />
-          {summary.data.data_time !== null && (
-            <>
-              <h3>事件趨勢</h3>
-              <TrendChart buckets={summary.data.event_trend} />
-            </>
-          )}
         </>
       )}
 
-      <h3>待處理事件</h3>
-      <LoadError label="待處理事件" error={pending.error} stale={pending.data !== null} />
-      {pending.data !== null && <PendingEvents events={pending.data} />}
+      <div className={summary.data !== null && summary.data.data_time !== null ? "overview-grid" : "overview-stack"}>
+        {summary.data !== null && summary.data.data_time !== null && (
+          <section className="surface-card overview-trend">
+            <h3>事件趨勢</h3>
+            <TrendChart buckets={summary.data.event_trend} />
+          </section>
+        )}
+
+        <section className="surface-card overview-pending">
+          <h3>待處理事件</h3>
+          <LoadError label="待處理事件" error={pending.error} stale={pending.data !== null} />
+          {pending.data !== null && <PendingEvents events={pending.data} />}
+        </section>
+      </div>
     </section>
   );
 }

@@ -24,10 +24,12 @@ interface BatchListProps {
 export function BatchList({ batches, total, selectedId, onSelect }: BatchListProps) {
   return (
     <section className="pipeline-section">
-      <h3>批次清單</h3>
-      <p>
-        {total > batches.length ? `顯示 ${batches.length} 筆，共 ${total} 筆` : `共 ${total} 筆`}
-      </p>
+      <div className="surface-card-header">
+        <h3>批次清單</h3>
+        <p className="pipeline-meta">
+          {total > batches.length ? `顯示 ${batches.length} 筆，共 ${total} 筆` : `共 ${total} 筆`}
+        </p>
+      </div>
       <div className="table-scroll">
         <table className="data-table pipeline-batches">
           <thead>

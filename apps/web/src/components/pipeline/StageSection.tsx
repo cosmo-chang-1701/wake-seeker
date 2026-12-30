@@ -50,11 +50,15 @@ export function StageSection({ batchId, batch, running, outcome, onRun }: StageS
   }
   return (
     <section className="pipeline-section">
-      <h3>各階段狀態</h3>
-      <p>批次 {batchId}</p>
-      <button type="button" aria-disabled={busy} onClick={() => start()}>
-        執行完整管線
-      </button>
+      <div className="surface-card-header">
+        <div>
+          <h3>各階段狀態</h3>
+          <p className="pipeline-meta">批次 {batchId}</p>
+        </div>
+        <button type="button" className="button-primary" aria-disabled={busy} onClick={() => start()}>
+          執行完整管線
+        </button>
+      </div>
       {/* live region 必須先存在於畫面，之後填入的訊息才會被讀出 */}
       <div role="status">
         {running !== null && (

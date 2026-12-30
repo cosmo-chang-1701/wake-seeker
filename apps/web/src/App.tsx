@@ -70,7 +70,7 @@ function RoleSelect() {
   const { role, setRole } = useRole();
   return (
     <label className="role-select">
-      操作角色（示範）
+      <span className="role-select-label">操作角色（示範）</span>
       <select
         value={role}
         onChange={(event) => {
@@ -86,6 +86,24 @@ function RoleSelect() {
         ))}
       </select>
     </label>
+  );
+}
+
+function BrandMark() {
+  return (
+    <svg
+      className="brand-mark"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" opacity="0.45" />
+      <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.75" opacity="0.85" />
+      <line x1="12" y1="12" x2="18.5" y2="5.5" stroke="#5FB3E4" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="1.75" fill="#F5D78E" />
+    </svg>
   );
 }
 
@@ -107,23 +125,28 @@ function Workbench() {
   return (
     <>
       <header className="app-header">
-        <h1>Harbor Signal Platform</h1>
-        {/* 規格要求清楚標示資料來源，避免被誤認為真實海事資訊 */}
-        <strong className="synthetic-badge">合成資料</strong>
-        <nav aria-label="主要頁面">
-          {NAV_ITEMS.map((item) => (
-            <a
-              key={item.page}
-              href={`#/${item.page}`}
-              aria-current={route.page === item.page ? "page" : undefined}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-        <RoleSelect />
+        <div className="app-header-inner">
+          <div className="app-brand">
+            <BrandMark />
+            <h1>Harbor Signal Platform</h1>
+            {/* 規格要求清楚標示資料來源，避免被誤認為真實海事資訊 */}
+            <strong className="synthetic-badge">合成資料</strong>
+          </div>
+          <nav aria-label="主要頁面">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.page}
+                href={`#/${item.page}`}
+                aria-current={route.page === item.page ? "page" : undefined}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <RoleSelect />
+        </div>
       </header>
-      <main ref={mainRef} tabIndex={-1}>
+      <main ref={mainRef} className="app-main" tabIndex={-1}>
         {/* 邊界只包住頁面，出錯時導覽、合成資料標示與處置通知仍可使用 */}
         <ErrorBoundary
           resetKey={`${route.page}/${route.eventId ?? ""}/${openRequests}`}
