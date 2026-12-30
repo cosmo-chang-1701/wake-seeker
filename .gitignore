@@ -1,5 +1,7 @@
-# 環境變數（範本 .env.example 需納入版控）
+# 環境變數（含 .env.local 等變體；範本 .env.example 需納入版控）
 .env
+.env.*
+!.env.example
 
 # 模擬器產出的對帳檔（可由相同種子重新產生）
 data/ground_truth/*
@@ -13,6 +15,10 @@ data/raw/*
 *.db
 *.sqlite
 *.sqlite3
+# SQLite 的 journal、wal、shm 等附屬檔同樣含資料內容
+*.db-*
+*.sqlite-*
+*.sqlite3-*
 
 # 前端相依與建置產物
 node_modules/
@@ -23,6 +29,7 @@ dist/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
 .venv/
 
 # 個人本機設定與下載附帶檔

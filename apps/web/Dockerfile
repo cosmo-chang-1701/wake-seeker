@@ -1,4 +1,5 @@
-FROM node:24-alpine AS build
+# 版本標籤供辨識、digest 固定實際內容，避免同一份原始碼在不同時間建出不同映像
+FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -6,7 +7,7 @@ COPY . .
 RUN npm run build
 
 # unprivileged 版本以非 root 使用者執行，故監聽 8080 而非 80
-FROM nginxinc/nginx-unprivileged:stable-alpine
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 # entrypoint 依檔名順序執行：在代換範本（20-）之前擋下會改變 nginx 設定語意的字元。
 # 不可執行的檔案會被略過而非報錯，故須指定權限
 COPY --chmod=755 <<'EOF' /docker-entrypoint.d/19-check-allowed-hosts.sh

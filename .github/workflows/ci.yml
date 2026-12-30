@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
 
+# action 固定到 commit SHA：標籤可被移動，SHA 不會；行尾註明對應版本供升級時比對
 jobs:
   backend:
     name: backend (${{ matrix.shard }})
@@ -31,7 +32,8 @@ jobs:
             args: apps/simulator eval
     services:
       postgres:
-        image: postgres:17-alpine
+        # 須與 docker-compose.yml 的 db 映像引用完全相同，測試的資料庫才與實際執行一致
+        image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         env:
           # 僅供 CI 臨時容器使用的佔位帳密
           POSTGRES_USER: ci
@@ -49,8 +51,8 @@ jobs:
       # 缺少 PostgreSQL 時讓測試失敗，避免兩種方言的驗證被默默略過
       REQUIRE_POSTGRES_TESTS: "1"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - run: pip install uv==0.10.12
@@ -61,14 +63,28 @@ jobs:
         env:
           PYTHONPATH: .:apps
 
+  typing:
+    runs-on: ubuntu-latest
+    # 避免安裝相依或型別檢查卡住時一路耗到平台預設上限（經驗值）
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - run: pip install uv==0.10.12
+      - run: uv run --frozen --group typing mypy
+
   frontend:
     runs-on: ubuntu-latest
+    # 避免安裝或測試卡住時一路耗到平台預設上限（經驗值）
+    timeout-minutes: 6
     defaults:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           # 與前端映像的建置階段使用相同主版本
           node-version: "24"
@@ -79,8 +95,10 @@ jobs:
 
   images:
     runs-on: ubuntu-latest
+    # 須容納啟動、網路邊界檢查與重建映像；個別步驟另有較短上限（經驗值）
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # 在全新環境驗證一鍵啟動：建置也算在時限內，故不可先行建置
       - name: 啟動完整系統並確認合成資料可用
         timeout-minutes: 3
