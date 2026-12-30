@@ -65,6 +65,10 @@ class ImplausibleJumpDetails(BaseModel):
     speed_limit_kn: float
     distance_m: float
     elapsed_s: float
+    # 一般跳變，以及此欄位新增前就已儲存的事件為 null；
+    # 處置證據快照刻意不收此欄位，快照格式因此維持不變；代價是同時刻跳變的處置快照
+    # 只存有 speed_limit_kn，沒有實際決定判定的距離門檻
+    same_time_tolerance_m: float | None = None
 
 
 class StationDegradedDetails(BaseModel):
