@@ -1,8 +1,25 @@
 # Harbor Signal Platform
 
+[![CI](https://github.com/cosmo-chang-1701/wake-seeker/actions/workflows/ci.yml/badge.svg)](https://github.com/cosmo-chang-1701/wake-seeker/actions/workflows/ci.yml)
+
 本機可執行的海事感測資料平台。目標是將模擬感測站回傳的原始訊號，經保存、清洗、正規化、品質檢核與跨來源關聯，轉換為態勢地圖與事件工作台。
 
-**本專案的所有資料皆為合成資料**，不代表任何真實船舶、感測站或事件。
+本 repository 名稱為 `wake-seeker`，產品名稱為 Harbor Signal Platform。
+
+**本專案的所有資料皆為合成資料**，不代表任何真實船舶、感測站或事件。地圖所在的地理區域只作為背景：感測站位置是虛構的設定值，船舶活動海域也是自訂範圍，不代表真實部署；船舶的 MMSI 一律以 999 開頭，避開真實識別碼（見 [apps/simulator/settings.py](apps/simulator/settings.py)）。
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/overview.png" width="100%" alt="態勢總覽頁：監測船舶數、待確認事件、感測站健康與資料品質分數四張指標卡，以及依事件類型分色的事件趨勢圖（合成資料）"><br>態勢總覽</td>
+    <td width="50%" valign="top"><img src="docs/images/pipeline.png" width="100%" alt="資料管線頁：批次清單、五個階段的筆數與耗時，以及與 ground truth 對帳的資料品質報告（合成資料）"><br>資料管線與品質對帳</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/map-event.png" width="100%" alt="態勢地圖頁：地圖上的船舶與 RF 偵測點，右側為選取的無 AIS 目標事件明細（合成資料）"><br>態勢地圖與事件明細</td>
+    <td width="50%" valign="top"><img src="docs/images/event-evidence.png" width="100%" alt="事件清單頁：左側為候選事件清單，右側為判定依據、分類機率與證據鏈（合成資料）"><br>事件清單與證據鏈</td>
+  </tr>
+</table>
+
+畫面中的船舶、偵測與事件皆為合成資料；地圖底圖 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors。
 
 ## 目前狀態
 
@@ -19,6 +36,60 @@
 
 完整需求與里程碑見 [docs/SPEC.md](docs/SPEC.md)。
 
+## 架構
+
+### 資料流
+
+```mermaid
+flowchart LR
+  sim["模擬器<br/>apps/simulator"]
+  truth[("ground truth<br/>對帳檔")]
+  ingest["匯入<br/>API、命令列或 demo-data"]
+  subgraph pipeline["五階段資料管線"]
+    s1["Landing"] --> s2["Normalize"] --> s3["Dedupe 與 Validate"] --> s4["Enrich 與 Correlate"] --> s5["Serve"]
+  end
+  db[("PostgreSQL")]
+  api["REST API<br/>FastAPI"]
+  web["web<br/>nginx 與 React"]
+  check["品質報告對帳<br/>與事件偵測評估"]
+
+  sim -->|合成原始批次| ingest --> s1
+  s5 --> db --> api --> web
+  sim -->|注入紀錄| truth
+  truth -.-> check
+  db --> check
+```
+
+管線各階段的資料都寫入同一個資料庫，圖中只畫出最後的寫入。ground truth 只供對帳與評估讀取，不進入任何管線階段。`python -m eval.run` 另在臨時目錄以臨時 SQLite 資料庫跑同一套管線（見[事件偵測評估](#事件偵測評估)）。
+
+每個事件都能沿著下列關聯鍵回溯到原始訊息原文：
+
+```mermaid
+flowchart LR
+  event["events<br/>候選事件"] -->|event_correlations| correlation["correlations<br/>關聯紀錄"]
+  correlation -->|anchor_raw_id、matched_raw_id| normalized["normalized_messages<br/>正規化紀錄"]
+  normalized -->|raw_id| raw["raw_messages<br/>原始訊息原文"]
+```
+
+### 技術組成
+
+- 後端：Python 3.12、FastAPI、Pydantic、psycopg 3；相依以 `uv` 鎖定。
+- 資料庫：PostgreSQL 17；不使用 Docker 時可用 SQLite。
+- 前端：React、TypeScript（`strict`）、Vite、Leaflet，由非特權版 nginx 提供靜態檔並反向代理 `/api`。
+- 執行與檢查：Docker Compose、GitHub Actions、pytest、Vitest、mypy（`strict`）。
+
+### 設計決策
+
+| 決策 | 理由 | 相關規格 |
+|---|---|---|
+| 原始資料只增不改，`raw_messages` 以資料庫 trigger 拒絕更新與刪除 | 時間校正、去重等結果都另存於後續階段，任何時候可回到原文重新推導 | [資料管線](docs/spec/04-pipeline.md) |
+| 全流程冪等：以（來源, 內容雜湊）去重，事件編號只由類型與錨點紀錄決定 | 重複匯入與單階段重跑不產生重複紀錄，事件重跑後仍保有處置狀態 | [資料管線](docs/spec/04-pipeline.md)、[驗收標準](docs/spec/08-milestones.md) |
+| 驗證失敗的資料移入 `quarantine` 並記錄原因，不丟棄 | 每一筆收到的訊息都有去向，收支與筆數可以對帳 | [資料管線](docs/spec/04-pipeline.md) |
+| ground truth 與管線隔離，管線階段不匯入模擬器也不讀對帳檔 | 品質統計與事件判定不受預期答案影響 | [合成資料](docs/spec/03-simulator.md) |
+| 系統只提出候選事件，由人員處置；稽核紀錄只能新增，並保存處置當下的證據快照 | 管線重跑會覆寫事件與關聯，沒有快照就無法得知當時依據什麼判斷 | [事件與處置](docs/spec/05-correlation-events-ml.md) |
+| 手寫 SQL 與 migration，不使用 ORM | 規格指定；migration 中兩種資料庫方言有差異的部分分檔撰寫 | [技術架構](docs/spec/02-architecture.md) |
+| 管理帳號與執行期資料庫帳號分開（規格未要求，本專案自行加上） | trigger 可被超級使用者或資料表擁有者停用，故處理外部輸入的服務使用受限角色（見[資料庫帳號](#資料庫帳號)） | [技術架構](docs/spec/02-architecture.md) |
+
 ## 目錄結構
 
 ```text
@@ -30,12 +101,29 @@ eval/           評估腳本、評估設定與測試
 data/
   raw/          模擬器產生的合成原始批次（不納入版控）
   ground_truth/ 模擬器問題注入對帳檔（不納入版控）
-docs/SPEC.md    系統規格書
+docs/
+  SPEC.md       系統規格書（章節目錄）
+  spec/         各章節規格
+  images/       README 使用的工作台畫面（合成資料）
+.github/        CI 工作流程與檢查腳本
+.claude/        AI 輔助開發守則
+docker-compose.yml
 ```
 
-## 標準指令
+[.claude/CLAUDE.md](.claude/CLAUDE.md) 是本專案 AI 輔助開發時使用的開發守則。
 
-需要 Docker 與 Docker Compose。
+## 快速開始
+
+需要 Git 與 Docker Compose v2（`docker compose` 指令）。
+
+```bash
+git clone https://github.com/cosmo-chang-1701/wake-seeker.git
+cd wake-seeker
+```
+
+以下指令都在專案根目錄執行。
+
+### 標準指令
 
 ```bash
 docker compose up --build                                  # 一鍵啟動完整系統
@@ -78,7 +166,7 @@ WEB_BIND=0.0.0.0 EXTRA_ALLOWED_HOSTS=192.168.1.10 docker compose up --build
 
 | 服務 | 記憶體 | 行程與執行緒數 |
 |---|---|---|
-| `api`、`demo-data` | 2 GiB | 256 |
+| `api`、`demo-data`、`db-setup` | 2 GiB | 256 |
 | `db` | 1 GiB | 200 |
 | `web` | 256 MiB | 512 |
 
@@ -87,6 +175,41 @@ WEB_BIND=0.0.0.0 EXTRA_ALLOWED_HOSTS=192.168.1.10 docker compose up --build
 ### 資料目錄
 
 `data/raw/` 與 `data/ground_truth/` 會掛載至 `api` 容器，模擬器寫出的批次與對帳檔可直接在本機查看。容器預設以 UID/GID `1000` 執行；若 `id -u` 的結果不是 1000，請在 `.env` 設定 `APP_UID` 與 `APP_GID`。
+
+## 資料庫帳號
+
+原始資料與稽核紀錄的唯讀保護是資料庫 trigger，超級使用者或資料表擁有者可以直接停用它，因此 Docker Compose 將帳號分成兩組：
+
+- 管理帳號（`POSTGRES_USER`）：只交給 `db` 與一次性服務 `db-setup`。
+- 執行期角色（`APP_DB_USER`）：`api`、`demo-data` 與 `docker compose run --rm api ...` 的指令使用。
+
+`db-setup` 每次啟動都執行，成功結束後 `api` 才會啟動。它以管理帳號：
+
+1. 套用尚未執行的 migration。
+2. 建立或修復執行期角色：重設角色屬性、角色層級設定、密碼與資料表權限，並檢查限制確實生效；檢查不通過時不套用任何角色與權限變更。
+3. 建立由執行期角色擁有的測試資料庫 `<資料庫名稱>_test`（已存在時改由它擁有）。容器內的 `pytest` 使用這個資料庫，不需要在正式資料庫建立 schema。
+
+執行期角色不能更新、刪除或清空 `raw_messages` 與 `event_dispositions`，不能停用 trigger（包括改設 `session_replication_role`），不能在正式資料庫的 schema 建立物件或改寫 migration 紀錄，也不能建立角色或資料庫、切換成管理帳號。權限依資料表授予：`schema_migrations` 只能查詢；`ingest_batches`、`pipeline_runs`、`inference_records` 只能查詢與新增；其餘資料表多數可改寫（包含事件狀態），供管線與處置使用。執行期角色仍可在 `raw_messages` 與 `event_dispositions` 新增紀錄：這項保護只阻止改寫既有紀錄，不阻止偽造的新增。
+
+| 變數 | 預設值 | 說明 |
+|---|---|---|
+| `APP_DB_USER` | `harbor_app` | 執行期角色名稱，不可與 `POSTGRES_USER` 相同 |
+| `APP_DB_PASSWORD` | `app-local-only` | 執行期角色密碼，不可與 `POSTGRES_PASSWORD` 相同 |
+
+管理帳號與資料庫名稱的變數及限制見 [.env.example](.env.example)。
+
+- **既有的資料庫 volume**：執行 `docker compose up --build` 時，資料表結構、執行期角色與測試資料庫由 `db-setup` 自動建立或更新（下列拒絕情況除外）；舊版批次的管線結果仍須依[升級既有資料庫](#升級既有資料庫)重跑。
+- **改用新的 `APP_DB_USER`**：舊角色仍保留登入與原有權限。密碼外洩時請更換 `APP_DB_PASSWORD`（帳號不變），下次啟動即套用；已改名者須手動刪除舊角色（步驟見 [.env.example](.env.example)）。
+
+`api` 沒有啟動時，先查看 `docker compose logs db-setup`。`db-setup` 遇到下列情況會以代碼 2 結束，`api` 因此不啟動：
+
+- `APP_DB_USER` 與管理帳號相同，或兩組密碼相同。
+- `APP_DB_USER` 指到的既有角色是超級使用者、其他角色的成員，或擁有資料庫物件。
+- `<資料庫名稱>_test` 已存在，且是範本或由超級使用者擁有。請先將它改名（`ALTER DATABASE ... RENAME TO ...`），確認不再需要後才刪除。
+- 等待資料庫鎖超過 60 秒。待其他工作結束後重試。
+- 無法連線資料庫，或其他設定錯誤（訊息列於日誌）。
+
+**預設帳號密碼是公開的，僅供本機使用。** 帳號分離防不了能在容器內執行程式碼、又知道管理密碼的人；沿用預設值時，任何人都知道管理密碼。管理密碼由 PostgreSQL 映像在建立資料庫 volume 時設定，`db-setup` 不會變更它；要使用自己的密碼，請在 volume 建立前設定 `POSTGRES_PASSWORD`。
 
 ## 啟動時自動載入的示範資料
 
@@ -97,7 +220,7 @@ WEB_BIND=0.0.0.0 EXTRA_ALLOWED_HOSTS=192.168.1.10 docker compose up --build
 
 檔名中的數字隨種子而變。載入完成前工作台是空的；若一直沒有資料，請查看 `docker compose logs demo-data`。資料庫已有其他資料時不會載入。
 
-背景啟動可用 `docker compose up --build -d`。請不要加上不指定服務的 `--wait`：`demo-data` 執行完即結束，Compose 可能因此回報失敗。
+背景啟動可用 `docker compose up --build -d`。請不要加上不指定服務的 `--wait`：`db-setup` 與 `demo-data` 是執行完即結束的一次性服務，Compose 可能因此回報失敗。
 
 停用自動載入（空字串）或改用其他種子：
 
@@ -112,7 +235,7 @@ DEMO_SEED=7 docker compose up --build   # 改用種子 7
 docker compose down -v
 ```
 
-若本機使用者的 UID 不是 `1000` 且未設定 `APP_UID`／`APP_GID`，資料仍會載入資料庫，但上述兩個檔案寫不進 `data/`，品質報告對帳與評估報告因此無法使用。依[標準指令](#標準指令)一節設定後重新執行 `docker compose up --build`，即會補回檔案（僅限以目前版本模擬器產生的批次）。
+若本機使用者的 UID 不是 `1000` 且未設定 `APP_UID`／`APP_GID`，資料仍會載入資料庫，但上述兩個檔案寫不進 `data/`，品質報告對帳與評估報告因此無法使用。依[資料目錄](#資料目錄)一節設定後重新執行 `docker compose up --build`，即會補回檔案（僅限以目前版本模擬器產生的批次）。
 
 不使用 Docker 啟動時不會自動載入資料。
 
@@ -133,7 +256,7 @@ docker compose up --build
 
 ### 保留既有資料：重跑管線
 
-1. 重新建置並啟動。資料表結構在啟動時自動更新（含新增處置證據快照欄位的 migration `0008`），事件處置狀態與稽核紀錄保留。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
+1. 重新建置並啟動。啟動時的 `db-setup` 服務自動更新資料表結構（含新增處置證據快照欄位的 migration `0008`），並建立執行期角色與測試資料庫（見[資料庫帳號](#資料庫帳號)），事件處置狀態與稽核紀錄保留。`api` 沒有啟動時查看 `docker compose logs db-setup`。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
 
    ```bash
    docker compose up --build -d
@@ -161,6 +284,7 @@ docker compose up --build
 - 舊版留下、已沒有任何有效定位的船舶，要到 `serve` 重跑後才會從船舶清單移除。
 - 請先重跑完成再處置事件。升級後、重跑前所做的處置，保存的是舊結果的證據快照，重跑後可能顯示為「處置後證據已變更」。
 - 升級前的處置沒有證據快照。
+- 兩筆定位時間相同的位置跳變事件，要重跑「服務與事件」階段後才會顯示判定用的距離門檻。
 
 加入 `station_degraded` 事件之前建立的資料庫，在重跑完成前，含非 `online` 心跳的批次不會有 `station_degraded` 事件，品質報告的關聯統計顯示為無法取得，評估報告回 409。
 
@@ -258,7 +382,7 @@ curl -H 'Content-Type: application/json' \
 
 事件明細與兩個分頁端點的回應含 `data_version`（最近一次成功管線階段的序號）。分頁讀取是個別的請求，版本與明細不同代表其間管線執行過，即使編號與總數相同也不可併列；工作台此時不接上該頁，改為要求重新載入明細。
 
-已知限制：`data_version` 不分批次，執行無關批次的管線也會要求重新載入。單一快照收錄全部關聯，大小仍隨關聯筆數成長。
+這項版本檢查與快照大小的限制見[已知限制](#管線與執行)。
 
 ### 服務限制與逾時
 
@@ -291,20 +415,20 @@ curl -H 'Content-Type: application/json' \
 
 `GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；或持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](#升級既有資料庫)）。503 `database_unavailable` 除了無法連線資料庫，也可能是資料庫忙碌：SQLite 鎖等待逾時，或 PostgreSQL 的鎖等待、語句逾時，稍後重送即可（重複上傳與重跑不會產生重複紀錄）。管線各階段分別提交，`POST /api/pipeline/run` 回 503 時較早的階段可能已經寫入。
 
-同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。另一個批次仍在上傳或匯入中時，新的匯入請求同樣回 409 `pipeline_busy`。使用 SQLite 時這個鎖只在單一行程內有效（例如命令列與 API 同時執行時不會互相回報忙碌）。管線在請求內同步執行，回應時即已完成。
+同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。另一個批次仍在上傳或匯入中時，新的匯入請求同樣回 409 `pipeline_busy`。使用 SQLite 時這個鎖的範圍另有限制（見[已知限制](#管線與執行)）。管線在請求內同步執行，回應時即已完成。
 
 ## 工作台
 
 全部頁面都標示「合成資料」。
 
 - **態勢總覽**（`#/overview`，首頁）：監測船舶數、待確認事件、感測站健康與資料品質分數等指標卡、事件趨勢圖，以及待處理事件的快速跳轉。
-- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。地圖只載入最新的 500 筆 RF 偵測與最新的 1000 筆事件；尚未完成關聯的偵測顯示為「尚未關聯」。座標完全相同的事件（例如同一站台的多次異常）圖示會環狀散開。船舶依 MMSI 排序至多顯示 5000 艘，單一航跡至多最新 5000 點，超出時畫面會註明。（`#/map`）
-- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成（僅比對到 AIS 的 RF-AIS 關聯有）、AIS 軌跡片段（`dark_target` 與 `station_degraded` 事件沒有）與稽核軌跡（含處置當下的證據快照與是否已變更）。（`#/events`）
+- **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。尚未完成關聯的偵測顯示為「尚未關聯」。座標完全相同的事件（例如同一站台的多次異常）圖示會環狀散開。地圖下方的「以表格檢視 RF 偵測」預設收合，展開後列出已載入的偵測。載入筆數有上限，超出時畫面會註明（見[工作台顯示上限](#工作台顯示上限)）。（`#/map`）
+- **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成（僅比對到 AIS 的 RF-AIS 關聯有）、AIS 軌跡片段（`dark_target` 與 `station_degraded` 事件沒有）與稽核軌跡（含處置當下的證據快照與是否已變更）。兩筆定位時間相同的位置跳變事件算不出航速，判定依據改列同時刻容許距離；舊版寫入的事件顯示「未記錄」，重跑「服務與事件」階段後顯示。（`#/events`）
 - **資料管線**（`#/pipeline`）：批次清單、各階段筆數與耗時、品質報告對帳結果、`quarantine` 隔離資料檢視，以及單階段重跑。可手動重新載入；品質報告、隔離資料與執行紀錄載入失敗時可分別重試。
 - **系統狀態**（`#/system`）：感測站心跳與時鐘偏移、模型版本與推論統計，以及合成資料的評估報告（precision／recall）。
 - **示範角色**：頁首可切換值班操作員、資料工程師、系統管理員。角色只會記錄在稽核紀錄中，不是權限控管；系統沒有帳號與登入，請勿對外公開服務。預設只接受本機連線，開放區網前請先閱讀[網路開放範圍](#網路開放範圍)的警告。
 
-頁面顯示發生錯誤時，頁首導覽仍可使用，可重試或改看其他頁面。
+關閉事件明細後，鍵盤焦點回到原本的事件標記或清單列（該項已不存在時移到地圖或清單）。頁面顯示發生錯誤時，頁首導覽仍可使用，可重試或改看其他頁面。
 
 地圖底圖的圖磚取自 OpenStreetMap，需要瀏覽器能連上網際網路；圖磚無法載入時改顯示經緯度格線。
 
@@ -317,7 +441,7 @@ curl -H 'Content-Type: application/json' \
 - 管線重跑後，事件狀態與稽核紀錄保留。
 - 每筆處置在同一交易保存寫入當下的事件證據快照（事件欄位、判定依據、全部關聯紀錄、相關紀錄的時間與座標、軌跡片段）。事件明細將快照與現行證據比對，回傳 `evidence_changed`；工作台顯示「處置後證據已變更」或「證據未變更」，並可展開快照。
 - 加入快照功能之前寫入的處置沒有快照（`evidence_json` 與 `evidence_changed` 為 `null`），也不事後回填。快照格式版本無法辨識時，`evidence_changed` 同樣為 `null`。
-- 已知限制：從開啟明細到送出處置之間若管線重跑，系統不會偵測。送出時只檢查事件仍為現行且狀態等於 `expected_status`，快照保存的是寫入當下的證據，未必是操作員看到的內容。
+- 從開啟明細到送出處置之間的管線重跑不會被偵測，見[已知限制](#管線與執行)。
 - 送出處置後若收到 502、504、500 `internal_error`、無法解讀的回應或連線中斷，**結果不明**：處置可能已經寫入。工作台會重新載入，並在處置表單顯示訊息（沒有表單可接收時，例如已切換事件或頁面，改以通知顯示）；請先查看稽核軌跡，再決定是否重送。
 
 ## 指標定義（API）
@@ -329,23 +453,9 @@ curl -H 'Content-Type: application/json' \
 - **資料品質分數**：`valid ÷（valid + quarantined）`，以資料庫中所有批次的相異訊息計算，重複上傳不影響分數；沒有任何訊息時為 `null`。規格未定義此分數，此為本專案的約定。
 - **事件趨勢**：以最新資料時間所在的小時為最後一桶，往前共 24 個小時桶。
 
-## 使用限制
-
-- `received_at` 取自批次檔並直接信任；`future_timestamp` 以它為基準，批次檔的接收時間錯誤時，判定也會跟著錯。
-- 時鐘校正只使用同一批次的心跳。重複心跳的判定以保留筆的接收時間為準；若另一批次已匯入同一心跳但尚未執行到 `dedupe_validate`，本批次只能依自身最早收件判定，之後結論不同時需重跑本批次。
-- RF-AIS 關聯與 AIS 空窗偵測以單一批次檔為範圍，一個檔案應涵蓋一段完整的觀測期間。
-- 模擬器的各個種子共用相同的 MMSI 與日期；為了讓地圖可讀，一個資料庫只匯入一個種子。
-- `station_degraded` 只依心跳回報的狀態判定。站台停止回報時，只有靜默前的異常心跳不足門檻筆數（含完全沒有異常心跳）才不會產生事件；已達門檻時仍會提出事件，但事件止於最後一筆異常心跳，不含之後的靜默時間。
-- 站台異常期間以單一批次的內容計算（含與其他批次重複、由其他批次持有的心跳）。內容不重疊的批次檔彼此不合併，任一批次內不足門檻筆數時該批次不提出事件。內容重疊的後到批次會讀到重疊部分，但先前批次的事件不更新，同一次中斷可能在每個批次各有一個事件。
-- 上述情況會讓內容重疊批次的評估報告低估 precision 或 recall：對帳檔只有一次中斷，評分卻可能計入兩個事件，多出者算誤報；若兩個事件各自的時間重疊都不足，還會算漏報。
-- 跨批次延續時，事件的起始時間與持續時間自本批次的第一筆異常心跳起算，異常心跳數等筆數則涵蓋本批次可見的整段期間。
-- 感測站座標是合成的設定值，不代表任何真實地點；未列於設定的站台，其事件出現在事件清單但不會畫在地圖上。
-- 主機 CPU 超過約 150 個時，`web` 的 nginx 依 CPU 數啟動的 worker 可能超出 256 MiB 記憶體上限（推估值，未實測）。
-- 頁面與 `GET /api/evaluation/report` 的評估只涵蓋一個批次；是否通過多種子門檻以 `python -m eval.run` 為準。
-
 ## 資料管線與品質報告
 
-先以標準指令產生合成資料，再執行管線。管線會套用尚未執行的 migration、依序執行五個階段，並輸出品質報告（全部為合成資料）。
+先以標準指令產生合成資料，再執行管線。管線依序執行五個階段，並輸出品質報告（全部為合成資料）。不使用 Docker 時會先套用尚未執行的 migration；使用 Docker 時由 `db-setup` 套用。
 
 使用 Docker（連線 `db` 服務的 PostgreSQL）：
 
@@ -406,19 +516,21 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 
 `time_corrected` 另外要求套用的偏移量是對帳檔注入給該站台的偏移量。偏移量不符的訊息同時列在「缺少」與「多出」（樣本各最多 10 筆），因此同一雜湊兩邊都出現代表校正量錯誤。同一站台注入多個偏移量時，套用到另一期間的值不會被偵測出來；對帳檔沒有 `injections.clock_offset` 時略過這項檢查。
 
-### 尚未偵測的情況
+**關聯成功率**（回應的 `correlation.success_rate`）以整個批次計算，不分來源，也不與對帳檔比對：
 
-- 停止回報前的異常心跳不足門檻筆數（含完全沒有）的站台靜默。
-- 跨越兩個內容不重疊批次檔的 AIS 空窗或候選事件。
-- 批次結束時仍未恢復的 AIS 空窗。
-- 落在某艘船關聯距離門檻內（且時間窗內有該船 AIS）的無 AIS 目標：偵測會關聯到該船。
+- 分母 `evaluated`：本批次內容中通過驗證的 RF 偵測數（含由其他批次持有的重複內容）。
+- 分子 `matched`：其中現行 RF-AIS 關聯為已配對者。`success_rate = matched ÷ evaluated`。
+- 沒有可評估的偵測（`evaluated` 為 0）時，`success_rate` 為 `null`。
+- 無法取得時 `correlation.status` 為 `not_available`，`success_rate` 為 `null`，`reason` 說明原因：`normalize` 至 `serve` 有階段尚未成功或已過期、有 RF 偵測缺少現行關聯，或站台事件尚未完成現行處理。
+
+這是配對到 AIS 的比例，不是配對正確率；沒有發送 AIS 的目標本來就不應配對。系統偵測不到的情形見[尚未偵測的情況](#尚未偵測的情況)。
 
 ### RF-AIS 關聯規則
 
 - AIS 定位在時間窗（±120 秒）內，依航速、航向推算到偵測時刻後，距偵測點不超過關聯距離門檻（150 公尺加 1.5 倍定位不確定度）的船舶才是候選。
 - 同一艘船有多筆符合時，取空間分數與時間分數加權（權重 0.40 與 0.15）最高的一筆，不只看距離；同分時依序取時間差、距離較小者。信心值以該筆計算，多艘候選取信心值最高者。
 - 指紋歷史由同指紋的其他偵測投票（各投給距離最近的候選船，不含自己）。只有得票最多的船唯一、總票數至少 2 且其占比至少 0.5，才視為指紋指向該船；同票時不指向任何船。信心值的指紋分數仍依各船得票占比計算。
-- 已知限制：沒有指紋的偵測，距離門檻內有多艘船時只能依距離與時間判定，可能關聯到錯誤的船。
+- 這些規則的限制（沒有指紋的偵測、指紋歷史採用較晚的偵測）見[關聯與事件](#關聯與事件)。
 
 以上數值在 [apps/api/config/pipeline.toml](apps/api/config/pipeline.toml) 的 `[correlation]`。權重、中性分數、占比與信心門檻須介於 0 與 1（權重合計 1，中等級門檻不高於高等級門檻），否則無法載入設定。
 
@@ -448,11 +560,7 @@ AIS 空窗超過 30 分鐘且至少有 1 筆 RF 佐證才提出事件。偵測�
 
 兩個門檻皆為經驗值，在 [apps/api/config/pipeline.toml](apps/api/config/pipeline.toml) 的 `[validation]`。
 
-時鐘校正的已知限制：
-
-- 偏移在兩筆心跳之間才開始時，下一筆心跳之前的訊息仍沿用前一筆的偏移量，新的偏移沒有被校正。
-- 站台時鐘重設（往回撥）後，回報時間與重設前重疊，訊息可能套用重設前的舊心跳。
-- 第一筆有效心跳之前（依回報時間）的訊息沒有可用的校正量，事件時間保留站台時鐘的誤差，時鐘慢的站台同樣如此。
+時鐘校正的限制見[資料與時間](#資料與時間)。
 
 ## 事件偵測評估
 
@@ -543,6 +651,67 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
 - `near_vessel` 的 recall 只來自 5 個目標（每個種子 1 個，共 21 筆偵測），不是精確的估計值。
 - `ais_gap` 與 `implausible_jump` 的分數是迴歸檢查，不是準確度估計：注入的異常與正常行為差距很大。
 - `station_degraded` 的分數同樣只是迴歸檢查：判定規則與注入方式幾乎一一對應。注入的中斷固定為 40 分鐘、只回報 `degraded`、且一定恢復；因此這個分數沒有驗證到 `offline` 心跳、接近筆數門檻的短中斷、以靜默結束或未恢復的中斷、未列於座標設定的站台，以及內容重疊的批次。
+- 模擬器的下列選擇有利於偵測，可能使分數偏高：
+  - 位置跳變只注入在前後各一個回報間隔內都沒有折返的時刻，沿航向垂直方向位移；跳變點與前後各一筆 AIS 不注入缺值。
+  - AIS 空窗內的該船 RF 偵測不足 3 筆時會補到 3 筆（事件只需 1 筆佐證）；空窗固定為 2 小時（門檻為 30 分鐘），兩端的 AIS 不注入缺值；空窗與跳變抽在不同船舶。
+  - 船舶定速直線航行、到海域邊界才折返，AIS 座標、航速與航向沒有量測誤差（僅四捨五入）。
+  - 每個發射源固定使用一個不重複的指紋，不會誤認，只有約 10 % 的偵測沒有指紋。
+  - 沒有注入雜訊或虛假的 RF 偵測，每一筆都來自船舶或無 AIS 目標。
+
+系統本身的限制另見[已知限制](#已知限制)。
+
+## 已知限制
+
+評估分數的限制緊鄰量測結果，見[結果的解讀限制](#結果的解讀限制)。
+
+### 安全與部署
+
+- 沒有帳號、登入與權限控管；示範角色只記錄在稽核紀錄中。開放到本機以外前請先閱讀[網路開放範圍](#網路開放範圍)的警告。
+- 資料庫帳號分離只阻止改寫既有的原始資料與稽核紀錄，不阻止偽造的新增，且防不了知道管理密碼的人（見[資料庫帳號](#資料庫帳號)）。
+- 主機 CPU 超過約 150 個時，`web` 的 nginx 依 CPU 數啟動的 worker 可能超出 256 MiB 記憶體上限（推估值，未實測）。
+
+### 管線與執行
+
+- 管線在請求內同步執行，沒有佇列或背景工作；同一資料庫同一時間只執行一個管線（匯入也算在內），長時間執行受[服務限制與逾時](#服務限制與逾時)的期限影響。
+- 使用 SQLite 時，管線鎖只在單一行程內有效（例如命令列與 API 同時執行時不會互相回報忙碌）。
+- `data_version` 不分批次，執行無關批次的管線也會要求重新載入事件明細。單一證據快照收錄全部關聯，大小仍隨關聯筆數成長。
+- 從開啟明細到送出處置之間若管線重跑，系統不會偵測。送出時只檢查事件仍為現行且狀態等於 `expected_status`，快照保存的是寫入當下的證據，未必是操作員看到的內容。
+- 證據快照不保存同時刻跳變的距離門檻（`same_time_tolerance_m`），只有門檻改變時不會顯示「處置後證據已變更」。此門檻在 `enrich_correlate` 用於判定、由 `serve` 記錄，調整設定後兩個階段都須重跑。
+- 推論紀錄以（偵測、模型名稱與版本、特徵版本、特徵內容雜湊）去重：特徵未改變的重跑不新增紀錄，耗時與時間保留第一次的值。[規格](docs/spec/05-correlation-events-ml.md)寫的是每次推論都寫入紀錄，本實作與此有差異。
+
+### 資料與時間
+
+- `received_at` 取自批次檔並直接信任；`future_timestamp` 以它為基準，批次檔的接收時間錯誤時，判定也會跟著錯。
+- 時鐘校正只使用同一批次的心跳。重複心跳的判定以保留筆的接收時間為準；若另一批次已匯入同一心跳但尚未執行到 `dedupe_validate`，本批次只能依自身最早收件判定，之後結論不同時需重跑本批次。
+- 偏移在兩筆心跳之間才開始時，下一筆心跳之前的訊息仍沿用前一筆的偏移量，新的偏移沒有被校正。模擬器注入的偏移恰從心跳時刻開始，示範資料不會遇到這個情況。
+- 站台時鐘重設（往回撥）後，回報時間與重設前重疊，訊息可能套用重設前的舊心跳。
+- 第一筆有效心跳之前（依回報時間）的訊息沒有可用的校正量，事件時間保留站台時鐘的誤差，時鐘慢的站台同樣如此。
+- RF-AIS 關聯與 AIS 空窗偵測以單一批次檔為範圍，一個檔案應涵蓋一段完整的觀測期間。
+- 模擬器的各個種子共用相同的 MMSI 與日期；為了讓地圖可讀，一個資料庫只匯入一個種子。
+
+### 關聯與事件
+
+- 沒有指紋的偵測，距離門檻內有多艘船時只能依距離與時間判定，可能關聯到錯誤的船。
+- 指紋歷史以本次計算範圍內同指紋的其他所有偵測投票，包含時間較晚者。先前偵測的關聯、信心值與事件佐證因此會受之後的資料影響；這是對整批資料的事後分析，不能代表即時處理的表現。
+- 分類器是規則式基線（`rule-baseline`），沒有訓練模型；類別與機率僅供參考。`dark_target` 是否成立由規則決定，分類器只提供信心值。
+- `station_degraded` 只依心跳回報的狀態判定。站台停止回報時，只有靜默前的異常心跳不足門檻筆數（含完全沒有異常心跳）才不會產生事件；已達門檻時仍會提出事件，但事件止於最後一筆異常心跳，不含之後的靜默時間。
+- 站台異常期間以單一批次的內容計算（含與其他批次重複、由其他批次持有的心跳）。內容不重疊的批次檔彼此不合併，任一批次內不足門檻筆數時該批次不提出事件。內容重疊的後到批次會讀到重疊部分，但先前批次的事件不更新，同一次中斷可能在每個批次各有一個事件。
+- 上述情況會讓內容重疊批次的評估報告低估 precision 或 recall：對帳檔只有一次中斷，評分卻可能計入兩個事件，多出者算誤報；若兩個事件各自的時間重疊都不足，還會算漏報。
+- 跨批次延續時，事件的起始時間與持續時間自本批次的第一筆異常心跳起算，異常心跳數等筆數則涵蓋本批次可見的整段期間。
+- 感測站座標是合成的設定值，不代表任何真實地點；未列於設定的站台，其事件出現在事件清單但不會畫在地圖上。
+- 頁面與 `GET /api/evaluation/report` 的評估只涵蓋一個批次；是否通過多種子門檻以 `python -m eval.run` 為準。
+
+### 尚未偵測的情況
+
+- 停止回報前的異常心跳不足門檻筆數（含完全沒有）的站台靜默。
+- 跨越兩個內容不重疊批次檔的 AIS 空窗或候選事件。
+- 批次結束時仍未恢復的 AIS 空窗。
+- 落在某艘船關聯距離門檻內（且時間窗內有該船 AIS）的無 AIS 目標：偵測會關聯到該船。
+
+### 工作台顯示上限
+
+- 地圖只載入最新的 500 筆 RF 偵測與最新的 1000 筆事件。
+- 船舶依 MMSI 排序至多顯示 5000 艘，單一軌跡至多最新 5000 點，超出時畫面會註明。
 
 ## 持續整合
 
@@ -552,8 +721,23 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
   - `core`：排除另外兩個分片後的所有測試。
   - `reconcile`：`apps/api/tests/test_reconcile.py`。
   - `simulator-eval`：`apps/simulator` 與 `eval` 的測試，並執行 `python -m eval.run` 多種子關卡。
-- `frontend`：型別檢查、測試與建置。
-- `images`：在 3 分鐘上限內執行 `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件出現，確認該批次對帳結果為 `matched` 且首頁可開啟，`demo-data` 以非零代碼結束時立即失敗；接著以 [.github/scripts/check-network-boundary.sh](.github/scripts/check-network-boundary.sh)（上限 2 分鐘）檢查同一套系統：只有 `web` 發布埠且僅在 `127.0.0.1`、`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限，以及 `web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`；同時檢查各容器設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`，以及 `web` 在處理請求時解析 `api`。之後執行 `docker compose build`。失敗時印出 Compose 日誌。
+- `typing`：以 `uv run --frozen --group typing mypy` 對後端、模擬器與評估腳本做嚴格型別檢查（不含測試碼），工作上限 5 分鐘。
+- `frontend`：型別檢查、測試與建置，工作上限 6 分鐘。
+- `images`：啟動完整系統後依序檢查，工作上限 15 分鐘；失敗時印出 Compose 日誌。
+  1. `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件出現，確認該批次對帳結果為 `matched` 且首頁可開啟，`demo-data` 以非零代碼結束時立即失敗（步驟上限 3 分鐘，含建置）。
+  2. [check-network-boundary.sh](.github/scripts/check-network-boundary.sh)（上限 2 分鐘）：只有 `web` 發布埠且僅在 `127.0.0.1`、`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限、`web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`；各容器設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`；`web` 在處理請求時解析 `api`。
+  3. [check-database-privileges.sh](.github/scripts/check-database-privileges.sh)（上限 2 分鐘）：`api` 與 `demo-data` 未持有管理帳號的帳密，且從 `api` 容器實際嘗試改寫受保護資料表、停用 trigger、切換角色、建立資料表等操作，全部須以權限不足被拒絕。
+  4. 在容器內以執行期角色對測試資料庫執行 `test_db.py` 與 `test_api_dispositions.py`（上限 2 分鐘）。
+  5. `docker compose build`。
+
+### 固定版本的更新
+
+Docker 基底映像以「版本標籤加 digest」固定，GitHub Actions 固定到 commit SHA（行尾註明版本）；專案沒有設定自動更新，需手動修改：
+
+- 映像引用位於 [apps/api/Dockerfile](apps/api/Dockerfile)、[apps/web/Dockerfile](apps/web/Dockerfile)、[docker-compose.yml](docker-compose.yml) 與 CI 工作流程。以 `docker buildx imagetools inspect <映像>:<標籤>` 查出新的 digest，標籤與 digest 一起更新。
+- `docker-compose.yml` 與 CI 工作流程的 `postgres` 引用必須完全相同，測試用的資料庫才與實際執行一致。
+- Action 以 `git ls-remote https://github.com/<擁有者>/<名稱> 'refs/tags/<版本>*'` 查出標籤指向的 commit（附註標籤取 `^{}` 那一列），SHA 與行尾版本一起更新。
+- `uv` 的版本寫在 `apps/api/Dockerfile` 與 CI 工作流程；Python 與 npm 相依分別由 `uv.lock` 與 `package-lock.json` 鎖定。
 
 ## 不使用 Docker 啟動
 
@@ -581,9 +765,12 @@ API 的互動式文件在 <http://127.0.0.1:8000/docs>（介面資源由外部 C
 # 後端測試（未設定 TEST_DATABASE_URL 時，PostgreSQL 案例會略過）
 uv run --frozen pytest
 
-# 連同 PostgreSQL 一起測試；測試僅使用臨時 schema，結束即刪除
+# 連同 PostgreSQL 一起測試；完整執行需超級使用者帳號（見下方說明）
 TEST_DATABASE_URL=postgresql://<使用者>:<密碼>@<主機>:5432/<資料庫> \
   REQUIRE_POSTGRES_TESTS=1 uv run --frozen pytest
+
+# 後端、模擬器與評估腳本的型別檢查（strict mypy）
+uv run --frozen --group typing mypy
 
 # 模擬器與評估腳本
 PYTHONPATH=.:apps uv run --frozen python -m simulator --seed 42
@@ -596,8 +783,24 @@ npm --prefix apps/web run test
 npm --prefix apps/web run build
 ```
 
-`docker compose run --rm api pytest` 已帶入 `TEST_DATABASE_URL`，會一併執行 PostgreSQL 案例。
+PostgreSQL 案例會建立的物件：
+
+- 一般案例只建立臨時 schema，結束即刪除；帳號須能在該資料庫建立 schema。
+- 資料庫角色的權限測試需要超級使用者，會建立並刪除臨時的**資料庫與角色**，請只指向可拋棄的測試伺服器。帳號不是超級使用者時這些測試會略過；設定 `REQUIRE_POSTGRES_TESTS=1` 時則改為失敗，因此搭配它執行完整測試需要超級使用者的 `TEST_DATABASE_URL`。
+
+`docker compose run --rm api pytest` 已帶入 `TEST_DATABASE_URL`，以執行期角色連到 `<資料庫名稱>_test` 執行 PostgreSQL 案例；執行期角色不是超級使用者，角色權限測試會略過。
 
 ## 授權
 
-[MIT License](LICENSE)
+本 repository 自行撰寫的程式碼與文件以 [MIT License](LICENSE) 授權。MIT 不涵蓋下列第三方資料、服務與套件。
+
+## 第三方授權
+
+| 項目 | 授權或條款 |
+|---|---|
+| OpenStreetMap 地圖資料（工作台底圖與上方畫面） | [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/)；標示方式見 [OpenStreetMap 版權頁](https://www.openstreetmap.org/copyright) |
+| OpenStreetMap 圖磚服務 | 另有[圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)（須標示來源、不得大量下載、不保證可用性） |
+| `psycopg`、`psycopg-binary` | [LGPL-3.0-only](https://spdx.org/licenses/LGPL-3.0-only.html)（[psycopg](https://pypi.org/project/psycopg/)、[psycopg-binary](https://pypi.org/project/psycopg-binary/)） |
+| Leaflet | [BSD-2-Clause](https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE) |
+
+上表只列主要項目；完整相依見 [uv.lock](uv.lock) 與 [apps/web/package-lock.json](apps/web/package-lock.json)，各依其授權。
