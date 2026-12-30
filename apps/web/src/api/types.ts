@@ -122,13 +122,30 @@ export interface EventDetail extends EventSummary {
   details: EventDetails;
   track_fragment: TrackFragmentPoint[];
   correlations: CorrelationEvidence[];
-  /** 事件的關聯紀錄總筆數；大於 correlations 長度時，僅回傳事件主體與最早的部分 */
+  /**
+   * 事件的關聯紀錄總筆數；大於 correlations 長度時，僅回傳事件主體與最早的部分，
+   * 其餘由 GET /api/events/{event_id}/correlations 分頁讀取
+   */
   correlations_total: number;
   /** 新到舊 */
   dispositions: DispositionRecord[];
+  /** 讀取時最近一次成功管線階段的序號；分頁回應的版本不同時不可併列 */
+  data_version: number;
+}
+
+/** 事件明細的分頁回應；data_version 與明細的不同，代表兩次讀取之間執行過管線 */
+export interface VersionedItemList<T> extends ItemList<T> {
+  data_version: number;
 }
 
 export type DarkTargetLabel = "known_vessel" | "unknown_target" | "noise";
+
+/** GET /api/events/{event_id}/evidence 的項目 */
+export interface GapEvidence {
+  raw_id: string;
+  detection_id: string;
+  basis: "fingerprint" | "nearby";
+}
 
 export type EventDetails =
   | {
@@ -146,8 +163,8 @@ export type EventDetails =
       kind: "ais_gap";
       duration_s: number;
       threshold_s: number;
-      evidence: { raw_id: string; detection_id: string; basis: "fingerprint" | "nearby" }[];
-      /** 佐證總筆數；大於 evidence 長度時，僅回傳前段 */
+      evidence: GapEvidence[];
+      /** 佐證總筆數；大於 evidence 長度時，僅回傳前段，其餘分頁讀取 */
       evidence_total: number;
     }
   | {
@@ -250,7 +267,10 @@ export interface DispositionRecord {
   disposed_at: string;
   /** 處置當下的事件證據（JSON 原文）；null 表示紀錄早於證據快照功能，或本回應未附上 */
   evidence_json: string | null;
-  /** true 表示快照仍保存在稽核紀錄中，只是明細回應僅附最新幾筆處置的快照 */
+  /**
+   * true 表示快照仍保存在稽核紀錄中，只是明細回應僅附最新幾筆處置的快照；
+   * 由 GET /api/events/{event_id}/dispositions/{disposition_id} 讀取
+   */
   evidence_json_omitted: boolean;
   /** 與現行證據比對的結果；沒有快照或快照格式版本無法辨識時為 null */
   evidence_changed: boolean | null;

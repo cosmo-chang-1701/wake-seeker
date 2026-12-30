@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from api.pipeline.messages import is_storable_text
-from api.schemas.common import ConfidenceLevel, EventStatus, EventTypeName
+from api.schemas.common import ConfidenceLevel, EventStatus, EventTypeName, ItemList
 
 DispositionStatus = Literal["confirmed", "false_positive", "monitoring"]
 OperatorRole = Literal["duty_operator", "data_engineer", "system_admin"]
@@ -55,7 +55,7 @@ class AisGapDetails(BaseModel):
     duration_s: float
     threshold_s: float
     evidence: list[GapEvidence]
-    # 佐證總筆數；大於 evidence 長度時，僅回傳前段
+    # 佐證總筆數；大於 evidence 長度時，僅回傳前段，其餘由佐證分頁端點讀取
     evidence_total: int
 
 
@@ -152,7 +152,7 @@ class DispositionRecord(BaseModel):
     disposed_at: str
     # 處置當下的事件證據；null 表示紀錄早於證據快照功能，或本回應未附上（見下一欄）
     evidence_json: str | None
-    # true 表示快照仍保存在稽核紀錄中，只是明細回應僅附最新幾筆處置的快照
+    # true 表示快照仍保存在稽核紀錄中，只是明細回應僅附最新幾筆處置的快照；可由單筆處置端點讀取
     evidence_json_omitted: bool
     # 讀取時與現行證據比對而得；沒有快照或快照格式版本無法辨識時為 null
     evidence_changed: bool | None
@@ -166,13 +166,22 @@ DISPOSITION_COLUMNS = tuple(
 )
 
 
+class VersionedItemList[T](ItemList[T]):
+    """事件明細的分頁回應；data_version 與明細的不同，代表兩次讀取之間執行過管線。"""
+
+    data_version: int
+
+
 class EventDetail(EventSummary):
     details: EventDetails
     track_fragment: list[TrackFragmentPoint]
     correlations: list[CorrelationEvidence]
-    # 事件的關聯紀錄總筆數；大於 correlations 長度時，僅回傳事件主體與最早的部分
+    # 事件的關聯紀錄總筆數；大於 correlations 長度時，僅回傳事件主體與最早的部分，
+    # 其餘由關聯紀錄分頁端點讀取
     correlations_total: int
     dispositions: list[DispositionRecord]
+    # 讀取時最近一次成功管線階段的序號；重跑常沿用相同的編號與總數，呼叫端需靠它分辨資料版本
+    data_version: int
 
 
 class DispositionRequest(BaseModel):

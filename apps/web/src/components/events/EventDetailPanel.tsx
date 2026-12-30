@@ -16,10 +16,17 @@ import {
   type DispositionOutcome,
 } from "../../dispositions";
 import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime, ROLE_LABELS } from "../../labels";
-import { CorrelationEvidenceView } from "./CorrelationEvidenceView";
 import { DispositionForm } from "./DispositionForm";
 import { EventTypeDetails } from "./EventTypeDetails";
 import { formatNumber, formatPosition, formatScore, MISSING } from "./format";
+import {
+  EvidenceSnapshot,
+  OmittedSnapshot,
+  PagedCorrelations,
+  PagedGapDetails,
+  useFocusHandoff,
+  type DetailFreshness,
+} from "./OverflowEvidence";
 import "./events.css";
 
 interface EventDetailPanelProps {
@@ -103,6 +110,8 @@ function TrackFragment({ points }: { points: TrackFragmentPoint[] }) {
 
 /** 三種比對結果與沒有快照都要明示，空白會讓人分不清是未變更還是無從比對 */
 function EvidenceStatus({ record }: { record: DispositionRecord }) {
+  // 新的處置會把較舊的快照改為省略；焦點在其上時交給明細。此處沒有自己的容器可接手
+  const { handoff } = useFocusHandoff();
   if (record.evidence_json === null && !record.evidence_json_omitted) {
     return <span>未保存處置當下的證據</span>;
   }
@@ -114,15 +123,11 @@ function EvidenceStatus({ record }: { record: DispositionRecord }) {
       {record.evidence_changed === false && <span>證據未變更</span>}
       {record.evidence_changed === null && <span>快照格式無法比對是否變更</span>}
       {record.evidence_json === null ? (
-        <p>
-          較舊處置的證據快照未隨明細回傳，目前無法在工作台檢視；快照仍保存於稽核紀錄，並未刪除。
-        </p>
+        <OmittedSnapshot record={record} />
       ) : (
-        <details className="event-evidence">
-          <summary>處置當下的證據快照</summary>
-          {/* 縮排僅供閱讀，儲存與回傳的原文不變 */}
-          <pre>{JSON.stringify(JSON.parse(record.evidence_json), null, 2)}</pre>
-        </details>
+        <div ref={handoff}>
+          <EvidenceSnapshot json={record.evidence_json} />
+        </div>
       )}
     </>
   );
@@ -203,6 +208,9 @@ function EventDetailBody({ eventId }: { eventId: string }) {
     [reload, reopened],
   );
   useDispositionResult(eventId, receive);
+  // 重新載入中或重載失敗時，畫面上的明細可能過期
+  const freshness: DetailFreshness = loading ? "loading" : error !== null ? "failed" : "ready";
+  const stale = freshness !== "ready";
 
   // 表單或錯誤訊息畫出後，結果才算讓人看到
   useEffect(() => {
@@ -236,25 +244,27 @@ function EventDetailBody({ eventId }: { eventId: string }) {
         <>
           <Summary detail={data} />
           <h4>判定依據</h4>
-          <EventTypeDetails details={data.details} />
-          {data.details.kind === "ais_gap" &&
-            data.details.evidence_total > data.details.evidence.length && (
-              <p>
-                採認為佐證的 RF 偵測共 {data.details.evidence_total} 筆，上表僅列出前{" "}
-                {data.details.evidence.length} 筆。
-              </p>
-            )}
+          {data.details.kind === "ais_gap" ? (
+            <PagedGapDetails
+              eventId={eventId}
+              details={data.details}
+              version={data.data_version}
+              detail={freshness}
+              onReload={reload}
+            />
+          ) : (
+            <EventTypeDetails details={data.details} />
+          )}
           <h4>證據鏈</h4>
           {data.correlations.length === 0 && <p>沒有關聯紀錄。</p>}
-          {data.correlations_total > data.correlations.length && (
-            <p>
-              關聯紀錄共 {data.correlations_total} 筆，僅回傳前 {data.correlations.length}{" "}
-              筆（事件主體優先，其餘依時間由早到晚），其餘未顯示。
-            </p>
-          )}
-          {data.correlations.map((correlation) => (
-            <CorrelationEvidenceView key={correlation.correlation_id} correlation={correlation} />
-          ))}
+          <PagedCorrelations
+            eventId={eventId}
+            correlations={data.correlations}
+            total={data.correlations_total}
+            version={data.data_version}
+            detail={freshness}
+            onReload={reload}
+          />
           {/* 感測站事件與船舶無關，顯示空的 AIS 軌跡會讓人誤以為缺資料 */}
           {data.event_type !== "station_degraded" && (
             <>
@@ -266,7 +276,7 @@ function EventDetailBody({ eventId }: { eventId: string }) {
             status={data.status}
             isCurrent={data.is_current}
             sending={sending !== undefined}
-            stale={loading || error !== null}
+            stale={stale}
             outcome={outcome}
             choice={choice}
             note={note}

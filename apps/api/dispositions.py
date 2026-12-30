@@ -18,6 +18,10 @@ def event_not_found() -> ApiError:
     return ApiError(404, "event_not_found", "找不到指定的事件")
 
 
+def disposition_not_found() -> ApiError:
+    return ApiError(404, "disposition_not_found", "找不到指定的處置紀錄")
+
+
 def record_disposition(
     database: Database, event_id: str, request: DispositionRequest
 ) -> DispositionResult:

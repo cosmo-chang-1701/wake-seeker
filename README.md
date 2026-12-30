@@ -192,7 +192,7 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 
 ## REST API
 
-路徑以 `/api` 開頭者由 `web` 服務反向代理到後端。回應為 JSON。標示「擴充」的五個端點不在 [docs/spec/06-rest-api.md](docs/spec/06-rest-api.md) 的清單中。
+路徑以 `/api` 開頭者由 `web` 服務反向代理到後端。回應為 JSON。標示「擴充」的八個端點不在 [docs/spec/06-rest-api.md](docs/spec/06-rest-api.md) 的清單中。
 
 | 方法與路徑 | 說明 | 參數 |
 |---|---|---|
@@ -208,6 +208,9 @@ curl 'http://localhost:8080/api/quality/report?batch_id=<batch_id>'
 | `GET /api/detections`（擴充） | RF 偵測與其關聯結果 | `from`、`to`、`correlation_status`、`limit`（1–5000，預設 500）、`offset` |
 | `GET /api/events` | 事件清單 | `status`、`type`、`batch_id`、`include_superseded`、`limit`（1–1000，預設 200）、`offset` |
 | `GET /api/events/{event_id}`（擴充） | 事件明細：判定依據、關聯紀錄與原始訊息、軌跡片段、稽核紀錄 | |
+| `GET /api/events/{event_id}/correlations`（擴充） | 分頁讀取事件的關聯紀錄與原始訊息，排序與事件明細相同，回傳 `items`、`total`、`data_version` | `limit`（1–200，預設 200）、`offset` |
+| `GET /api/events/{event_id}/evidence`（擴充） | 分頁讀取 `ais_gap` 事件的佐證清單，排序與 `details.evidence` 相同，回傳 `items`、`total`、`data_version`；其他事件類型 `total` 為 0 | `limit`（1–200，預設 200）、`offset` |
+| `GET /api/events/{event_id}/dispositions/{disposition_id}`（擴充） | 單筆處置紀錄，有快照者一律附 `evidence_json`；紀錄不屬於該事件時回 404 `disposition_not_found` | |
 | `POST /api/events/{event_id}/disposition` | 寫入人工處置與稽核紀錄（成功回 201） | JSON：`status`、`expected_status`、`operator_role`、`note` |
 | `GET /api/stations` | 感測站狀態與心跳 | |
 | `GET /api/models` | 模型版本與推論統計 | |
@@ -247,11 +250,15 @@ curl -H 'Content-Type: application/json' \
 - `GET /api/vessels`：超過 `limit` 的船舶以 `offset` 取得。
 - `GET /api/vessels/{mmsi}/track`：`total` 為時間範圍內的總點數；超量時保留最新的點。沒有 `offset`，較舊的點以 `from`、`to` 縮小時間範圍取得。
 - `GET /api/events/{event_id}`：
-  - `correlations` 至多 200 筆（事件主體優先，其餘依時間由早到晚），總數在 `correlations_total`。
-  - `ais_gap` 事件的 `details.evidence` 至多 199 筆，總數在 `details.evidence_total`。
-  - `dispositions` 全數回傳，但只有最新 20 筆附證據快照 `evidence_json`；較舊者該欄為 `null` 且 `evidence_json_omitted` 為 `true`，`evidence_changed` 仍照常比對。
+  - `correlations` 至多 200 筆（事件主體優先，其餘依時間由早到晚），總數在 `correlations_total`；其餘以 `GET /api/events/{event_id}/correlations?offset=200` 起分頁讀取。
+  - `ais_gap` 事件的 `details.evidence` 至多 199 筆，總數在 `details.evidence_total`；其餘以 `GET /api/events/{event_id}/evidence?offset=199` 起分頁讀取。
+  - `dispositions` 全數回傳，但只有最新 20 筆附證據快照 `evidence_json`；較舊者該欄為 `null` 且 `evidence_json_omitted` 為 `true`，`evidence_changed` 仍照常比對，快照以 `GET /api/events/{event_id}/dispositions/{disposition_id}` 讀取。
 
-已知限制：超出上限的關聯紀錄與佐證不在 `correlations` 與 `details.evidence` 中，其原始訊息原文也無法查看。事件有處置紀錄時，最新 20 筆的證據快照仍列出處置當下的這些項目（不含原文）；更早的快照仍保存在資料庫，但無法經 API 或工作台讀取。單一快照收錄全部關聯，大小仍隨關聯筆數成長。
+工作台的事件明細以「載入更多」接上其餘關聯紀錄與佐證，以「載入快照」讀取未附上的證據快照。
+
+事件明細與兩個分頁端點的回應含 `data_version`（最近一次成功管線階段的序號）。分頁讀取是個別的請求，版本與明細不同代表其間管線執行過，即使編號與總數相同也不可併列；工作台此時不接上該頁，改為要求重新載入明細。
+
+已知限制：`data_version` 不分批次，執行無關批次的管線也會要求重新載入。單一快照收錄全部關聯，大小仍隨關聯筆數成長。
 
 ### 服務限制與逾時
 
