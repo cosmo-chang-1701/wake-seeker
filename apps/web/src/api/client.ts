@@ -2,15 +2,18 @@ import type {
   ApiErrorBody,
   BatchItem,
   BatchQuery,
+  CorrelationEvidence,
   DashboardSummary,
   Detection,
   DetectionQuery,
+  DispositionRecord,
   DispositionRequest,
   DispositionResult,
   EvaluationReport,
   EventDetail,
   EventQuery,
   EventSummary,
+  GapEvidence,
   ItemList,
   ModelItem,
   PipelineRunQuery,
@@ -24,6 +27,7 @@ import type {
   TrackQuery,
   Vessel,
   VesselTrack,
+  VersionedItemList,
 } from "./types";
 
 export class ApiError extends Error {
@@ -157,6 +161,33 @@ export function fetchEvents(
 
 export function fetchEventDetail(eventId: string, signal?: AbortSignal): Promise<EventDetail> {
   return get(`/api/events/${encodeURIComponent(eventId)}`, signal);
+}
+
+export function fetchEventCorrelations(
+  eventId: string,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<VersionedItemList<CorrelationEvidence>> {
+  const path = `/api/events/${encodeURIComponent(eventId)}/correlations`;
+  return get(withQuery(path, { offset }), signal);
+}
+
+export function fetchEventEvidence(
+  eventId: string,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<VersionedItemList<GapEvidence>> {
+  const path = `/api/events/${encodeURIComponent(eventId)}/evidence`;
+  return get(withQuery(path, { offset }), signal);
+}
+
+export function fetchEventDisposition(
+  eventId: string,
+  dispositionId: string,
+  signal?: AbortSignal,
+): Promise<DispositionRecord> {
+  const event = encodeURIComponent(eventId);
+  return get(`/api/events/${event}/dispositions/${encodeURIComponent(dispositionId)}`, signal);
 }
 
 export function submitDisposition(

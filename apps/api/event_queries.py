@@ -16,22 +16,24 @@ from api.schemas.events import (
     EventDetail,
     EventDetails,
     EventSummary,
+    GapEvidence,
     RecordTrace,
     ScoreComponent,
     TrackFragmentPoint,
     TrackSide,
+    VersionedItemList,
 )
 
 _SUMMARY_COLUMNS = ", ".join(EventSummary.model_fields)
 _DETAILS: TypeAdapter[EventDetails] = TypeAdapter(EventDetails)
 
 # 以下三項限制事件明細的回應大小，皆為經驗值：僅限制回傳內容，儲存的資料、
-# 處置當下的證據快照與 evidence_changed 的比對範圍都不受影響
-# 回傳的關聯紀錄上限；每筆最多附帶兩份原始紀錄的原文
-_MAX_CORRELATIONS = 200
+# 處置當下的證據快照與 evidence_changed 的比對範圍都不受影響。超出的部分由分頁與單筆端點讀取
+# 回傳的關聯紀錄上限，同時是分頁端點的單頁上限；每筆最多附帶兩份原始紀錄的原文
+MAX_CORRELATIONS = 200
 # ais_gap 判定依據所列的佐證上限。事件主體占一筆關聯紀錄，扣除後在管線完整執行後，
 # 清單上的每個 raw_id 都有對應的關聯紀錄可看（兩者同依事件時間與 raw_id 排序）
-_MAX_GAP_EVIDENCE = _MAX_CORRELATIONS - 1
+_MAX_GAP_EVIDENCE = MAX_CORRELATIONS - 1
 # 附上證據快照的處置筆數（由新到舊），處置紀錄本身全數回傳。這裡只限制份數：每份快照
 # 收錄全部關聯，大小仍隨關聯筆數成長
 _MAX_DISPOSITION_SNAPSHOTS = 20
@@ -181,11 +183,84 @@ def get_event_detail(database: Database, event_id: str) -> EventDetail | None:
                 "track_fragment": _track_fragment(
                     database, event["event_type"], event["anchor_raw_id"], details
                 ),
-                "correlations": _correlations(database, event_id),
+                "correlations": _correlations(
+                    database, event_id, limit=MAX_CORRELATIONS, offset=0
+                ),
                 "correlations_total": _count_correlations(database, event_id),
                 "dispositions": _dispositions(database, event_id),
+                "data_version": _data_version(database),
             }
         )
+
+
+def _data_version(database: Database) -> int:
+    """最近一次成功管線階段的序號，須與所描述的資料在同一快照內讀取。
+
+    各階段的資料與成功紀錄在同一交易提交，失敗的階段已回滾，故只計成功者。不分批次：寧可在
+    無關批次執行後多要求一次重新載入，也不漏掉跨批次的改寫。
+    """
+    rows = database.fetch_all(
+        "SELECT COALESCE(MAX(run_seq), 0) AS version FROM pipeline_runs WHERE status = 'success'"
+    )
+    return int(rows[0]["version"])
+
+
+def list_correlations(
+    database: Database, event_id: str, *, limit: int, offset: int
+) -> VersionedItemList[CorrelationEvidence] | None:
+    """事件明細關聯紀錄的任一頁，排序與明細相同。事件不存在時回傳 None。"""
+    with database.snapshot():
+        if find_event(database, event_id) is None:
+            return None
+        return VersionedItemList[CorrelationEvidence](
+            items=_correlations(database, event_id, limit=limit, offset=offset),
+            total=_count_correlations(database, event_id),
+            data_version=_data_version(database),
+        )
+
+
+def list_gap_evidence(
+    database: Database, event_id: str, *, limit: int, offset: int
+) -> VersionedItemList[GapEvidence] | None:
+    """ais_gap 判定依據所列佐證的任一頁；其他事件類型沒有佐證。事件不存在時回傳 None。"""
+    with database.snapshot():
+        rows = database.fetch_all(
+            "SELECT event_type, details_json FROM events WHERE event_id = ?", (event_id,)
+        )
+        version = _data_version(database)
+    if not rows:
+        return None
+    (event,) = rows
+    # 佐證存在單一欄位的 JSON 內，兩種方言沒有共通的 SQL 可分頁，故讀出該列後切片
+    evidence = (
+        json.loads(event["details_json"])["evidence"] if event["event_type"] == "ais_gap" else []
+    )
+    return VersionedItemList[GapEvidence](
+        items=[GapEvidence.model_validate(item) for item in evidence[offset : offset + limit]],
+        total=len(evidence),
+        data_version=version,
+    )
+
+
+def get_disposition(
+    database: Database, event_id: str, disposition_id: str
+) -> tuple[bool, DispositionRecord | None]:
+    """單筆處置紀錄，一律附上證據快照。
+
+    回傳（事件是否存在, 紀錄）；紀錄不存在或屬於其他事件時為 None。
+    """
+    with database.snapshot():
+        if find_event(database, event_id) is None:
+            return False, None
+        rows = database.fetch_all(
+            f"SELECT {', '.join(DISPOSITION_COLUMNS)} FROM event_dispositions"
+            " WHERE disposition_id = ? AND event_id = ?",
+            (disposition_id, event_id),
+        )
+        if not rows:
+            return True, None
+        current = json.loads(current_evidence(database, event_id))
+        return True, _disposition(rows[0], attach_snapshot=True, current=current)
 
 
 def _response_details(event_type: str, details: dict[str, Any]) -> EventDetails:
@@ -236,8 +311,13 @@ def _count_correlations(database: Database, event_id: str) -> int:
     return int(rows[0]["total"])
 
 
-def _correlations(database: Database, event_id: str) -> list[CorrelationEvidence]:
-    """事件主體排最前，超量時被省略的必定是時間較晚的佐證。"""
+def _correlations(
+    database: Database, event_id: str, *, limit: int, offset: int
+) -> list[CorrelationEvidence]:
+    """事件主體排最前，超量時被省略的必定是時間較晚的佐證。
+
+    correlation_id 在單一事件內不重複，排序因此沒有並列，分頁之間不會遺漏或重複。
+    """
     rows = database.fetch_all(
         "SELECT l.role, c.correlation_id, c.kind, c.status, c.mmsi, c.candidate_count,"
         " c.time_delta_ms, c.distance_m, c.gate_m, c.confidence, c.confidence_level,"
@@ -245,8 +325,8 @@ def _correlations(database: Database, event_id: str) -> list[CorrelationEvidence
         " c.is_current, c.anchor_raw_id, c.matched_raw_id"
         f"{_LINKED_CORRELATIONS}"
         " ORDER BY CASE l.role WHEN 'subject' THEN 0 ELSE 1 END,"
-        " n.event_time_ms, c.correlation_id LIMIT ?",
-        (event_id, _MAX_CORRELATIONS),
+        " n.event_time_ms, c.correlation_id LIMIT ? OFFSET ?",
+        (event_id, limit, offset),
     )
     linked = {row[key] for row in rows for key in ("anchor_raw_id", "matched_raw_id")}
     traces = _traces(database, sorted(linked - {None}))
@@ -275,7 +355,7 @@ def _components(components_json: str) -> list[ScoreComponent]:
 def _traces(database: Database, raw_ids: list[str]) -> dict[str, RecordTrace]:
     """一次取回回傳中關聯紀錄的原文。
 
-    raw_ids 至多為 _MAX_CORRELATIONS 的兩倍，遠低於兩種方言的參數上限。
+    raw_ids 至多為 MAX_CORRELATIONS 的兩倍，遠低於兩種方言的參數上限。
     """
     # PostgreSQL 不接受空的 IN ()
     if not raw_ids:
@@ -448,14 +528,19 @@ def _dispositions(database: Database, event_id: str) -> list[DispositionRecord]:
     if not rows:
         return []
     current = json.loads(current_evidence(database, event_id))
-    return [_disposition(row, age, current) for age, row in enumerate(rows)]
+    return [
+        _disposition(row, attach_snapshot=age < _MAX_DISPOSITION_SNAPSHOTS, current=current)
+        for age, row in enumerate(rows)
+    ]
 
 
-def _disposition(row: dict[str, Any], age: int, current: dict[str, Any]) -> DispositionRecord:
-    """age 為由新到舊的序位。比對一律使用儲存的快照，與回應是否附上無關。"""
+def _disposition(
+    row: dict[str, Any], *, attach_snapshot: bool, current: dict[str, Any]
+) -> DispositionRecord:
+    """比對一律使用儲存的快照，與回應是否附上無關。"""
     stored: str | None = row["evidence_json"]
     # 本來就沒有快照的舊紀錄不可標為省略，否則會讓人以為有快照可查
-    omitted = stored is not None and age >= _MAX_DISPOSITION_SNAPSHOTS
+    omitted = stored is not None and not attach_snapshot
     return DispositionRecord.model_validate(
         {
             **row,

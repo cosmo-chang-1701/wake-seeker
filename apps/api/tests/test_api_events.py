@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.db import Database
+from api.pipeline import runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
 from api.pipeline.runner import run_pipeline, run_single_stage
@@ -186,6 +187,21 @@ def test_list_is_newest_first_and_filters(reader: TestClient, loaded: RawBatch) 
         ("/api/events", {"offset": -1}),
         ("/api/events", {"offset": 2**64}),
         ("/api/events/evt-XYZ", {}),
+        *[
+            (f"/api/events/evt-0000000000000000/{name}", params)
+            for name in ("correlations", "evidence")
+            for params in (
+                {"limit": 0},
+                {"limit": 201},
+                {"offset": -1},
+                {"offset": 2**63},
+                {"limit": "all"},
+            )
+        ],
+        ("/api/events/evt-XYZ/correlations", {}),
+        ("/api/events/evt-XYZ/evidence", {}),
+        (f"/api/events/evt-XYZ/dispositions/dsp-{'0' * 32}", {}),
+        ("/api/events/evt-0000000000000000/dispositions/dsp-1", {}),
     ],
 )
 def test_invalid_parameters(reader: TestClient, path: str, params: dict[str, Any]) -> None:
@@ -195,8 +211,11 @@ def test_invalid_parameters(reader: TestClient, path: str, params: dict[str, Any
     assert response.json()["error"]["code"] == "invalid_request"
 
 
-def test_unknown_event(reader: TestClient) -> None:
-    response = reader.get("/api/events/evt-0000000000000000")
+@pytest.mark.parametrize(
+    "suffix", ["", "/correlations", "/evidence", f"/dispositions/dsp-{'0' * 32}"]
+)
+def test_unknown_event(reader: TestClient, suffix: str) -> None:
+    response = reader.get(f"/api/events/evt-0000000000000000{suffix}")
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "event_not_found"
@@ -336,7 +355,9 @@ def test_clock_correction_of_one_evidence_record_is_a_change(
     assert _stored_snapshots(database) == stored
     # 還原該筆的校時結果後應與處置當下完全相同，證明沒有其他內容改變
     anchor.update(clock_offset_ms=2000, event_time="2026-01-01T00:00:28.000Z")
-    assert after | {"dispositions": []} == seen | {"status": "confirmed"}
+    # 重跑必然使 data_version 前進，不屬於證據內容
+    unchanged = {"dispositions": [], "data_version": seen["data_version"]}
+    assert after | unchanged == seen | {"status": "confirmed"}
 
 
 def test_snapshot_fetches_only_the_track_points_it_stores(
@@ -586,12 +607,12 @@ def test_station_disposition_survives_pipeline_reruns(
     assert table_counts(database) == counts
 
 
-def _crowded_gap(evidence: int) -> list[RawMessage]:
-    """一次中斷，佐證共 evidence 筆；另有 1 筆事件主體關聯。"""
+def _crowded_gap(evidence: int, tied: int = 1) -> list[RawMessage]:
+    """一次中斷，佐證共 evidence 筆；另有 1 筆事件主體關聯。tied 為同一事件時間的筆數。"""
     later = [
         _rf(
             f"RF-{index}",
-            f"2026-01-01T00:{2 + index // 12:02d}:{index % 12 * 5:02d}Z",
+            f"2026-01-01T00:{2 + index // tied // 12:02d}:{index // tied % 12 * 5:02d}Z",
             fingerprint_id="FP-1",
         )
         for index in range(evidence - 3)
@@ -691,3 +712,253 @@ def test_old_snapshots_are_omitted_but_still_stored_and_compared(
     after = _detail(client, "ais_gap")
     assert hidden not in {c["anchor"]["raw_id"] for c in after["correlations"]}
     assert [r["evidence_changed"] for r in after["dispositions"]] == [True] * 21 + [None] * 2
+
+
+def _page(client: TestClient, url: str, **params: int) -> dict[str, Any]:
+    response = client.get(url, params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_correlation_pages_continue_the_detail_without_gap_or_duplicate(
+    client: TestClient, database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 超過明細上限兩頁以上，且每 5 筆佐證同一事件時間，分頁邊界會落在並列之中
+    _load(database, tmp_path, _crowded_gap(449, tied=5))
+    detail = _detail(client, "ais_gap")
+    url = f"/api/events/{detail['event_id']}/correlations"
+
+    version = detail["data_version"]
+    first = _page(client, url)
+    assert first == {"items": detail["correlations"], "total": 450, "data_version": version}
+    pages = [first, _page(client, url, offset=200), _page(client, url, offset=400)]
+    assert [len(p["items"]) for p in pages] == [200, 200, 50]
+    assert {(p["total"], p["data_version"]) for p in pages} == {(450, version)}
+    items = [item for p in pages for item in p["items"]]
+
+    stored = database.fetch_all(
+        "SELECT correlation_id FROM event_correlations WHERE event_id = ?",
+        (detail["event_id"],),
+    )
+    ids = [item["correlation_id"] for item in items]
+    assert sorted(ids) == sorted(row["correlation_id"] for row in stored)
+    assert [item["role"] for item in items] == ["subject"] + ["evidence"] * 449
+    order = [(item["anchor"]["event_time"], item["correlation_id"]) for item in items[1:]]
+    assert order == sorted(order)
+    # 每個分頁邊界都確實切在同一事件時間的紀錄之間
+    for edge in (200, 400):
+        assert items[edge - 1]["anchor"]["event_time"] == items[edge]["anchor"]["event_time"]
+    assert all(item["anchor"]["raw_payload"] for item in items)
+
+    # 頁面大小不影響順序
+    small = [_page(client, url, limit=7, offset=at)["items"] for at in range(190, 215, 7)]
+    assert [item for page in small for item in page] == items[190:218]
+    for offset in (450, 2**63 - 1):
+        assert _page(client, url, offset=offset) == {
+            "items": [],
+            "total": 450,
+            "data_version": version,
+        }
+
+    # 只讀取該頁關聯紀錄的原文
+    traced: list[str] = []
+    fetch_all = database.fetch_all
+
+    def spy(sql: str, params: Sequence[object] = ()) -> list[dict[str, Any]]:
+        rows = fetch_all(sql, params)
+        traced.extend(r["raw_id"] for r in rows if "raw_payload" in r)
+        return rows
+
+    monkeypatch.setattr(database, "fetch_all", spy)
+    (only,) = _page(client, url, limit=1, offset=300)["items"]
+    linked = [only["anchor"], only["matched"]]
+    assert sorted(traced) == sorted({r["raw_id"] for r in linked if r is not None})
+
+
+def test_gap_evidence_pages_continue_the_detail(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, _crowded_gap(449, tied=5))
+    detail = _detail(client, "ais_gap")
+    url = f"/api/events/{detail['event_id']}/evidence"
+    version = detail["data_version"]
+    listed = detail["details"]["evidence"]
+
+    assert _page(client, url)["items"][:199] == listed
+    pages = [_page(client, url, limit=199), _page(client, url, offset=199)]
+    pages.append(_page(client, url, offset=399))
+    assert [len(p["items"]) for p in pages] == [199, 200, 50]
+    assert {(p["total"], p["data_version"]) for p in pages} == {(449, version)}
+    items = [item for p in pages for item in p["items"]]
+
+    (row,) = database.fetch_all(
+        "SELECT details_json FROM events WHERE event_id = ?", (detail["event_id"],)
+    )
+    assert items == json.loads(row["details_json"])["evidence"]
+    assert items[:199] == listed
+    assert len({item["raw_id"] for item in items}) == 449
+    # 每個分頁邊界兩側的偵測事件時間相同
+    times = {
+        row["raw_id"]: row["event_time"]
+        for row in database.fetch_all("SELECT raw_id, event_time FROM normalized_messages")
+    }
+    for edge in (199, 399):
+        assert times[items[edge - 1]["raw_id"]] == times[items[edge]["raw_id"]]
+    for offset in (449, 2**63 - 1):
+        assert _page(client, url, offset=offset) == {
+            "items": [],
+            "total": 449,
+            "data_version": version,
+        }
+
+
+@pytest.mark.parametrize(
+    ("event_type", "messages"),
+    [
+        ("dark_target", _messages()),
+        ("implausible_jump", _messages()),
+        ("station_degraded", _outage("ST-01")),
+    ],
+    ids=["dark_target", "implausible_jump", "station_degraded"],
+)
+def test_other_event_types_have_no_gap_evidence(
+    client: TestClient,
+    database: Database,
+    tmp_path: Path,
+    event_type: str,
+    messages: list[RawMessage],
+) -> None:
+    _load(database, tmp_path, messages)
+    detail = _detail(client, event_type)
+
+    assert _page(client, f"/api/events/{detail['event_id']}/evidence") == {
+        "items": [],
+        "total": 0,
+        "data_version": detail["data_version"],
+    }
+
+
+def test_data_version_changes_with_every_successful_stage(
+    client: TestClient, database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batch = _load(database, tmp_path, _messages())
+    before = _detail(client, "ais_gap")
+    url = f"/api/events/{before['event_id']}"
+
+    def read() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        return (
+            _detail(client, "ais_gap"),
+            _page(client, f"{url}/correlations"),
+            _page(client, f"{url}/evidence"),
+        )
+
+    def versions() -> set[int]:
+        return {body["data_version"] for body in read()}
+
+    def latest_success() -> int:
+        (row,) = database.fetch_all(
+            "SELECT MAX(run_seq) AS latest FROM pipeline_runs WHERE status = 'success'"
+        )
+        return row["latest"]
+
+    assert versions() == {before["data_version"]} == {latest_success()}
+
+    # 重跑沿用相同的編號與總數，只有版本能分辨
+    run_single_stage(database, "serve", batch.batch_id, CONFIG)
+    detail, correlations, evidence = read()
+    assert detail["data_version"] > before["data_version"]
+    assert [c["correlation_id"] for c in correlations["items"]] == [
+        c["correlation_id"] for c in before["correlations"]
+    ]
+    assert (correlations["total"], evidence["total"]) == (
+        before["correlations_total"],
+        before["details"]["evidence_total"],
+    )
+    assert versions() == {latest_success()}
+
+    # 無關批次的執行也會改變版本
+    rerun = detail["data_version"]
+    _load(database, tmp_path, [_rf("RF-X", "2026-02-01T00:00:00Z")], "b.jsonl")
+    (current,) = versions()
+    assert current > rerun
+
+    # 失敗的階段已回滾，資料沒有改變
+    def fail(*args: object) -> None:
+        raise RuntimeError("測試用的失敗")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(runner, "serve_batch", fail)
+        with pytest.raises(RuntimeError):
+            run_single_stage(database, "serve", batch.batch_id, CONFIG)
+    assert versions() == {current}
+
+    # 版本須與它描述的資料出自同一快照
+    in_snapshot: list[bool] = []
+    fetch_all = database.fetch_all
+
+    def spy(sql: str, params: Sequence[object] = ()) -> list[dict[str, Any]]:
+        if "pipeline_runs" in sql:
+            in_snapshot.append(database._in_transaction())
+        return fetch_all(sql, params)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(database, "fetch_all", spy)
+        _page(client, f"{url}/correlations")
+        _page(client, f"{url}/evidence")
+        assert client.get(url).status_code == 200
+    assert in_snapshot == [True, True, True]
+
+    database.execute("DELETE FROM pipeline_runs")
+    assert {
+        client.get(url).json()["data_version"],
+        _page(client, f"{url}/correlations")["data_version"],
+        _page(client, f"{url}/evidence")["data_version"],
+    } == {0}
+
+
+def test_omitted_snapshot_is_readable_one_disposition_at_a_time(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    _load(database, tmp_path, _messages())
+    event_id = _detail(client, "ais_gap")["event_id"]
+    other_id = _detail(client, "dark_target")["event_id"]
+    legacy_id = f"dsp-{'0' * 32}"
+    database.execute(
+        "INSERT INTO event_dispositions (disposition_id, event_id, seq, previous_status,"
+        " new_status, operator_role, note, disposed_at, evidence_json)"
+        " VALUES (?, ?, 1, 'monitoring', 'confirmed', 'duty_operator', '',"
+        " '2026-01-01T00:00:00.000Z', NULL)",
+        (legacy_id, event_id),
+    )
+    status = "pending"
+    posted: list[dict[str, Any]] = []
+    for turn in range(21):
+        target = "confirmed" if turn % 2 == 0 else "monitoring"
+        posted.append(_dispose(client, event_id, target, status))
+        status = target
+    oldest = posted[0]
+    url = f"/api/events/{event_id}/dispositions/{oldest['disposition_id']}"
+    listed = _detail(client, "ais_gap")["dispositions"]
+    assert listed[20]["evidence_json"] is None and listed[20]["evidence_json_omitted"]
+
+    record = _page(client, url)
+
+    assert record == oldest
+    assert record["evidence_json"] == _stored_snapshots(database)[1]
+    legacy = _page(client, f"/api/events/{event_id}/dispositions/{legacy_id}")
+    assert (
+        legacy["evidence_json"],
+        legacy["evidence_json_omitted"],
+        legacy["evidence_changed"],
+    ) == (None, False, None)
+
+    database.execute("UPDATE rf_detections SET lat = lat + 0.001")
+    assert _page(client, url) == oldest | {"evidence_changed": True}
+
+    for foreign in (
+        f"/api/events/{other_id}/dispositions/{oldest['disposition_id']}",
+        f"/api/events/{event_id}/dispositions/dsp-{'f' * 32}",
+    ):
+        response = client.get(foreign)
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "disposition_not_found"

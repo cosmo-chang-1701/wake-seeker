@@ -41,6 +41,7 @@ const detail: EventDetail = {
   track_fragment: [],
   correlations: [],
   correlations_total: 0,
+  data_version: 1,
   dispositions: [],
 };
 

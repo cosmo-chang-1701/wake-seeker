@@ -40,6 +40,7 @@ function detail(eventId: string): EventDetail {
     correlations: [],
     correlations_total: 0,
     dispositions: [],
+    data_version: 1,
   };
 }
 

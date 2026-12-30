@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -87,6 +87,7 @@ const darkTarget: EventDetail = {
   correlations: [unmatched],
   correlations_total: 1,
   dispositions: [],
+  data_version: 1,
 };
 
 interface Posted {
@@ -529,9 +530,8 @@ describe("處置依據", () => {
     expect(statusLabels.filter((text) => within(audit).queryByText(text) !== null)).toEqual([
       label,
     ]);
-    expect(
-      within(audit).getByText(/目前無法在工作台檢視；快照仍保存於稽核紀錄，並未刪除/),
-    ).toBeDefined();
+    expect(within(audit).getByText("較舊處置的證據快照未隨明細回傳。")).toBeDefined();
+    expect(within(audit).getByRole("button", { name: /^載入快照/ })).toBeDefined();
     expect(within(audit).queryByText("未保存處置當下的證據")).toBeNull();
     expect(within(audit).queryByText("處置當下的證據快照")).toBeNull();
   });
@@ -545,7 +545,7 @@ describe("處置依據", () => {
 });
 
 describe("事件明細", () => {
-  it("關聯紀錄與佐證超量時顯示回傳筆數與總數", async () => {
+  it("關聯紀錄與佐證超量時顯示已載入筆數、總數與載入按鈕", async () => {
     startServer({
       ...darkTarget,
       event_type: "ais_gap",
@@ -560,10 +560,10 @@ describe("事件明細", () => {
     });
     const panel = await openDetail();
 
-    expect(
-      within(panel).getByText("採認為佐證的 RF 偵測共 250 筆，上表僅列出前 1 筆。"),
-    ).toBeDefined();
-    expect(within(panel).getByText(/關聯紀錄共 251 筆，僅回傳前 1 筆/)).toBeDefined();
+    expect(within(panel).getByText("佐證：已載入 1／共 250 筆。")).toBeDefined();
+    expect(within(panel).getByText(/關聯紀錄：已載入 1／共 251 筆/)).toBeDefined();
+    expect(within(panel).getByRole("button", { name: "載入更多佐證" })).toBeDefined();
+    expect(within(panel).getByRole("button", { name: "載入更多關聯紀錄" })).toBeDefined();
   });
 
   it("dark_target：無 AIS 候選、分類機率、原文以文字呈現", async () => {
@@ -574,7 +574,8 @@ describe("事件明細", () => {
     expect(within(panel).getByText("rule-baseline 1.0")).toBeDefined();
     expect(within(panel).getByText("<b>原文</b>")).toBeDefined();
     expect(within(panel).getByText("沒有相關的 AIS 軌跡片段。")).toBeDefined();
-    expect(within(panel).queryByText(/僅回傳前|僅列出前/)).toBeNull();
+    expect(within(panel).queryByText(/已載入/)).toBeNull();
+    expect(within(panel).queryByRole("button", { name: /載入更多/ })).toBeNull();
   });
 
   it("ais_gap：信心值組成與前後軌跡", async () => {
@@ -812,5 +813,479 @@ describe("感測站異常事件", () => {
         },
       },
     ]);
+  });
+});
+
+describe("超出回應上限的內容", () => {
+  function correlation(index: number): CorrelationEvidence {
+    return {
+      ...unmatched,
+      correlation_id: `cor-${index}`,
+      role: index === 1 ? "subject" : "evidence",
+      anchor: { ...trace, raw_id: `raw-${index}` },
+    };
+  }
+
+  function gapItem(index: number) {
+    return { raw_id: `gap-${index}`, detection_id: `det-${index}`, basis: "nearby" as const };
+  }
+
+  /** 明細只附第一筆，其餘兩筆由分頁端點提供 */
+  const crowded: EventDetail = {
+    ...darkTarget,
+    correlations: [correlation(1)],
+    correlations_total: 3,
+  };
+
+  const crowdedGap: EventDetail = {
+    ...darkTarget,
+    event_type: "ais_gap",
+    details: {
+      kind: "ais_gap",
+      duration_s: 2400,
+      threshold_s: 1800,
+      evidence: [gapItem(1)],
+      evidence_total: 3,
+    },
+  };
+
+  const omitted: DispositionRecord = {
+    disposition_id: "dsp-1",
+    event_id: "evt-1",
+    previous_status: "pending",
+    new_status: "confirmed",
+    operator_role: "duty_operator",
+    note: "",
+    disposed_at: "2026-01-01T01:00:00Z",
+    evidence_json: null,
+    evidence_json_omitted: true,
+    evidence_changed: false,
+  };
+
+  interface Call {
+    url: string;
+    signal: AbortSignal;
+    respond: (body: unknown, status?: number) => Promise<void>;
+  }
+
+  /** 後續讀取由測試決定何時回應；清單、明細與處置沿用 startServer */
+  function startOverflowServer(detail: EventDetail) {
+    const server = Object.assign(startServer(detail), {
+      /** 設定後明細請求要等它完成才回應 */
+      gate: null as Promise<void> | null,
+      failDetail: false,
+    });
+    const base = globalThis.fetch;
+    const calls: Call[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      if (!/\/(correlations|evidence|dispositions)(\?|\/)/.test(url)) {
+        if (!url.startsWith("/api/events/") || init.method === "POST") {
+          return base(url, init);
+        }
+        return Promise.resolve(server.gate).then(() =>
+          server.failDetail
+            ? json({ error: { code: "x", message: "服務忙碌" } }, 503)
+            : base(url, init),
+        );
+      }
+      return new Promise<Response>((resolve) => {
+        calls.push({
+          url,
+          signal: init.signal as AbortSignal,
+          respond: (body, status) => act(async () => resolve(json(body, status))),
+        });
+      });
+    });
+    return { server, calls };
+  }
+
+  async function openStrict(detail: EventDetail) {
+    const context = startOverflowServer(detail);
+    render(
+      <StrictMode>
+        <Providers>
+          <EventsPage />
+        </Providers>
+      </StrictMode>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /檢視 .*evt-1/ }));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    await within(panel).findByText("人工處置");
+    return { ...context, panel };
+  }
+
+  const more = () => screen.getByRole("button", { name: "載入更多關聯紀錄" });
+  const correlationNames = () =>
+    screen
+      .queryAllByRole("article")
+      .map((item) => item.getAttribute("aria-label")?.split(" ").at(-1));
+  const progress = () => screen.getByRole("group", { name: "關聯紀錄載入進度" });
+
+  it("逐頁接上關聯紀錄，載齊後收起按鈕並保住焦點", async () => {
+    const { calls } = await openStrict(crowded);
+    const button = more();
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(calls.map((call) => call.url)).toEqual(["/api/events/evt-1/correlations?offset=1"]);
+    expect(button.textContent).toBe("載入中…");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 1 });
+
+    expect(correlationNames()).toEqual(["cor-1", "cor-2"]);
+    expect(progress().textContent).toContain("已載入 2／共 3 筆");
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(calls[1].url).toBe("/api/events/evt-1/correlations?offset=2");
+    await calls[1].respond({ items: [correlation(3)], total: 3, data_version: 1 });
+
+    expect(correlationNames()).toEqual(["cor-1", "cor-2", "cor-3"]);
+    expect(progress().textContent).toContain("已載入 3／共 3 筆");
+    expect(button.isConnected).toBe(false);
+    expect(document.activeElement).toBe(progress());
+  });
+
+  it("焦點已移往他處時，載齊不搶焦點", async () => {
+    const { calls } = await openStrict({ ...crowded, correlations_total: 2 });
+    fireEvent.click(more());
+    const elsewhere = screen.getByRole("combobox", { name: "事件類型" });
+    elsewhere.focus();
+
+    await calls[0].respond({ items: [correlation(2)], total: 2, data_version: 1 });
+
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("逐頁接上 ais_gap 佐證", async () => {
+    const { calls, panel } = await openStrict(crowdedGap);
+    const table = () =>
+      within(panel).getByRole("table", { name: "中斷期間採認為佐證的 RF 偵測" });
+    fireEvent.click(screen.getByRole("button", { name: "載入更多佐證" }));
+    expect(calls[0].url).toBe("/api/events/evt-1/evidence?offset=1");
+
+    await calls[0].respond({ items: [gapItem(2), gapItem(3)], total: 3, data_version: 1 });
+
+    expect(within(table()).getAllByRole("row")).toHaveLength(4);
+    expect(within(table()).getByText("det-3")).toBeDefined();
+    expect(within(panel).getByText("佐證：已載入 3／共 3 筆。")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "載入更多佐證" })).toBeNull();
+  });
+
+  it("載入失敗顯示原因，重試沿用同一位移量", async () => {
+    const { calls } = await openStrict(crowded);
+    const button = more();
+    button.focus();
+    fireEvent.click(button);
+
+    await calls[0].respond({ error: { code: "x", message: "服務忙碌" } }, 503);
+
+    expect(screen.getByRole("alert").textContent).toBe("無法載入更多關聯紀錄：服務忙碌");
+    expect(screen.getByRole("button", { name: "重試載入關聯紀錄" })).toBe(button);
+    expect(document.activeElement).toBe(button);
+    expect(correlationNames()).toEqual(["cor-1"]);
+    fireEvent.click(button);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls[1].url).toBe(calls[0].url);
+    await calls[1].respond({ items: [correlation(2), correlation(3)], total: 3, data_version: 1 });
+    expect(correlationNames()).toEqual(["cor-1", "cor-2", "cor-3"]);
+  });
+
+  it.each([
+    ["版本改變（編號與總數相同）", { items: [correlation(2)], total: 3, data_version: 2 }],
+    ["總數改變", { items: [correlation(2)], total: 4, data_version: 1 }],
+    ["出現重複紀錄", { items: [correlation(1)], total: 3, data_version: 1 }],
+    ["沒有下一頁", { items: [], total: 3, data_version: 1 }],
+  ])("%s：不接上另一版資料，改為重新載入明細", async (_name, page) => {
+    const { server, calls } = await openStrict(crowded);
+    fireEvent.click(more());
+    await calls[0].respond(page);
+
+    expect(correlationNames()).toEqual(["cor-1"]);
+    expect(screen.getByRole("alert").textContent).toContain("資料在明細載入後已變動");
+    const detailCount = server.detailCount;
+    fireEvent.click(screen.getByRole("button", { name: "重新載入明細" }));
+    await waitFor(() => expect(more()).toBeDefined());
+    expect(server.detailCount).toBe(detailCount + 1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("切換事件時取消請求，遲到的回應不併入另一個事件", async () => {
+    const { server, calls } = startOverflowServer(crowded);
+    const view = render(<EventsPage initialEventId="evt-1" />, { wrapper: Providers });
+    await screen.findByText("人工處置");
+    fireEvent.click(more());
+    server.detail = { ...crowded, event_id: "evt-2" };
+
+    view.rerender(<EventsPage initialEventId="evt-2" />);
+    await screen.findByText("evt-2", { selector: "dd" });
+    expect(calls[0].signal.aborted).toBe(true);
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 1 });
+
+    expect(correlationNames()).toEqual(["cor-1"]);
+    fireEvent.click(more());
+    expect(calls[1].url).toBe("/api/events/evt-2/correlations?offset=1");
+  });
+
+  it("明細重新載入時取消請求並清掉已接上的紀錄", async () => {
+    const { server, calls } = await openStrict(crowded);
+    fireEvent.click(more());
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 1 });
+    fireEvent.click(more());
+    expect(correlationNames()).toEqual(["cor-1", "cor-2"]);
+    const detailCount = server.detailCount;
+
+    // 處置成功後明細會重新載入
+    fillForm("已確認", "");
+    fireEvent.click(submitButton());
+
+    await waitFor(() => expect(correlationNames()).toEqual(["cor-1"]));
+    expect(server.detailCount).toBeGreaterThan(detailCount);
+    expect(calls[1].signal.aborted).toBe(true);
+    await calls[1].respond({ items: [correlation(3)], total: 3, data_version: 1 });
+    expect(correlationNames()).toEqual(["cor-1"]);
+    expect(progress().textContent).toContain("已載入 1／共 3 筆");
+    fireEvent.click(more());
+    expect(calls[2].url).toBe("/api/events/evt-1/correlations?offset=1");
+  });
+
+  it("未附上的快照可個別載入，失敗可重試，載入後焦點不遺失", async () => {
+    const { calls } = await openStrict({
+      ...darkTarget,
+      status: "confirmed",
+      dispositions: [omitted],
+    });
+    const button = screen.getByRole("button", { name: /^載入快照/ });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(calls.map((call) => call.url)).toEqual(["/api/events/evt-1/dispositions/dsp-1"]);
+    expect(button.textContent).toBe("載入中…");
+
+    await calls[0].respond({ error: { code: "x", message: "服務忙碌" } }, 503);
+    expect(screen.getByRole("alert").textContent).toBe("無法載入證據快照：服務忙碌");
+    expect(screen.getByRole("button", { name: /^重試載入快照/ })).toBe(button);
+    fireEvent.click(button);
+    await calls[1].respond({
+      ...omitted,
+      evidence_json: '{"version":1}',
+      evidence_json_omitted: false,
+    });
+
+    const snapshot = screen.getByText("處置當下的證據快照").closest("details");
+    expect(snapshot?.open).toBe(true);
+    expect(snapshot?.querySelector("pre")?.textContent).toBe('{\n  "version": 1\n}');
+    expect(button.isConnected).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: /^較舊處置的快照/ }));
+  });
+
+  it("佐證分頁的版本不同時同樣不接上", async () => {
+    const { calls, panel } = await openStrict(crowdedGap);
+    fireEvent.click(screen.getByRole("button", { name: "載入更多佐證" }));
+    await calls[0].respond({ items: [gapItem(2), gapItem(3)], total: 3, data_version: 2 });
+
+    expect(within(panel).getByText("佐證：已載入 1／共 3 筆。")).toBeDefined();
+    expect(within(panel).queryByText("det-2")).toBeNull();
+    expect(screen.getByRole("button", { name: "重新載入明細" })).toBeDefined();
+  });
+
+  /** 扣住下一次明細回應；回傳放行函式 */
+  function holdDetail(server: ReturnType<typeof startOverflowServer>["server"]) {
+    let release: () => void = () => undefined;
+    server.gate = new Promise<void>((resolve) => (release = resolve));
+    return () => act(async () => release());
+  }
+
+  /** 處置衝突會重新載入明細，但內容不變 */
+  function reloadByConflict(server: Server) {
+    server.respond = async () =>
+      json({ error: { code: "event_status_conflict", message: "conflict" } }, 409);
+    fillForm("誤報", "");
+    fireEvent.click(submitButton());
+  }
+
+  const reasonOf = (button: HTMLElement) =>
+    document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent;
+
+  it("明細重新載入中與失敗時暫停載入並說明原因，重試成功後恢復", async () => {
+    const { server, calls } = await openStrict(crowded);
+    const button = more();
+    fireEvent.click(button);
+    const release = holdDetail(server);
+    reloadByConflict(server);
+    await screen.findByText("事件明細載入中…");
+
+    expect(calls[0].signal.aborted).toBe(true);
+    await waitFor(() => expect(button.textContent).toBe("載入更多關聯紀錄"));
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(reasonOf(button)).toBe("明細重新載入中，完成前暫停載入。");
+    fireEvent.click(button);
+    expect(calls).toHaveLength(1);
+
+    server.failDetail = true;
+    await release();
+    await screen.findByText(/無法載入事件明細/);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(reasonOf(button)).toBe("明細重新載入失敗，請先重試載入明細。");
+    fireEvent.click(button);
+    expect(calls).toHaveLength(1);
+
+    server.failDetail = false;
+    fireEvent.click(screen.getByRole("button", { name: "重試" }));
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
+    expect(button.getAttribute("aria-describedby")).toBeNull();
+    fireEvent.click(button);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("「重新載入明細」進行中標示載入，失敗後可再按一次", async () => {
+    const { server, calls } = await openStrict(crowded);
+    fireEvent.click(more());
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 2 });
+    const button = screen.getByRole("button", { name: "重新載入明細" });
+    const release = holdDetail(server);
+    const detailCount = server.detailCount;
+    fireEvent.click(button);
+
+    expect(button.textContent).toBe("重新載入中…");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    server.failDetail = true;
+    await release();
+    await screen.findByText(/無法載入事件明細/);
+    expect(button.textContent).toBe("重新載入明細");
+    expect(button.getAttribute("aria-disabled")).toBe("false");
+
+    server.failDetail = false;
+    fireEvent.click(button);
+    await waitFor(() => expect(button.textContent).toBe("載入更多關聯紀錄"));
+    expect(server.detailCount).toBe(detailCount + 1);
+  });
+
+  const summaryOf = (index: number) =>
+    within(screen.getByRole("article", { name: new RegExp(`cor-${index}$`) })).getByText(
+      new RegExp(`raw-${index}`),
+      { selector: "summary" },
+    );
+
+  it("重新載入清掉焦點所在的紀錄時，焦點移到進度群組", async () => {
+    const { server, calls } = await openStrict(crowded);
+    fireEvent.click(more());
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 1 });
+    const summary = summaryOf(2);
+    summary.focus();
+
+    reloadByConflict(server);
+
+    await waitFor(() => expect(summary.isConnected).toBe(false));
+    expect(document.activeElement).toBe(progress());
+  });
+
+  it("重新載入後不再超量且焦點所在的紀錄消失時，焦點移到明細", async () => {
+    const { server, calls, panel } = await openStrict(crowded);
+    fireEvent.click(more());
+    await calls[0].respond({ items: [correlation(2)], total: 3, data_version: 1 });
+    const summary = summaryOf(2);
+    summary.focus();
+    server.detail = { ...darkTarget };
+
+    reloadByConflict(server);
+
+    await waitFor(() => expect(summary.isConnected).toBe(false));
+    expect(document.activeElement).toBe(panel);
+  });
+
+  it("沒有超量時不產生可聚焦的空群組", async () => {
+    const { panel } = await openStrict(darkTarget);
+
+    expect(within(panel).queryByRole("group", { name: /載入進度/ })).toBeNull();
+    expect(panel.querySelector(".event-more")).toBeNull();
+  });
+
+  const disposedTwice: EventDetail = {
+    ...darkTarget,
+    status: "confirmed",
+    dispositions: [
+      omitted,
+      { ...omitted, disposition_id: "dsp-2", disposed_at: "2026-01-01T02:00:00Z" },
+    ],
+  };
+  const full = (record: DispositionRecord) => ({
+    ...record,
+    evidence_json: '{"version":1}',
+    evidence_json_omitted: false,
+  });
+  const earlier = "2026-01-01 01:00:00 UTC 的處置";
+  const later = "2026-01-01 02:00:00 UTC 的處置";
+  const snapshotGroup = (when: string) =>
+    screen.getByRole("group", { name: `較舊處置的快照（${when}）` });
+  const snapshotButton = (when: string) =>
+    screen.getByRole("button", { name: `載入快照（${when}）` });
+
+  it("多筆省略快照以處置時間區分，狀態列在載入前後為同一個", async () => {
+    const { calls } = await openStrict(disposedTwice);
+    const status = within(snapshotGroup(later)).getByRole("status");
+    expect(status.textContent).toBe("");
+
+    fireEvent.click(snapshotButton(later));
+    expect(calls[0].url).toBe("/api/events/evt-1/dispositions/dsp-2");
+    expect(status.textContent).toBe("證據快照載入中…");
+    await calls[0].respond(full(disposedTwice.dispositions[1]));
+
+    expect(within(snapshotGroup(later)).getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("已載入證據快照。");
+    expect(within(snapshotGroup(earlier)).queryByText("處置當下的證據快照")).toBeNull();
+    expect(snapshotButton(earlier)).toBeDefined();
+  });
+
+  it("焦點所在的快照在重新載入後改為省略時，焦點移到明細", async () => {
+    const { server, panel } = await openStrict({
+      ...disposedTwice,
+      dispositions: [full(omitted)],
+    });
+    const summary = screen.getByText("處置當下的證據快照");
+    summary.focus();
+    server.detail = { ...server.detail, dispositions: [omitted] };
+
+    reloadByConflict(server);
+
+    await waitFor(() => expect(summary.isConnected).toBe(false));
+    expect(document.activeElement).toBe(panel);
+  });
+
+  it("切換事件時取消快照請求，遲到的回應不顯示", async () => {
+    const { server, calls } = startOverflowServer(disposedTwice);
+    const view = render(<EventsPage initialEventId="evt-1" />, { wrapper: Providers });
+    await screen.findByText("人工處置");
+    fireEvent.click(snapshotButton(earlier));
+    server.detail = { ...disposedTwice, event_id: "evt-2" };
+
+    view.rerender(<EventsPage initialEventId="evt-2" />);
+    await screen.findByText("evt-2", { selector: "dd" });
+    expect(calls[0].signal.aborted).toBe(true);
+    await calls[0].respond(full(omitted));
+
+    expect(screen.queryByText("處置當下的證據快照")).toBeNull();
+    expect(snapshotButton(earlier).textContent).toBe("載入快照");
+  });
+
+  it("明細重新載入後清掉快照、取消請求，焦點移到該筆群組", async () => {
+    const { server, calls } = await openStrict(disposedTwice);
+    fireEvent.click(snapshotButton(earlier));
+    await calls[0].respond(full(omitted));
+    fireEvent.click(snapshotButton(later));
+    const summary = screen.getByText("處置當下的證據快照");
+    summary.focus();
+
+    reloadByConflict(server);
+
+    await waitFor(() => expect(summary.isConnected).toBe(false));
+    expect(document.activeElement).toBe(snapshotGroup(earlier));
+    expect(within(snapshotGroup(earlier)).getByRole("status").textContent).toBe("");
+    expect(snapshotButton(earlier)).toBeDefined();
+    expect(calls[1].signal.aborted).toBe(true);
+    await calls[1].respond(full(disposedTwice.dispositions[1]));
+    expect(screen.queryByText("處置當下的證據快照")).toBeNull();
+    expect(snapshotButton(later).textContent).toBe("載入快照");
   });
 });
