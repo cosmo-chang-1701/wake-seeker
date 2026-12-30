@@ -17,7 +17,7 @@ export function EventTypeDetails({ details }: { details: EventDetails }) {
     case "dark_target":
       return (
         <>
-          <dl className="event-facts">
+          <dl className="dossier-facts">
             <dt>訊號強度</dt>
             <dd>{formatNumber(details.signal_strength_dbm, "dBm")}</dd>
             <dt>訊號強度門檻</dt>
@@ -33,60 +33,64 @@ export function EventTypeDetails({ details }: { details: EventDetails }) {
               {details.model_name} {details.model_version}
             </dd>
           </dl>
-          <table className="event-table">
-            <caption>分類機率</caption>
-            <thead>
-              <tr>
-                <th scope="col">類別</th>
-                <th scope="col">機率</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(DARK_TARGET_LABELS).map(([label, text]) => (
-                <tr key={label}>
-                  <th scope="row">{text}</th>
-                  <td>{formatScore(details.probabilities[label as DarkTargetLabel])}</td>
+          <div className="mt-3.5 overflow-x-auto">
+            <table className="data-table">
+              <caption>分類機率</caption>
+              <thead>
+                <tr>
+                  <th scope="col">類別</th>
+                  <th scope="col">機率</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {Object.entries(DARK_TARGET_LABELS).map(([label, text]) => (
+                  <tr key={label}>
+                    <th scope="row">{text}</th>
+                    <td>{formatScore(details.probabilities[label as DarkTargetLabel])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       );
     case "ais_gap":
       return (
         <>
-          <dl className="event-facts">
+          <dl className="dossier-facts">
             <dt>中斷時間長度</dt>
             <dd>{formatNumber(details.duration_s / 60, "分鐘")}</dd>
             <dt>中斷門檻</dt>
             <dd>{formatNumber(details.threshold_s / 60, "分鐘")}</dd>
           </dl>
-          <table className="event-table">
-            <caption>中斷期間採認為佐證的 RF 偵測</caption>
-            <thead>
-              <tr>
-                <th scope="col">偵測編號</th>
-                <th scope="col">raw_id</th>
-                <th scope="col">採認依據</th>
-              </tr>
-            </thead>
-            <tbody>
-              {details.evidence.map((item) => (
-                <tr key={item.raw_id}>
-                  <td>{item.detection_id}</td>
-                  <td>{item.raw_id}</td>
-                  <td>{EVIDENCE_BASIS_LABELS[item.basis]}</td>
+          <div className="mt-3.5 overflow-x-auto">
+            <table className="data-table">
+              <caption>中斷期間採認為佐證的 RF 偵測</caption>
+              <thead>
+                <tr>
+                  <th scope="col">偵測編號</th>
+                  <th scope="col">raw_id</th>
+                  <th scope="col">採認依據</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {details.evidence.map((item) => (
+                  <tr key={item.raw_id}>
+                    <td>{item.detection_id}</td>
+                    <td className="font-mono text-[0.8125rem]">{item.raw_id}</td>
+                    <td>{EVIDENCE_BASIS_LABELS[item.basis]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       );
     case "implausible_jump": {
       // 兩筆定位時間相同時算不出航速，判定依據是距離而非航速門檻
       const sameTime = details.implied_speed_kn === null;
       return (
-        <dl className="event-facts">
+        <dl className="dossier-facts">
           <dt>推估航速</dt>
           <dd>
             {sameTime
@@ -118,7 +122,7 @@ export function EventTypeDetails({ details }: { details: EventDetails }) {
     }
     case "station_degraded":
       return (
-        <dl className="event-facts">
+        <dl className="dossier-facts">
           <dt>異常持續時間</dt>
           <dd>{formatNumber(details.duration_s / 60, "分鐘")}</dd>
           <dt>異常心跳數</dt>

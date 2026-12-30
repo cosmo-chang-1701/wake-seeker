@@ -13,6 +13,7 @@ export function SectionError({ subject, message, onRetry }: SectionErrorProps) {
       </p>
       <button
         type="button"
+        className="btn"
         onClick={(event) => {
           // 按鈕隨即消失，先把焦點移到所屬區塊（須可聚焦）才不會落到 body
           event.currentTarget.closest("section")?.focus();

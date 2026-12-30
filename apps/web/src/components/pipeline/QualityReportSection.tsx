@@ -48,7 +48,7 @@ interface SourceTableProps {
 
 function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
   return (
-    <div className="table-scroll">
+    <div className="min-w-0 overflow-x-auto rounded-[var(--radius-control)] border border-rule-subtle bg-hull-wash p-3">
       <table className="data-table">
         <caption>{MESSAGE_SOURCE_LABELS[source]}</caption>
         <thead>
@@ -67,7 +67,10 @@ function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
             );
             const mismatched = item !== undefined && !item.matched;
             return (
-              <tr key={metric} className={mismatched ? "pipeline-mismatch" : undefined}>
+              <tr
+                key={metric}
+                className={mismatched ? "bg-danger-bg font-bold text-danger-ink" : undefined}
+              >
                 <th scope="row">{METRIC_LABELS[metric]}</th>
                 <td>{item === undefined ? "—" : item.expected}</td>
                 <td>{item === undefined ? counts[metric] : item.actual}</td>
@@ -76,10 +79,12 @@ function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
                   {item === undefined ? "未對帳" : item.matched ? "一致" : "不一致"}
                   {/* 筆數相同但成員不同也算不一致，需附樣本才看得出差在哪裡 */}
                   {mismatched && item.missing_samples.length > 0 && (
-                    <div className="pipeline-samples">缺少：{item.missing_samples.join("、")}</div>
+                    <div className="mt-0.5 text-[0.8125rem] font-normal [overflow-wrap:anywhere]">
+                      缺少：{item.missing_samples.join("、")}
+                    </div>
                   )}
                   {mismatched && item.unexpected_samples.length > 0 && (
-                    <div className="pipeline-samples">
+                    <div className="mt-0.5 text-[0.8125rem] font-normal [overflow-wrap:anywhere]">
                       多出：{item.unexpected_samples.join("、")}
                     </div>
                   )}
@@ -89,7 +94,7 @@ function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
           })}
         </tbody>
       </table>
-      <p>{balanceText(counts)}</p>
+      <p className="mt-2 mb-0 text-[0.8125rem] text-ink-muted">{balanceText(counts)}</p>
     </div>
   );
 }
@@ -127,7 +132,7 @@ function EventComparison({ events }: { events: Reconciliation["events"] }) {
     return <p>注入與偵測事件：無對帳檔，未對照。</p>;
   }
   return (
-    <div className="table-scroll">
+    <div className="overflow-x-auto">
       <table className="data-table">
         <caption>注入與偵測事件</caption>
         <thead>
@@ -164,7 +169,7 @@ function ReportBody({ report }: { report: QualityReport }) {
       {reconciliation.unreadable_files.length > 0 && (
         <p>無法讀取或解析的對帳檔：{reconciliation.unreadable_files.join("、")}</p>
       )}
-      <div className="pipeline-sources">
+      <div className="my-3 grid grid-cols-[repeat(auto-fit,minmax(21rem,1fr))] gap-4">
         {SOURCES.map((source) => (
           <SourceTable
             key={source}
@@ -174,8 +179,10 @@ function ReportBody({ report }: { report: QualityReport }) {
           />
         ))}
       </div>
-      <p>合計：{balanceText(report.total)}</p>
-      <CorrelationSummary correlation={report.correlation} />
+      <p className="my-2 text-sm text-ink">合計：{balanceText(report.total)}</p>
+      <div className="my-2 space-y-1 text-sm text-ink-muted">
+        <CorrelationSummary correlation={report.correlation} />
+      </div>
       <EventComparison events={reconciliation.events} />
     </>
   );
@@ -192,13 +199,19 @@ export function QualityReportSection({ batchId, revision }: QualityReportSection
     fetchQualityReport(batchId, signal),
   );
   return (
-    <section className="pipeline-section" aria-label="資料品質報告" tabIndex={-1}>
-      <h3>資料品質報告</h3>
+    <section
+      className="surface-panel px-5 py-4 focus:outline-none"
+      aria-label="資料品質報告"
+      tabIndex={-1}
+    >
+      <h3 className="m-0 mb-2.5 text-base font-bold text-ink">資料品質報告</h3>
       <LoadingStatus loading={loading} text="品質報告載入中…" />
       {error !== null &&
         (error.code === "stage_prerequisite" ? (
           // 尚未跑完所需階段是正常狀態，以引導文字呈現而非錯誤警示；重試無濟於事，故不提供
-          <p>尚無法產生品質報告：{localizeStageNames(error.message)}</p>
+          <p className="m-0 text-sm text-ink-muted">
+            尚無法產生品質報告：{localizeStageNames(error.message)}
+          </p>
         ) : (
           <SectionError
             subject="品質報告"
@@ -206,7 +219,7 @@ export function QualityReportSection({ batchId, revision }: QualityReportSection
             onRetry={reload}
           />
         ))}
-      {data !== null && <ReportBody report={data} />}
+      {data !== null && <div className="space-y-2 text-sm"><ReportBody report={data} /></div>}
     </section>
   );
 }

@@ -44,15 +44,19 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
   const atEnd = data === null || offset + PAGE_SIZE >= data.total;
 
   return (
-    <section className="pipeline-section" aria-label="隔離資料" tabIndex={-1}>
-      <h3>隔離資料</h3>
+    <section
+      className="surface-panel px-5 py-4 focus:outline-none"
+      aria-label="隔離資料"
+      tabIndex={-1}
+    >
+      <h3 className="m-0 mb-2.5 text-base font-bold text-ink">隔離資料</h3>
       <LoadingStatus loading={loading} text="隔離資料載入中…" />
       {error !== null && (
         <SectionError subject="隔離資料" message={error.message} onRetry={reload} />
       )}
-      {data !== null && <p>共 {data.total} 筆</p>}
+      {data !== null && <p className="my-2 text-sm text-ink-muted tabular-nums">共 {data.total} 筆</p>}
       {data !== null && data.items.length > 0 && (
-        <div className="table-scroll">
+        <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>
@@ -65,13 +69,17 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
             <tbody>
               {data.items.map((item) => (
                 <tr key={item.raw_id}>
-                  <td>{MESSAGE_SOURCE_LABELS[item.source]}</td>
-                  <td>{formatTime(item.received_at)}</td>
+                  <td className="whitespace-nowrap">{MESSAGE_SOURCE_LABELS[item.source]}</td>
+                  <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                    {formatTime(item.received_at)}
+                  </td>
                   <td>{item.reasons.map(reasonText).join("、")}</td>
                   <td>
                     <details>
                       <summary>原文</summary>
-                      <pre className="pipeline-payload">{item.raw_payload}</pre>
+                      <pre className="mt-1.5 max-w-[40rem] rounded-[var(--radius-control)] border border-rule bg-hull-wash px-3 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {item.raw_payload}
+                      </pre>
                     </details>
                   </td>
                 </tr>
@@ -82,9 +90,10 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
       )}
       {/* 換頁載入中保留按鈕且只標 aria-disabled，鍵盤操作的焦點才不會遺失 */}
       {(offset > 0 || data === null || data.total > PAGE_SIZE) && (
-        <div className="pipeline-pager">
+        <div className="mt-3 flex items-center gap-3 text-sm tabular-nums">
           <button
             type="button"
+            className="btn"
             aria-disabled={atStart}
             onClick={() => {
               if (!atStart) {
@@ -97,6 +106,7 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
           <span>第 {offset / PAGE_SIZE + 1} 頁</span>
           <button
             type="button"
+            className="btn"
             aria-disabled={atEnd}
             onClick={() => {
               if (!atEnd) {

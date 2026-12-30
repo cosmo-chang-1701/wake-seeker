@@ -12,11 +12,15 @@ export function DetectionTable({ detections }: { detections: Detection[] }) {
     return null;
   }
   return (
-    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details
+      className="mt-3"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>以表格檢視 RF 偵測</summary>
       {/* 偵測點可達數百筆，收合時不建立列 */}
       {open && (
-        <div className="table-scroll">
+        <div className="mt-1.5 overflow-x-auto">
           <table className="data-table">
             <caption>RF 偵測</caption>
             <thead>

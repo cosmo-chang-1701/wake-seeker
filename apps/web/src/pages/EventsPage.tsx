@@ -32,7 +32,7 @@ interface EventTableProps {
 
 function EventTable({ events, selectedId, onSelect, rowButtonRef }: EventTableProps) {
   return (
-    <table className="event-table">
+    <table className="data-table">
       <thead>
         <tr>
           <th scope="col">類型</th>
@@ -47,26 +47,31 @@ function EventTable({ events, selectedId, onSelect, rowButtonRef }: EventTablePr
       <tbody>
         {events.map((event) => (
           <tr key={event.event_id} aria-current={event.event_id === selectedId ? "true" : undefined}>
-            <td className="event-col-nowrap">
+            <td className="whitespace-nowrap">
               <span className={`event-type-tag event-type-${event.event_type}`}>
                 {EVENT_TYPE_LABELS[event.event_type]}
               </span>
             </td>
-            <td className="event-col-nowrap">
-              <span className={`event-status-badge event-status-${event.status}`}>
+            <td className="whitespace-nowrap">
+              <span className={`status-badge status-${event.status}`}>
                 {EVENT_STATUS_LABELS[event.status]}
               </span>
             </td>
-            <td className="event-col-time">{formatTime(event.started_at)}</td>
-            <td className="event-col-mono">{event.mmsi ?? event.station_id ?? "無"}</td>
-            <td className="event-col-score">{formatScore(event.confidence)}</td>
-            <td className="event-col-nowrap">
-              {event.is_current ? "有效" : <span className="event-stale">已失效</span>}
+            <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+              {formatTime(event.started_at)}
             </td>
-            <td className="event-col-action">
+            <td className="whitespace-nowrap font-mono text-[0.8125rem]">
+              {event.mmsi ?? event.station_id ?? "無"}
+            </td>
+            <td className="whitespace-nowrap">{formatScore(event.confidence)}</td>
+            <td className="whitespace-nowrap">
+              {event.is_current ? "有效" : <span className="event-stale-badge">已失效</span>}
+            </td>
+            <td className="whitespace-nowrap">
               <button
                 ref={rowButtonRef}
                 type="button"
+                className="btn py-1 text-[0.8125rem]"
                 data-event-id={event.event_id}
                 aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
                 onClick={() => onSelect(event.event_id)}
@@ -182,24 +187,29 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
   }
 
   return (
-    <section className="events-page">
-      <div className="page-header">
-        <div className="page-header-text">
-          <h2>事件清單</h2>
-          <p className="page-subtitle">以下為系統提出的候選事件，處置結果一律由人員判定。</p>
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+        <div className="min-w-0">
+          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
+            事件清單
+          </h2>
+          <p className="mt-1 mb-0 max-w-[68ch] text-sm text-ink-muted">
+            以下為系統提出的候選事件，處置結果一律由人員判定。
+          </p>
         </div>
-        <div className="page-actions">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-          <button type="button" onClick={reload}>
+          <button type="button" className="btn" onClick={reload}>
             重新載入
           </button>
         </div>
       </div>
 
-      <div className="events-filters">
-        <label className="filter-field">
+      <div className="surface-panel flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
+        <label className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-ink-muted">
           <span>事件類型</span>
           <select
+            className="field-control font-medium text-ink"
             value={type}
             onChange={(event) =>
               setType(isEventType(event.target.value) ? event.target.value : "")
@@ -213,9 +223,10 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
             ))}
           </select>
         </label>
-        <label className="filter-field">
+        <label className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-ink-muted">
           <span>事件狀態</span>
           <select
+            className="field-control font-medium text-ink"
             value={status}
             onChange={(event) =>
               setStatus(isEventStatus(event.target.value) ? event.target.value : "")
@@ -229,7 +240,7 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
             ))}
           </select>
         </label>
-        <label className="filter-checkbox">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-sm font-medium text-ink">
           <input
             type="checkbox"
             checked={includeSuperseded}
@@ -239,15 +250,15 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
         </label>
       </div>
 
-      <div className="events-layout">
+      <div className="flex flex-wrap items-start gap-4">
         <div
           ref={listRef}
-          className="events-list surface-card"
+          className="surface-panel min-w-0 flex-[1.35_1_36rem] overflow-x-auto px-4 py-3.5 focus:outline-none"
           role="region"
           aria-label="事件列表"
           tabIndex={-1}
         >
-          <p role="status">
+          <p role="status" className="font-semibold tabular-nums">
             {loading && "事件清單載入中…"}
             {!loading &&
               data !== null &&

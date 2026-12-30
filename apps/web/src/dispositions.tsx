@@ -289,7 +289,7 @@ export function DispositionNotices({ fallbackRef }: DispositionNoticesProps) {
   return (
     // live region 必須先存在於畫面；aria-atomic 設為 false，新增通知時才不會重讀全部
     <div
-      className="disposition-notices"
+      className="sticky bottom-0 z-15 mr-4 ml-auto max-h-[40vh] w-fit max-w-[min(26rem,calc(100%-2rem))] overflow-y-auto sm:mr-6 lg:mr-8"
       role="status"
       aria-label="處置結果通知"
       aria-atomic="false"
@@ -297,16 +297,23 @@ export function DispositionNotices({ fallbackRef }: DispositionNoticesProps) {
       {notices.map((notice) => (
         <p
           key={notice.noticeId}
-          className={`disposition-notice disposition-notice-${
-            notice.kind === "success" ? "success" : "error"
+          className={`disposition-notice mb-3 flex flex-col items-start gap-1.5 rounded-[var(--radius-frame)] border border-l-4 border-rule-strong bg-hull px-3.5 py-3 text-sm [overflow-wrap:anywhere] ${
+            notice.kind === "success"
+              ? "border-l-success-border"
+              : "border-l-danger-border"
           }`}
         >
-          <a href={`#/events/${notice.eventId}`} onClick={(event) => open(event, notice.eventId)}>
+          <a
+            className="font-bold"
+            href={`#/events/${notice.eventId}`}
+            onClick={(event) => open(event, notice.eventId)}
+          >
             事件 {notice.eventId}
           </a>
           <span>{describeOutcome(notice, "notice")}</span>
           <button
             type="button"
+            className="btn"
             aria-label={`關閉事件 ${notice.eventId} 的通知`}
             onClick={(event) => close(event.currentTarget, notice.noticeId)}
           >

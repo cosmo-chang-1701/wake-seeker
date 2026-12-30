@@ -30,7 +30,7 @@ function Report({ report }: { report: EvaluationReport }) {
             {formatCount(report.dark_targets_found)} 個；無法追溯的事件{" "}
             {formatCount(report.untraceable_events)} 件。
           </p>
-          <div className="table-scroll">
+          <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
@@ -83,22 +83,29 @@ export function EvaluationSection({
   const list = batches.data;
   const result = evaluation.data;
   return (
-    <section className="system-section" aria-labelledby="system-evaluation">
-      <h3 id="system-evaluation">合成資料評估報告</h3>
-      <div className="system-limits">
-        <p>
+    <section className="surface-panel px-5 py-4" aria-labelledby="system-evaluation">
+      <h3 id="system-evaluation" className="m-0 mb-2.5 text-base font-bold text-ink">
+        合成資料評估報告
+      </h3>
+      {/* 限制說明緊鄰分數呈現，避免合成資料的成績被當成實際效能 */}
+      <div className="mb-3.5 rounded-[var(--radius-control)] border border-l-4 border-warning-border bg-warning-bg px-3.5 py-2.5 text-sm text-warning-ink">
+        <p className="m-0">
           限制：僅以合成資料評估，且只涵蓋單一批次，不代表真實環境的效能。多種子評估請執行{" "}
           <code>docker compose run --rm api python -m eval.run</code>。
         </p>
       </div>
       <SourceStatus label="批次清單" source={batches} />
       {list !== null && list.items.length === 0 && (
-        <p>目前沒有資料批次。請先匯入資料批次並執行管線。</p>
+        <p className="my-2 text-sm text-ink-muted">目前沒有資料批次。請先匯入資料批次並執行管線。</p>
       )}
       {list !== null && list.items.length > 1 && (
-        <label>
+        <label className="my-2 inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-muted">
           評估批次{" "}
-          <select value={batchId ?? ""} onChange={(event) => onSelectBatch(event.target.value)}>
+          <select
+            className="field-control font-medium text-ink"
+            value={batchId ?? ""}
+            onChange={(event) => onSelectBatch(event.target.value)}
+          >
             {list.items.map((batch) => (
               <option key={batch.batch_id} value={batch.batch_id}>
                 {batch.batch_id}（{batch.source_name}，{formatTime(batch.landed_at)}）
@@ -108,19 +115,19 @@ export function EvaluationSection({
         </label>
       )}
       {list !== null && list.total > list.items.length && (
-        <p>
+        <p className="my-2 text-sm text-ink-muted tabular-nums">
           僅列出最近 {list.items.length}／共 {list.total} 個批次。
         </p>
       )}
       {batchId !== null && (
-        <>
-          <p>評估對象批次：{batchId}</p>
+        <div className="mt-2 space-y-2 text-sm text-ink-muted">
+          <p className="m-0 font-mono text-[0.8125rem] text-ink">評估對象批次：{batchId}</p>
           <SourceStatus label="評估報告" source={evaluation} />
           {result?.kind === "prerequisite" && (
-            <p>尚無法評估：{localizeStageNames(result.message)}</p>
+            <p className="m-0">尚無法評估：{localizeStageNames(result.message)}</p>
           )}
           {result?.kind === "report" && <Report report={result.report} />}
-        </>
+        </div>
       )}
     </section>
   );

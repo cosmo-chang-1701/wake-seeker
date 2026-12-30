@@ -21,12 +21,16 @@ function formatDuration(value: number | null): string {
 export function ModelSection({ models }: { models: ApiData<ItemList<ModelItem>> }) {
   const { data } = models;
   return (
-    <section className="system-section" aria-labelledby="system-models">
-      <h3 id="system-models">分類模型</h3>
+    <section className="surface-panel px-5 py-4" aria-labelledby="system-models">
+      <h3 id="system-models" className="m-0 mb-2.5 text-base font-bold text-ink">
+        分類模型
+      </h3>
       <SourceStatus label="模型統計" source={models} />
-      {data !== null && data.items.length === 0 && <p>目前沒有模型資訊。</p>}
+      {data !== null && data.items.length === 0 && (
+        <p className="my-2 text-sm text-ink-muted">目前沒有模型資訊。</p>
+      )}
       {data !== null && data.items.length > 0 && (
-        <div className="table-scroll">
+        <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>

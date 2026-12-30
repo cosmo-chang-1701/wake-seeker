@@ -1,10 +1,17 @@
-import type { TrendBucket } from "../../api/types";
+import { AxisBottom, AxisLeft } from "@visx/axis";
+import { GridRows } from "@visx/grid";
+import { Group } from "@visx/group";
+import { scaleBand, scaleLinear } from "@visx/scale";
+import { BarStack } from "@visx/shape";
+import { useMemo } from "react";
+
+import type { EventType, TrendBucket } from "../../api/types";
 import { EVENT_TYPE_LABELS, formatTime } from "../../labels";
 import { layoutTrend, TYPE_COLORS } from "./trend";
 
 const WIDTH = 720;
-const HEIGHT = 240;
-const MARGIN = { top: 10, right: 24, bottom: 40, left: 44 };
+const HEIGHT = 248;
+const MARGIN = { top: 12, right: 24, bottom: 48, left: 48 };
 const PLOT_WIDTH = WIDTH - MARGIN.left - MARGIN.right;
 const PLOT_HEIGHT = HEIGHT - MARGIN.top - MARGIN.bottom;
 /** 堆疊區段間的留白，讓相鄰類型不只靠顏色區分邊界 */
@@ -12,83 +19,155 @@ const SEGMENT_GAP = 1.5;
 /** 時間軸最多標幾個刻度（經驗值：避免「HH:MM」標籤重疊） */
 const MAX_HOUR_LABELS = 8;
 
+const SWATCH_CLASSES: Record<EventType, string> = {
+  dark_target: "bg-type-dark-target",
+  ais_gap: "bg-type-ais-gap",
+  implausible_jump: "bg-type-implausible-jump",
+  station_degraded: "bg-type-station-degraded",
+};
+
 /** 取 formatTime 的時分部分，時區與其他畫面一致 */
 function hourLabel(value: string): string {
   return formatTime(value).slice(11, 16);
 }
 
 export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
-  const { types, totals, axisMax, ticks, bars } = layoutTrend(buckets, PLOT_HEIGHT);
+  const { types, totals, axisMax, ticks } = useMemo(
+    () => layoutTrend(buckets, PLOT_HEIGHT),
+    [buckets],
+  );
+
+  const xScale = useMemo(
+    () =>
+      scaleBand<string>({
+        domain: buckets.map((bucket) => bucket.bucket_start),
+        range: [0, PLOT_WIDTH],
+        padding: 0.3,
+      }),
+    [buckets],
+  );
+
+  const yScale = useMemo(
+    () =>
+      scaleLinear<number>({
+        domain: [0, axisMax],
+        range: [PLOT_HEIGHT, 0],
+      }),
+    [axisMax],
+  );
+
   if (types.length === 0) {
-    return <p>趨勢時段內沒有事件。</p>;
+    return <p className="m-0 text-sm text-ink-muted">趨勢時段內沒有事件。</p>;
   }
 
-  const slot = PLOT_WIDTH / buckets.length;
   const labelEvery = Math.ceil(buckets.length / MAX_HOUR_LABELS);
+  const xTickValues = buckets
+    .filter((_, index) => index % labelEvery === 0)
+    .map((bucket) => bucket.bucket_start);
   const summary = types.map((type) => `${EVENT_TYPE_LABELS[type]} ${totals[type]} 件`).join("、");
 
   return (
     <>
-      <ul className="trend-legend" aria-label="圖例">
+      <ul
+        className="m-0 mb-2.5 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-[0.8125rem] text-ink-muted"
+        aria-label="圖例"
+      >
         {types.map((type) => (
-          <li key={type}>
-            <span className={`trend-swatch trend-swatch-${type}`} aria-hidden="true" />
+          <li key={type} className="flex items-center gap-1.5 whitespace-nowrap">
+            <span
+              className={`inline-block h-3 w-3 shrink-0 rounded-[2px] ${SWATCH_CLASSES[type]}`}
+              aria-hidden="true"
+            />
             {EVENT_TYPE_LABELS[type]}
           </li>
         ))}
       </ul>
       <svg
-        className="trend-chart"
+        className="block w-full max-w-full fill-ink-muted text-xs tabular-nums"
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
         aria-label={`事件趨勢堆疊長條圖，共 ${buckets.length} 個小時區間（UTC）：${summary}`}
       >
-        <g transform={`translate(${MARGIN.left} ${MARGIN.top})`}>
-          {ticks.map((tick) => {
-            const y = PLOT_HEIGHT - (tick / axisMax) * PLOT_HEIGHT;
-            return (
-              <g key={tick}>
-                <line className="trend-grid" x1={0} x2={PLOT_WIDTH} y1={y} y2={y} />
-                <text x={-6} y={y} textAnchor="end" dominantBaseline="middle">
-                  {tick}
-                </text>
-              </g>
-            );
-          })}
-          {buckets.map((bucket, index) => (
-            <g key={bucket.bucket_start}>
-              {bars[index]?.map((segment) => (
-                <rect
-                  key={segment.type}
-                  x={index * slot + slot * 0.15}
-                  y={segment.y}
-                  width={slot * 0.7}
-                  height={Math.max(segment.height - SEGMENT_GAP, 1)}
-                  fill={TYPE_COLORS[segment.type]}
-                >
-                  <title>
-                    {`${formatTime(bucket.bucket_start)} ${EVENT_TYPE_LABELS[segment.type]} ${segment.count} 件`}
-                  </title>
-                </rect>
-              ))}
-              {index % labelEvery === 0 && (
-                <text x={index * slot + slot / 2} y={PLOT_HEIGHT + 16} textAnchor="middle">
-                  {hourLabel(bucket.bucket_start)}
-                </text>
-              )}
-            </g>
-          ))}
-          <text x={PLOT_WIDTH / 2} y={PLOT_HEIGHT + 34} textAnchor="middle">
+        <Group left={MARGIN.left} top={MARGIN.top}>
+          <GridRows scale={yScale} width={PLOT_WIDTH} tickValues={ticks} stroke="#d8e2e8" />
+          <AxisLeft
+            scale={yScale}
+            tickValues={ticks}
+            tickFormat={(value) => String(Math.round(Number(value)))}
+            hideAxisLine
+            hideTicks
+            tickLabelProps={{
+              fill: "#4c6070",
+              fontFamily: "inherit",
+              fontSize: 12,
+              textAnchor: "end",
+              dx: -8,
+              dy: 4,
+            }}
+          />
+          <BarStack<TrendBucket, EventType>
+            data={buckets}
+            keys={types}
+            x={(bucket) => bucket.bucket_start}
+            value={(bucket, key) => bucket.counts[key]}
+            xScale={xScale}
+            yScale={yScale}
+            color={(key) => TYPE_COLORS[key]}
+          >
+            {(barStacks) =>
+              barStacks.map((barStack) =>
+                barStack.bars
+                  .filter((bar) => bar.bar.data.counts[bar.key] > 0)
+                  .map((bar) => {
+                    const count = bar.bar.data.counts[bar.key];
+                    const height = Math.max(bar.height - SEGMENT_GAP, 1);
+                    return (
+                      <rect
+                        key={`bar-stack-${barStack.index}-${bar.index}`}
+                        x={bar.x}
+                        y={bar.y}
+                        width={bar.width}
+                        height={height}
+                        fill={bar.color}
+                      >
+                        <title>
+                          {`${formatTime(bar.bar.data.bucket_start)} ${EVENT_TYPE_LABELS[bar.key]} ${count} 件`}
+                        </title>
+                      </rect>
+                    );
+                  }),
+              )
+            }
+          </BarStack>
+          <AxisBottom
+            top={PLOT_HEIGHT}
+            scale={xScale}
+            tickValues={xTickValues}
+            tickFormat={hourLabel}
+            hideAxisLine
+            hideTicks
+            tickLabelProps={{
+              fill: "#4c6070",
+              fontFamily: "inherit",
+              fontSize: 12,
+              textAnchor: "middle",
+              dy: 4,
+            }}
+          />
+          <text x={PLOT_WIDTH / 2} y={PLOT_HEIGHT + 40} textAnchor="middle">
             時間（UTC）
           </text>
-        </g>
-        <text transform={`translate(12 ${MARGIN.top + PLOT_HEIGHT / 2}) rotate(-90)`} textAnchor="middle">
+        </Group>
+        <text
+          transform={`translate(12 ${MARGIN.top + PLOT_HEIGHT / 2}) rotate(-90)`}
+          textAnchor="middle"
+        >
           事件數
         </text>
       </svg>
-      <details>
+      <details className="mt-3">
         <summary>以表格檢視趨勢數據</summary>
-        <div className="table-scroll">
+        <div className="mt-1.5 overflow-x-auto">
           <table className="data-table">
             <caption>各小時事件數</caption>
             <thead>

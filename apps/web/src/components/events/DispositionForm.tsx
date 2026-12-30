@@ -58,14 +58,16 @@ export function DispositionForm({
   }
 
   return (
-    <section className="event-disposition">
-      <h4>人工處置</h4>
+    <section>
+      <h4 className="mt-5 mb-2 border-t border-rule-subtle pt-3.5 text-sm font-bold text-ink">
+        人工處置
+      </h4>
       {/* live region 必須先存在於畫面，之後填入的訊息才會被讀出 */}
       <div role="status">
         {shown !== null && (
           <p
-            className={`event-feedback event-feedback-${
-              shown.kind === "success" ? "success" : "error"
+            className={`feedback-banner ${
+              shown.kind === "success" ? "feedback-success" : "feedback-error"
             }`}
           >
             {describeOutcome(shown, "form")}
@@ -73,12 +75,22 @@ export function DispositionForm({
         )}
       </div>
       {isCurrent ? (
-        <form ref={handoff} onSubmit={submit}>
+        <form
+          ref={handoff}
+          onSubmit={submit}
+          className="rounded-[var(--radius-control)] border border-rule bg-hull-wash p-3.5"
+        >
           {/* 以 aria-disabled 與 readOnly 取代 disabled，送出中鍵盤焦點才不會遺失 */}
-          <fieldset>
-            <legend>處置結果</legend>
+          <fieldset className="m-0 flex flex-wrap gap-x-3 gap-y-2 border-none p-0">
+            <legend className="mb-2 text-[0.8125rem] font-semibold text-ink-muted">
+              處置結果
+            </legend>
             {outcomes.map((option) => (
-              <label key={option} ref={handoff}>
+              <label
+                key={option}
+                ref={handoff}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-rule-strong bg-hull px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-channel has-[input:checked]:border-channel has-[input:checked]:bg-channel-soft has-[input:checked]:font-semibold has-[input:checked]:text-channel-hover"
+              >
                 <input
                   type="radio"
                   name="disposition-outcome"
@@ -96,9 +108,10 @@ export function DispositionForm({
               </label>
             ))}
           </fieldset>
-          <label className="event-note">
+          <label className="mt-3 flex flex-col gap-1.5 text-sm font-semibold text-ink-muted">
             備註（最多 {NOTE_MAX_LENGTH} 字）
             <textarea
+              className="field-control w-full resize-y font-normal text-ink"
               value={note}
               maxLength={NOTE_MAX_LENGTH}
               rows={3}
@@ -107,17 +120,21 @@ export function DispositionForm({
               onChange={(event) => onNoteChange(event.target.value)}
             />
           </label>
-          <p className="event-disposition-role">將以{ROLE_LABELS[role]}身分記錄（示範角色）</p>
+          <p className="my-2.5 text-[0.8125rem] text-ink-muted">
+            將以{ROLE_LABELS[role]}身分記錄（示範角色）
+          </p>
           <button
             type="submit"
-            className="button-primary"
+            className="btn btn-primary"
             aria-disabled={selected === null || disabled}
           >
             {sending ? "送出中…" : "送出處置"}
           </button>
         </form>
       ) : (
-        <p>此事件已失效（資料重新處理後已不再成立），僅供查閱，無法處置。</p>
+        <p className="m-0 text-sm text-ink-muted">
+          此事件已失效（資料重新處理後已不再成立），僅供查閱，無法處置。
+        </p>
       )}
     </section>
   );

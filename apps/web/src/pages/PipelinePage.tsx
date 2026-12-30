@@ -13,7 +13,6 @@ import {
   type RunOutcome,
 } from "../components/pipeline/StageSection";
 import { localizeStageNames } from "../labels";
-import "../components/pipeline/pipeline.css";
 
 function failureText(cause: unknown): string {
   if (!(cause instanceof ApiError)) {
@@ -81,14 +80,16 @@ export function PipelinePage() {
   }
 
   return (
-    <section className="pipeline-page">
-      <div className="page-header">
-        <div className="page-header-text">
-          <h2>資料管線</h2>
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+        <div className="min-w-0">
+          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
+            資料管線
+          </h2>
         </div>
-        <div className="page-actions">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-          <button type="button" onClick={reload}>
+          <button type="button" className="btn" onClick={reload}>
             重新載入
           </button>
         </div>

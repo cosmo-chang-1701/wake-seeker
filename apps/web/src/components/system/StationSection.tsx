@@ -11,19 +11,23 @@ function formatOffset(value: number): string {
 export function StationSection({ stations }: { stations: ApiData<StationList> }) {
   const { data } = stations;
   return (
-    <section className="system-section" aria-labelledby="system-stations">
-      <h3 id="system-stations">感測站</h3>
+    <section className="surface-panel px-5 py-4" aria-labelledby="system-stations">
+      <h3 id="system-stations" className="m-0 mb-2.5 text-base font-bold text-ink">
+        感測站
+      </h3>
       <SourceStatus label="感測站狀態" source={stations} />
-      {data !== null && data.items.length === 0 && <p>目前沒有感測站心跳資料。</p>}
+      {data !== null && data.items.length === 0 && (
+        <p className="my-2 text-sm text-ink-muted">目前沒有感測站心跳資料。</p>
+      )}
       {data !== null && data.items.length > 0 && (
         <>
           {data.reference_time !== null && (
-            <p>
+            <p className="my-2 text-sm text-ink-muted tabular-nums">
               基準時間：{formatTime(data.reference_time)}
               。健康狀態與心跳逾時是相對於資料內最新的心跳判斷，而非目前時間。
             </p>
           )}
-          <div className="table-scroll">
+          <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>

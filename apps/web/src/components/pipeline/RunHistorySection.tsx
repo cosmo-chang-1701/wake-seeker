@@ -44,21 +44,27 @@ export function RunHistorySection({ batchId, revision }: RunHistorySectionProps)
     fetchPipelineRuns({ batch_id: batchId, limit: RUN_LIMIT }, signal),
   );
   return (
-    <section className="pipeline-section" aria-label="執行紀錄" tabIndex={-1}>
-      <h3>執行紀錄</h3>
+    <section
+      className="surface-panel px-5 py-4 focus:outline-none"
+      aria-label="執行紀錄"
+      tabIndex={-1}
+    >
+      <h3 className="m-0 mb-2.5 text-base font-bold text-ink">執行紀錄</h3>
       <LoadingStatus loading={loading} text="執行紀錄載入中…" />
       {error !== null && (
         <SectionError subject="執行紀錄" message={error.message} onRetry={reload} />
       )}
-      {data !== null && data.items.length === 0 && <p>此批次尚無執行紀錄。</p>}
+      {data !== null && data.items.length === 0 && (
+        <p className="m-0 text-sm text-ink-muted">此批次尚無執行紀錄。</p>
+      )}
       {data !== null && data.items.length > 0 && (
         <>
-          <p>
+          <p className="my-2 text-sm text-ink-muted tabular-nums">
             {data.total > data.items.length
               ? `顯示最新 ${data.items.length} 筆，共 ${data.total} 筆`
               : `共 ${data.total} 筆`}
           </p>
-          <div className="table-scroll">
+          <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>

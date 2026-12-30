@@ -28,18 +28,19 @@ import {
   useFocusHandoff,
   type DetailFreshness,
 } from "./OverflowEvidence";
-import "./events.css";
 
 interface EventDetailPanelProps {
   eventId: string;
   /** 明細區塊本身，供父層移動焦點 */
   ref?: Ref<HTMLElement>;
   onClose: () => void;
+  /** 嵌入於地圖側欄時，由外層容器負責 sticky 與捲動 */
+  embedded?: boolean;
 }
 
 function Summary({ detail }: { detail: EventDetail }) {
   return (
-    <dl className="event-facts">
+    <dl className="dossier-facts">
       <dt>事件編號</dt>
       <dd>{detail.event_id}</dd>
       <dt>類型</dt>
@@ -78,34 +79,36 @@ function Summary({ detail }: { detail: EventDetail }) {
 
 function TrackFragment({ points }: { points: TrackFragmentPoint[] }) {
   if (points.length === 0) {
-    return <p>沒有相關的 AIS 軌跡片段。</p>;
+    return <p className="m-0 text-sm text-ink-muted">沒有相關的 AIS 軌跡片段。</p>;
   }
   return (
-    <table className="event-table">
-      <caption>事件前後的 AIS 定位</caption>
-      <thead>
-        <tr>
-          <th scope="col">前後</th>
-          <th scope="col">時間</th>
-          <th scope="col">位置</th>
-          <th scope="col">航速</th>
-          <th scope="col">航向</th>
-          <th scope="col">raw_id</th>
-        </tr>
-      </thead>
-      <tbody>
-        {points.map((point) => (
-          <tr key={point.raw_id}>
-            <td>{point.side === "before" ? "事件前" : "事件後"}</td>
-            <td>{formatTime(point.event_time)}</td>
-            <td>{formatPosition(point.lat, point.lon)}</td>
-            <td>{formatNumber(point.sog, "節")}</td>
-            <td>{formatNumber(point.cog, "度")}</td>
-            <td>{point.raw_id}</td>
+    <div className="overflow-x-auto">
+      <table className="data-table">
+        <caption>事件前後的 AIS 定位</caption>
+        <thead>
+          <tr>
+            <th scope="col">前後</th>
+            <th scope="col">時間</th>
+            <th scope="col">位置</th>
+            <th scope="col">航速</th>
+            <th scope="col">航向</th>
+            <th scope="col">raw_id</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {points.map((point) => (
+            <tr key={point.raw_id}>
+              <td>{point.side === "before" ? "事件前" : "事件後"}</td>
+              <td>{formatTime(point.event_time)}</td>
+              <td>{formatPosition(point.lat, point.lon)}</td>
+              <td>{formatNumber(point.sog, "節")}</td>
+              <td>{formatNumber(point.cog, "度")}</td>
+              <td className="font-mono text-[0.8125rem]">{point.raw_id}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -119,7 +122,7 @@ function EvidenceStatus({ record }: { record: DispositionRecord }) {
   return (
     <>
       {record.evidence_changed === true && (
-        <strong className="event-evidence-changed">處置後證據已變更</strong>
+        <strong className="text-danger-ink">處置後證據已變更</strong>
       )}
       {record.evidence_changed === false && <span>證據未變更</span>}
       {record.evidence_changed === null && <span>快照格式無法比對是否變更</span>}
@@ -136,43 +139,51 @@ function EvidenceStatus({ record }: { record: DispositionRecord }) {
 
 function AuditTrail({ records, isCurrent }: { records: DispositionRecord[]; isCurrent: boolean }) {
   if (records.length === 0) {
-    return <p>尚無處置紀錄。</p>;
+    return <p className="m-0 text-sm text-ink-muted">尚無處置紀錄。</p>;
   }
   return (
     <>
-      {!isCurrent && <p>現行資料已不再支持此事件，下列處置是依先前的證據作成。</p>}
-      <table className="event-table">
-        <caption>處置紀錄（新到舊）</caption>
-        <thead>
-          <tr>
-            <th scope="col">時間</th>
-            <th scope="col">角色</th>
-            <th scope="col">狀態變更</th>
-            <th scope="col">備註</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((record) => (
-            <Fragment key={record.disposition_id}>
-              <tr>
-                <td>{formatTime(record.disposed_at)}</td>
-                <td>{ROLE_LABELS[record.operator_role]}</td>
-                <td>
-                  {EVENT_STATUS_LABELS[record.previous_status]} →{" "}
-                  {EVENT_STATUS_LABELS[record.new_status]}
-                </td>
-                <td className="event-note-text">{record.note === "" ? MISSING : record.note}</td>
-              </tr>
-              {/* 快照內容長，獨占整列才不會擠壓其他欄 */}
-              <tr className="event-evidence-row">
-                <td colSpan={4}>
-                  <EvidenceStatus record={record} />
-                </td>
-              </tr>
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+      {!isCurrent && (
+        <p className="mb-2 text-sm text-ink-muted">
+          現行資料已不再支持此事件，下列處置是依先前的證據作成。
+        </p>
+      )}
+      <div className="overflow-x-auto">
+        <table className="data-table">
+          <caption>處置紀錄（新到舊）</caption>
+          <thead>
+            <tr>
+              <th scope="col">時間</th>
+              <th scope="col">角色</th>
+              <th scope="col">狀態變更</th>
+              <th scope="col">備註</th>
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((record) => (
+              <Fragment key={record.disposition_id}>
+                <tr>
+                  <td className="whitespace-nowrap">{formatTime(record.disposed_at)}</td>
+                  <td className="whitespace-nowrap">{ROLE_LABELS[record.operator_role]}</td>
+                  <td className="whitespace-nowrap">
+                    {EVENT_STATUS_LABELS[record.previous_status]} →{" "}
+                    {EVENT_STATUS_LABELS[record.new_status]}
+                  </td>
+                  <td className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    {record.note === "" ? MISSING : record.note}
+                  </td>
+                </tr>
+                {/* 快照內容長，獨占整列才不會擠壓其他欄 */}
+                <tr className="event-evidence-row">
+                  <td colSpan={4} className="bg-hull-wash pt-1 pb-3 text-[0.8125rem]">
+                    <EvidenceStatus record={record} />
+                  </td>
+                </tr>
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -239,6 +250,7 @@ function EventDetailBody({ eventId }: { eventId: string }) {
           {data === null && outcome !== null && <p>{describeOutcome(outcome, "load_error")}</p>}
           <button
             type="button"
+            className="btn"
             onClick={(event) => {
               // 按鈕隨即消失，先把焦點移到事件明細（須可聚焦）才不會落到 body
               event.currentTarget.closest<HTMLElement>(".event-panel")?.focus();
@@ -252,7 +264,9 @@ function EventDetailBody({ eventId }: { eventId: string }) {
       {data !== null && (
         <>
           <Summary detail={data} />
-          <h4>判定依據</h4>
+          <h4 className="mt-5 mb-2 border-t border-rule-subtle pt-3.5 text-sm font-bold text-ink">
+            判定依據
+          </h4>
           {data.details.kind === "ais_gap" ? (
             <PagedGapDetails
               eventId={eventId}
@@ -264,8 +278,12 @@ function EventDetailBody({ eventId }: { eventId: string }) {
           ) : (
             <EventTypeDetails details={data.details} />
           )}
-          <h4>證據鏈</h4>
-          {data.correlations.length === 0 && <p>沒有關聯紀錄。</p>}
+          <h4 className="mt-5 mb-2 border-t border-rule-subtle pt-3.5 text-sm font-bold text-ink">
+            證據鏈
+          </h4>
+          {data.correlations.length === 0 && (
+            <p className="m-0 text-sm text-ink-muted">沒有關聯紀錄。</p>
+          )}
           <PagedCorrelations
             eventId={eventId}
             correlations={data.correlations}
@@ -277,7 +295,9 @@ function EventDetailBody({ eventId }: { eventId: string }) {
           {/* 感測站事件與船舶無關，顯示空的 AIS 軌跡會讓人誤以為缺資料 */}
           {data.event_type !== "station_degraded" && (
             <>
-              <h4>AIS 軌跡片段</h4>
+              <h4 className="mt-5 mb-2 border-t border-rule-subtle pt-3.5 text-sm font-bold text-ink">
+                AIS 軌跡片段
+              </h4>
               <TrackFragment points={data.track_fragment} />
             </>
           )}
@@ -296,7 +316,9 @@ function EventDetailBody({ eventId }: { eventId: string }) {
               submit(eventId, request);
             }}
           />
-          <h4>稽核軌跡</h4>
+          <h4 className="mt-5 mb-2 border-t border-rule-subtle pt-3.5 text-sm font-bold text-ink">
+            稽核軌跡
+          </h4>
           <AuditTrail records={data.dispositions} isCurrent={data.is_current} />
         </>
       )}
@@ -304,12 +326,20 @@ function EventDetailBody({ eventId }: { eventId: string }) {
   );
 }
 
-export function EventDetailPanel({ eventId, ref, onClose }: EventDetailPanelProps) {
+export function EventDetailPanel({
+  eventId,
+  ref,
+  onClose,
+  embedded = false,
+}: EventDetailPanelProps) {
+  const containerClass = embedded
+    ? "event-panel surface-panel px-5 py-4 focus:outline-none"
+    : "event-panel surface-panel min-w-0 flex-[1_1_26rem] overflow-auto px-5 py-4 focus:outline-none lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] [scrollbar-width:thin]";
   return (
-    <section ref={ref} className="event-panel" aria-label="事件明細" tabIndex={-1}>
-      <header className="event-panel-header">
-        <h3>事件明細</h3>
-        <button type="button" onClick={onClose}>
+    <section ref={ref} className={containerClass} aria-label="事件明細" tabIndex={-1}>
+      <header className="-mx-5 -mt-4 mb-3.5 flex items-center justify-between gap-4 border-b border-rule bg-hull-wash px-5 py-3">
+        <h3 className="m-0 text-[1.0625rem] font-bold text-ink">事件明細</h3>
+        <button type="button" className="btn py-1 text-[0.8125rem]" onClick={onClose}>
           關閉明細
         </button>
       </header>

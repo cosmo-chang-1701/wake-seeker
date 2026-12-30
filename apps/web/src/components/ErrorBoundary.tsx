@@ -49,9 +49,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
     return (
-      <div role="alert">
+      <div role="alert" className="space-y-3">
         <p>此頁面發生錯誤，無法顯示。可以重試，或改看其他頁面。</p>
-        <button type="button" onClick={this.retry}>
+        <button type="button" className="btn" onClick={this.retry}>
           重試
         </button>
       </div>

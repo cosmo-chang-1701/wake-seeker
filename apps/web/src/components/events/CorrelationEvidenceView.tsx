@@ -14,27 +14,29 @@ function ComponentTable({ correlation }: { correlation: CorrelationEvidence }) {
     );
   }
   return (
-    <table className="event-table">
-      <caption>信心值組成</caption>
-      <thead>
-        <tr>
-          <th scope="col">項目</th>
-          <th scope="col">分數</th>
-          <th scope="col">權重</th>
-          <th scope="col">加權值</th>
-        </tr>
-      </thead>
-      <tbody>
-        {correlation.components.map((component) => (
-          <tr key={component.name}>
-            <th scope="row">{SCORE_COMPONENT_LABELS[component.name]}</th>
-            <td>{formatScore(component.value)}</td>
-            <td>{formatScore(component.weight)}</td>
-            <td>{formatScore(component.value * component.weight)}</td>
+    <div className="mt-2.5 overflow-x-auto">
+      <table className="data-table">
+        <caption>信心值組成</caption>
+        <thead>
+          <tr>
+            <th scope="col">項目</th>
+            <th scope="col">分數</th>
+            <th scope="col">權重</th>
+            <th scope="col">加權值</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {correlation.components.map((component) => (
+            <tr key={component.name}>
+              <th scope="row">{SCORE_COMPONENT_LABELS[component.name]}</th>
+              <td>{formatScore(component.value)}</td>
+              <td>{formatScore(component.weight)}</td>
+              <td>{formatScore(component.value * component.weight)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -54,15 +56,18 @@ function fingerprintHistory(correlation: CorrelationEvidence): string {
 function HeartbeatEvidence({ correlation }: { correlation: CorrelationEvidence }) {
   const title = "感測站心跳紀錄";
   return (
-    <article className="event-correlation" aria-label={`${title} ${correlation.correlation_id}`}>
-      <h5>
+    <article
+      className="mb-3 rounded-[var(--radius-control)] border border-rule-subtle border-l-[3px] border-l-channel bg-hull px-3 py-2.5"
+      aria-label={`${title} ${correlation.correlation_id}`}
+    >
+      <h5 className="m-0 mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
         {title}（{correlation.role === "subject" ? "事件主體" : "佐證"}）
-        {!correlation.is_current && <span className="event-stale">已失效</span>}
+        {!correlation.is_current && <span className="event-stale-badge">已失效</span>}
       </h5>
-      <p>此類事件依感測站回報的心跳判定，不計算信心值。</p>
+      <p className="mb-1.5 text-sm text-ink-muted">此類事件依感測站回報的心跳判定，不計算信心值。</p>
       {/* 異常區段可能跨批次，下方原始紀錄的起點不一定是整段的起點 */}
-      <p>異常心跳數涵蓋整段異常期間，不限於本批次。</p>
-      <dl className="event-facts">
+      <p className="mb-2 text-sm text-ink-muted">異常心跳數涵蓋整段異常期間，不限於本批次。</p>
+      <dl className="dossier-facts">
         <dt>異常心跳數</dt>
         <dd>{correlation.candidate_count}</dd>
         <dt>本批次首筆異常至收尾心跳</dt>
@@ -94,13 +99,20 @@ export function CorrelationEvidenceView({ correlation }: { correlation: Correlat
   const level = correlation.confidence_level;
 
   return (
-    <article className="event-correlation" aria-label={`${title} ${correlation.correlation_id}`}>
-      <h5>
+    <article
+      className="mb-3 rounded-[var(--radius-control)] border border-rule-subtle border-l-[3px] border-l-channel bg-hull px-3 py-2.5"
+      aria-label={`${title} ${correlation.correlation_id}`}
+    >
+      <h5 className="m-0 mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
         {title}（{correlation.role === "subject" ? "事件主體" : "佐證"}）
-        {!correlation.is_current && <span className="event-stale">已失效</span>}
+        {!correlation.is_current && <span className="event-stale-badge">已失效</span>}
       </h5>
-      {!isRfAis && <p>此筆連結同一船舶相鄰的兩筆 AIS 定位，不計算信心值。</p>}
-      <dl className="event-facts">
+      {!isRfAis && (
+        <p className="mb-2 text-sm text-ink-muted">
+          此筆連結同一船舶相鄰的兩筆 AIS 定位，不計算信心值。
+        </p>
+      )}
+      <dl className="dossier-facts">
         <dt>配對狀態</dt>
         <dd>{correlation.status === "matched" ? "已配對" : "未配對"}</dd>
         <dt>MMSI</dt>

@@ -25,7 +25,6 @@ import { addCoordinateGrid } from "./gridLayer";
 import { onActivate, shapeIcon, textElement } from "./leafletElements";
 import { nextTileStatus, type TileSignal, type TileStatus } from "./tileStatus";
 import { trackSegments } from "./track";
-import "./map.css";
 
 export interface LayerVisibility {
   vessels: boolean;
@@ -381,11 +380,19 @@ export function SituationMap({
   }, [context, readyToFit, vessels, detections, events]);
 
   return (
-    <div className="map-frame">
-      <p role="status" className="map-notice">
+    <div className="overflow-hidden rounded-[var(--radius-frame)] border border-rule-strong bg-[#e4edf2]">
+      <p
+        role="status"
+        className="m-0 font-bold [&:not(:empty)]:border-b [&:not(:empty)]:border-warning-border [&:not(:empty)]:bg-warning-bg [&:not(:empty)]:px-3 [&:not(:empty)]:py-1.5 [&:not(:empty)]:text-[0.8125rem] [&:not(:empty)]:text-warning-ink"
+      >
         {offline && "無法載入圖磚，已改用座標格線"}
       </p>
-      <div ref={containerRef} className="situation-map" role="region" aria-label="海域態勢圖" />
+      <div
+        ref={containerRef}
+        className="situation-map h-[62vh] min-h-[24rem] lg:h-[calc(100vh-14.5rem)] lg:min-h-[30rem]"
+        role="region"
+        aria-label="海域態勢圖"
+      />
     </div>
   );
 }
