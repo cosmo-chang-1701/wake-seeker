@@ -1,12 +1,16 @@
 # api 映像以 repo 根目錄為 build context，排除不需要或不該進入映像的內容
 .git
-.env
+# 各層目錄的環境變數檔都不得進入映像；.env.example 是不含密鑰的範本，故例外保留
+**/.env
+**/.env.*
+!**/.env.example
 .venv
 **/node_modules
 **/dist
 **/__pycache__
 **/*.py[cod]
 **/.pytest_cache
+**/.mypy_cache
 apps/web
 *:Zone.Identifier
 **/*:Zone.Identifier
@@ -18,3 +22,6 @@ data/ground_truth/*
 **/*.db
 **/*.sqlite
 **/*.sqlite3
+**/*.db-*
+**/*.sqlite-*
+**/*.sqlite3-*

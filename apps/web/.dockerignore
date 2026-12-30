@@ -1,2 +1,5 @@
 node_modules
 dist
+# 本機環境變數檔不得進入建置階段
+**/.env
+**/.env.*
