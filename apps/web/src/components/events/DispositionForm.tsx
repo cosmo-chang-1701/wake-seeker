@@ -4,6 +4,7 @@ import type { DispositionRequest, DispositionStatus, EventStatus } from "../../a
 import { describeOutcome, type DispositionOutcome } from "../../dispositions";
 import { EVENT_STATUS_LABELS, ROLE_LABELS } from "../../labels";
 import { useRole } from "../../role";
+import { useFocusHandoff } from "./OverflowEvidence";
 
 const OUTCOMES: DispositionStatus[] = ["confirmed", "false_positive", "monitoring"];
 /** 與後端 DispositionRequest 的備註上限一致 */
@@ -41,6 +42,8 @@ export function DispositionForm({
   const [shown, setShown] = useState<DispositionOutcome | null>(null);
   useEffect(() => setShown(outcome), [outcome]);
   const disabled = sending || stale;
+  // 處置成功或衝突後，目前狀態的選項會移除，事件失效時整個表單收起；焦點在其中時交給事件明細
+  const { handoff } = useFocusHandoff();
 
   // 不改變狀態的處置會被 API 拒絕，故目前狀態不列入選項
   const outcomes = OUTCOMES.filter((option) => option !== status);
@@ -70,17 +73,24 @@ export function DispositionForm({
         )}
       </div>
       {isCurrent ? (
-        <form onSubmit={submit}>
-          <fieldset disabled={disabled}>
+        <form ref={handoff} onSubmit={submit}>
+          {/* 以 aria-disabled 與 readOnly 取代 disabled，送出中鍵盤焦點才不會遺失 */}
+          <fieldset>
             <legend>處置結果</legend>
             {outcomes.map((option) => (
-              <label key={option}>
+              <label key={option} ref={handoff}>
                 <input
                   type="radio"
                   name="disposition-outcome"
                   value={option}
                   checked={selected === option}
-                  onChange={() => onChoiceChange(option)}
+                  aria-disabled={disabled}
+                  onChange={() => {
+                    // 受控元件：不回報變更，React 即還原原本的選取
+                    if (!disabled) {
+                      onChoiceChange(option);
+                    }
+                  }}
                 />
                 {EVENT_STATUS_LABELS[option]}
               </label>
@@ -92,12 +102,13 @@ export function DispositionForm({
               value={note}
               maxLength={NOTE_MAX_LENGTH}
               rows={3}
-              disabled={disabled}
+              readOnly={disabled}
+              aria-disabled={disabled}
               onChange={(event) => onNoteChange(event.target.value)}
             />
           </label>
           <p>將以{ROLE_LABELS[role]}身分記錄（示範角色）</p>
-          <button type="submit" disabled={selected === null || disabled}>
+          <button type="submit" aria-disabled={selected === null || disabled}>
             {sending ? "送出中…" : "送出處置"}
           </button>
         </form>

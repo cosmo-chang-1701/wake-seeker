@@ -238,7 +238,12 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
                 ? `顯示 ${data.items.length} 筆，共 ${data.total} 筆`
                 : `共 ${data.total} 筆`)}
           </p>
-          {error !== null && <p role="alert">無法載入事件清單：{error.message}</p>}
+          {error !== null && (
+            <p role="alert">
+              無法載入事件清單：{error.message}
+              {data !== null && <span> 以下為上次成功載入的資料。</span>}
+            </p>
+          )}
           {data !== null && data.items.length === 0 && (
             <p>目前沒有符合條件的事件。若尚未匯入資料，請先匯入資料批次並執行管線。</p>
           )}

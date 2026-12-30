@@ -10,10 +10,12 @@ import { useApiData } from "../../api/useApiData";
 import {
   CONFIDENCE_LEVEL_LABELS,
   EVENT_TYPE_LABELS,
+  localizeStageNames,
   MESSAGE_SOURCE_LABELS,
   RECONCILIATION_STATUS_LABELS,
 } from "../../labels";
 import { formatDifference } from "./format";
+import { LoadingStatus } from "../LoadingStatus";
 import { SectionError } from "./SectionError";
 
 type Metric = Exclude<keyof SourceCounts, "balanced">;
@@ -94,7 +96,8 @@ function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
 
 function CorrelationSummary({ correlation }: { correlation: QualityCorrelation }) {
   if (correlation.status === "not_available") {
-    return <p>關聯成功率：尚無（{correlation.reason}）</p>;
+    const reason = correlation.reason === null ? "" : localizeStageNames(correlation.reason);
+    return <p>關聯成功率：尚無（{reason}）</p>;
   }
   const { success_rate: rate, matched, evaluated, unmatched, levels, events } = correlation;
   return (
@@ -191,13 +194,17 @@ export function QualityReportSection({ batchId, revision }: QualityReportSection
   return (
     <section className="pipeline-section" aria-label="資料品質報告" tabIndex={-1}>
       <h3>資料品質報告</h3>
-      {loading && <p role="status">品質報告載入中…</p>}
+      <LoadingStatus loading={loading} text="品質報告載入中…" />
       {error !== null &&
         (error.code === "stage_prerequisite" ? (
           // 尚未跑完所需階段是正常狀態，以引導文字呈現而非錯誤警示；重試無濟於事，故不提供
-          <p>尚無法產生品質報告：{error.message}</p>
+          <p>尚無法產生品質報告：{localizeStageNames(error.message)}</p>
         ) : (
-          <SectionError subject="品質報告" message={error.message} onRetry={reload} />
+          <SectionError
+            subject="品質報告"
+            message={localizeStageNames(error.message)}
+            onRetry={reload}
+          />
         ))}
       {data !== null && <ReportBody report={data} />}
     </section>

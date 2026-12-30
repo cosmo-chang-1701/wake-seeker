@@ -5,6 +5,7 @@ import type { ItemList } from "../api/types";
 import { useApiData, type ApiData } from "../api/useApiData";
 import { EventDetailPanel } from "../components/events/EventDetailPanel";
 import { DETECTION_LIMIT, EVENT_LIMIT } from "../components/map/config";
+import { DetectionTable } from "../components/map/DetectionTable";
 import { hasPosition } from "../components/map/eventLayers";
 import { MapLegend } from "../components/map/MapLegend";
 import {
@@ -16,7 +17,7 @@ import { useDispositionChanges } from "../dispositions";
 
 const LAYER_LABELS: Record<keyof LayerVisibility, string> = {
   vessels: "船舶",
-  track: "航跡",
+  track: "軌跡",
   detections: "RF 偵測",
   events: "事件",
 };
@@ -24,20 +25,35 @@ const LAYER_LABELS: Record<keyof LayerVisibility, string> = {
 interface SourceStatusProps {
   label: string;
   source: ApiData<unknown>;
+  /** 畫面上是否仍留有先前載入的資料 */
+  stale: boolean;
 }
 
-function SourceError({ label, source }: SourceStatusProps) {
+function SourceError({ label, source, stale }: SourceStatusProps) {
   if (source.error === null) {
     return null;
   }
   return (
     <p role="alert">
-      無法載入{label}：{source.error.message}{" "}
-      <button type="button" onClick={source.reload} disabled={source.loading}>
+      無法載入{label}：{source.error.message}
+      {stale && <span> 以下為上次成功載入的資料。</span>}{" "}
+      <button
+        type="button"
+        onClick={(event) => {
+          // 按鈕隨即消失，先把焦點移到地圖欄（須可聚焦）才不會落到 body
+          event.currentTarget.closest<HTMLElement>(".map-main")?.focus();
+          source.reload();
+        }}
+      >
         重試{label}
       </button>
     </p>
   );
+}
+
+/** 空清單在地圖上沒有任何東西，不算留有舊資料 */
+function hasItems(list: ItemList<unknown> | null): boolean {
+  return list !== null && list.items.length > 0;
 }
 
 /** 僅適用於超量時保留最新資料的來源 */
@@ -132,15 +148,19 @@ export function MapPage() {
       </fieldset>
 
       <div className="map-layout">
-        <div className="map-main">
+        <div className="map-main" role="group" aria-label="地圖與資料狀態" tabIndex={-1}>
           <p role="status">{loading && "地圖資料載入中…"}</p>
-          <SourceError label="船舶" source={vessels} />
-          <SourceError label="RF 偵測" source={detections} />
-          <SourceError label="事件" source={events} />
-          <SourceError label="航跡" source={track} />
+          <SourceError label="船舶" source={vessels} stale={hasItems(vessels.data)} />
+          <SourceError label="RF 偵測" source={detections} stale={hasItems(detections.data)} />
+          <SourceError label="事件" source={events} stale={hasItems(events.data)} />
+          <SourceError
+            label="軌跡"
+            source={track}
+            stale={(track.data?.points.length ?? 0) > 0}
+          />
           {empty && <p>目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。</p>}
           {vesselTruncation(vessels.data)}
-          {track.data && truncation("航跡", track.data.points.length, track.data.total)}
+          {track.data && truncation("軌跡", track.data.points.length, track.data.total)}
           {listTruncation("RF 偵測", detections.data)}
           {listTruncation("事件", events.data)}
           {unpositioned > 0 && (
@@ -149,12 +169,12 @@ export function MapPage() {
             </p>
           )}
           {mmsi === null ? (
-            <p>選取船舶即可顯示航跡。</p>
+            <p>選取船舶即可顯示軌跡。</p>
           ) : (
             <p>
               已選取船舶 {mmsi}
-              {track.loading && "，航跡載入中…"}
-              {track.data?.points.length === 0 && "，沒有可顯示的航跡點。"}{" "}
+              {track.loading && "，軌跡載入中…"}
+              {track.data?.points.length === 0 && "，沒有可顯示的軌跡點。"}{" "}
               <button
                 type="button"
                 onClick={() => {
@@ -163,7 +183,7 @@ export function MapPage() {
                   setMmsi(null);
                 }}
               >
-                清除航跡
+                清除軌跡
               </button>
             </p>
           )}
@@ -181,6 +201,7 @@ export function MapPage() {
             onSelectEvent={(selected) => setSelection({ eventId: selected })}
           />
           <MapLegend />
+          <DetectionTable detections={detections.data?.items ?? NONE} />
         </div>
         {eventId !== null && (
           <div

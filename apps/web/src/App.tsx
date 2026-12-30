@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { OperatorRole } from "./api/types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -25,6 +25,8 @@ const NAV_ITEMS: { page: Page; label: string }[] = [
   { page: "pipeline", label: "資料管線" },
   { page: "system", label: "系統狀態" },
 ];
+
+const TITLE_SUFFIX = "Harbor Signal Platform（合成資料）";
 
 interface Route {
   page: Page;
@@ -68,7 +70,7 @@ function RoleSelect() {
   const { role, setRole } = useRole();
   return (
     <label className="role-select">
-      操作角色（demo）
+      操作角色（示範）
       <select
         value={role}
         onChange={(event) => {
@@ -96,6 +98,11 @@ function Workbench() {
   const [openRequests, setOpenRequests] = useState(0);
   const countOpenRequest = useCallback(() => setOpenRequests((previous) => previous + 1), []);
   useOpenEventRequest(countOpenRequest);
+
+  const pageLabel = NAV_ITEMS.find((item) => item.page === route.page)?.label ?? "";
+  useEffect(() => {
+    document.title = `${pageLabel}｜${TITLE_SUFFIX}`;
+  }, [pageLabel]);
 
   return (
     <>

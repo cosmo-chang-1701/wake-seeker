@@ -1,8 +1,14 @@
 import { fetchPipelineRuns } from "../../api/client";
 import type { RunRecord } from "../../api/types";
 import { useApiData } from "../../api/useApiData";
-import { formatTime, STAGE_LABELS, STAGE_STATE_LABELS } from "../../labels";
+import {
+  formatTime,
+  localizeStageNames,
+  STAGE_LABELS,
+  STAGE_STATE_LABELS,
+} from "../../labels";
 import { formatDuration } from "./format";
+import { LoadingStatus } from "../LoadingStatus";
 import { SectionError } from "./SectionError";
 
 const RUN_LIMIT = 10;
@@ -20,7 +26,7 @@ function RunRow({ run }: { run: RunRecord }) {
           ? "無"
           : errors.map((stage) => (
               <div key={stage.stage}>
-                {STAGE_LABELS[stage.stage]}：{stage.error}
+                {STAGE_LABELS[stage.stage]}：{localizeStageNames(stage.error ?? "")}
               </div>
             ))}
       </td>
@@ -40,7 +46,7 @@ export function RunHistorySection({ batchId, revision }: RunHistorySectionProps)
   return (
     <section className="pipeline-section" aria-label="執行紀錄" tabIndex={-1}>
       <h3>執行紀錄</h3>
-      {loading && <p role="status">執行紀錄載入中…</p>}
+      <LoadingStatus loading={loading} text="執行紀錄載入中…" />
       {error !== null && (
         <SectionError subject="執行紀錄" message={error.message} onRetry={reload} />
       )}

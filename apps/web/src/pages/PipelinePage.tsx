@@ -12,17 +12,19 @@ import {
   type RunningState,
   type RunOutcome,
 } from "../components/pipeline/StageSection";
+import { localizeStageNames } from "../labels";
 import "../components/pipeline/pipeline.css";
 
 function failureText(cause: unknown): string {
   if (!(cause instanceof ApiError)) {
     return "執行失敗：發生未預期的錯誤。";
   }
+  const message = localizeStageNames(cause.message);
   // 結果不明時伺服器可能仍在執行
   if (isResultUnknown(cause)) {
-    return `無法確認是否執行完成：${cause.message}請查看執行紀錄後再決定是否重跑。`;
+    return `無法確認是否執行完成：${message}請查看執行紀錄後再決定是否重跑。`;
   }
-  return `執行失敗：${cause.message}`;
+  return `執行失敗：${message}`;
 }
 
 export function PipelinePage() {

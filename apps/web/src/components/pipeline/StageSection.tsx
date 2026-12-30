@@ -42,11 +42,17 @@ interface StageSectionProps {
 
 export function StageSection({ batchId, batch, running, outcome, onRun }: StageSectionProps) {
   const busy = running !== null;
+  // 按鈕以 aria-disabled 取代 disabled，執行期間鍵盤焦點才不會遺失；須自行擋下點擊
+  function start(stage?: ProcessingStage) {
+    if (!busy) {
+      onRun(batchId, stage);
+    }
+  }
   return (
     <section className="pipeline-section">
       <h3>各階段狀態</h3>
       <p>批次 {batchId}</p>
-      <button type="button" disabled={busy} onClick={() => onRun(batchId)}>
+      <button type="button" aria-disabled={busy} onClick={() => start()}>
         執行完整管線
       </button>
       {/* live region 必須先存在於畫面，之後填入的訊息才會被讀出 */}
@@ -96,8 +102,8 @@ export function StageSection({ batchId, batch, running, outcome, onRun }: StageS
                       <button
                         type="button"
                         aria-label={`重跑此階段：${STAGE_LABELS[stage]}`}
-                        disabled={busy}
-                        onClick={() => onRun(batchId, stage)}
+                        aria-disabled={busy}
+                        onClick={() => start(stage)}
                       >
                         重跑此階段
                       </button>

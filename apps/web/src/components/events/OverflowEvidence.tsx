@@ -3,7 +3,6 @@
 import {
   memo,
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -50,7 +49,9 @@ function useFollowUp<T>(source: object, empty: T, paused = false) {
   }
   const inFlight = useRef<AbortController | null>(null);
 
-  useEffect(
+  // 用 layout effect 讓清除在 commit 內完成：passive effect 排在 commit 之後，
+  // 期間的點擊所發出的新請求會被舊版的清除函式取消
+  useLayoutEffect(
     () => () => {
       if (inFlight.current !== null) {
         inFlight.current.abort();

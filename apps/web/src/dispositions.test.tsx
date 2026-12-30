@@ -59,6 +59,13 @@ function startServer() {
         statuses[eventId] = request.status;
         resolve(json({}, 201));
       }),
+    /** 事件已由他處改為 status，本次處置回覆衝突 */
+    conflict: (status: EventStatus, index = 0) =>
+      act(async () => {
+        const { eventId, resolve } = held[index];
+        statuses[eventId] = status;
+        resolve(json({ error: { code: "event_status_conflict", message: "conflict" } }, 409));
+      }),
     fail: (index = 0) =>
       act(async () => held[index].resolve(json({ error: { code: "x", message: "寫入失敗" } }, 500))),
     timeout: (index = 0) =>
@@ -132,6 +139,7 @@ const closePanel = () => fireEvent.click(screen.getByRole("button", { name: "關
 const submitButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^送出/ });
 const note = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: /備註/ });
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+const ariaDisabled = (element: Element) => element.getAttribute("aria-disabled");
 const noticeRegion = () => screen.getByRole("status", { name: "處置結果通知" });
 /** 重新整理或離開頁面時瀏覽器是否會先詢問 */
 function warnsOnUnload() {
@@ -204,9 +212,10 @@ describe("表單不在畫面上時的處置結果", () => {
     expect(within(notice).getByRole("link").getAttribute("href")).toBe(`#/events/${A}`);
     expect(within(panel()).queryByText(text)).toBeNull();
     expect(note().value).toBe("B 的備註");
-    expect(note().disabled).toBe(false);
+    expect(ariaDisabled(note())).toBe("false");
+    expect(note().readOnly).toBe(false);
     expect(radio("已確認").checked).toBe(true);
-    expect(submitButton().disabled).toBe(false);
+    expect(ariaDisabled(submitButton())).toBe("false");
     expect(server.detailCounts[B]).toBe(detailCount);
     expect(server.listCount).toBe(listCount + reloads);
   });
@@ -377,11 +386,16 @@ describe("送出中重新開啟事件", () => {
     const server = await reopenA();
     await formReady(A);
 
-    expect(submitButton().disabled).toBe(true);
-    expect(note().disabled).toBe(true);
+    expect(ariaDisabled(submitButton())).toBe("true");
+    expect(ariaDisabled(note())).toBe("true");
+    expect(note().readOnly).toBe(true);
     expect(note().value).toBe("A 的備註");
     expect(radio("誤報").checked).toBe(true);
-    expect(radio("誤報").closest("fieldset")?.disabled).toBe(true);
+    expect(ariaDisabled(radio("誤報"))).toBe("true");
+    fireEvent.click(radio("已確認"));
+    expect(radio("已確認").checked).toBe(false);
+    expect(radio("誤報").checked).toBe(true);
+    fireEvent.click(submitButton());
     fireEvent.submit(submitButton().closest("form") as HTMLFormElement);
     expect(server.posted).toHaveLength(1);
   });
@@ -395,13 +409,15 @@ describe("送出中重新開啟事件", () => {
     await server.timeout();
 
     expect(server.detailCounts[A]).toBe(detailCount + 1);
-    expect(note().disabled).toBe(true);
-    expect(submitButton().disabled).toBe(true);
+    expect(note().readOnly).toBe(true);
+    expect(ariaDisabled(submitButton())).toBe("true");
+    fireEvent.click(submitButton());
+    expect(server.posted).toHaveLength(1);
     await server.releaseDetails();
     expect(within(panel()).getByText(/無法確認處置是否已寫入.*輸入已保留/)).toBeDefined();
-    expect(note().disabled).toBe(false);
+    expect(note().readOnly).toBe(false);
     expect(note().value).toBe("A 的備註");
-    expect(submitButton().disabled).toBe(false);
+    expect(ariaDisabled(submitButton())).toBe("false");
     expect(noticeLinks()).toHaveLength(0);
   });
 
@@ -424,10 +440,13 @@ describe("送出中重新開啟事件", () => {
 
     await server.fail();
 
-    expect(note().disabled).toBe(true);
+    expect(note().readOnly).toBe(true);
+    expect(ariaDisabled(submitButton())).toBe("true");
+    fireEvent.click(submitButton());
+    expect(server.posted).toHaveLength(1);
     await server.releaseDetails();
     expect(within(panel()).getByText(/處置送出失敗：寫入失敗/)).toBeDefined();
-    expect(note().disabled).toBe(false);
+    expect(note().readOnly).toBe(false);
   });
 
   it("重新載入失敗時維持停用，重試成功後才開放", async () => {
@@ -438,12 +457,14 @@ describe("送出中重新開啟事件", () => {
     await server.timeout();
 
     expect(await within(panel()).findByText(/明細暫停/)).toBeDefined();
-    expect(note().disabled).toBe(true);
-    expect(submitButton().disabled).toBe(true);
+    expect(note().readOnly).toBe(true);
+    expect(ariaDisabled(submitButton())).toBe("true");
+    fireEvent.click(submitButton());
+    expect(server.posted).toHaveLength(1);
     server.failDetails = false;
     fireEvent.click(within(panel()).getByRole("button", { name: "重試" }));
-    await waitFor(() => expect(note().disabled).toBe(false));
-    expect(submitButton().disabled).toBe(false);
+    await waitFor(() => expect(note().readOnly).toBe(false));
+    expect(ariaDisabled(submitButton())).toBe("false");
   });
 
   it("明細尚未載入完結果就到達時，表單載入後顯示最新狀態與結果", async () => {
@@ -578,5 +599,122 @@ describe("送出中的保護", () => {
     act(() => screen.getByRole("button", { name: "連送" }).click());
 
     expect(server.posted).toHaveLength(1);
+  });
+});
+
+describe("送出中的鍵盤焦點", () => {
+  it.each([
+    ["送出按鈕", submitButton],
+    ["處置結果選項", () => radio("誤報")],
+    ["備註", note],
+  ] as const)("%s在送出、重新載入到完成之間保有焦點", async (_name, control) => {
+    const server = startServer();
+    renderAt(`#/events/${A}`);
+    await formReady(A);
+    fireEvent.click(radio("誤報"));
+    fireEvent.change(note(), { target: { value: "備註" } });
+    const element: HTMLElement = control();
+    const form = element.closest("form") as HTMLFormElement;
+    element.focus();
+    const expectState = (blocked: "true" | "false") => {
+      expect(control()).toBe(element);
+      expect(document.activeElement).toBe(element);
+      // 停用的元素在瀏覽器會失去焦點，jsdom 不會模擬，須直接檢查
+      expect(element.matches(":disabled")).toBe(false);
+      expect(ariaDisabled(element)).toBe(blocked);
+    };
+    const tryAgain = () => {
+      fireEvent.click(submitButton());
+      fireEvent.submit(form);
+      fireEvent.click(radio("已確認"));
+      expect(server.posted).toHaveLength(1);
+      expect(radio("誤報").checked).toBe(true);
+    };
+    server.holdDetails = true;
+
+    fireEvent.submit(form);
+    expectState("true");
+    tryAgain();
+
+    // 結果不明會重新載入明細，完成前仍不可送出
+    await server.timeout();
+    expectState("true");
+    tryAgain();
+
+    await server.releaseDetails();
+    await waitFor(() => expectState("false"));
+  });
+});
+
+describe("消失的控制項", () => {
+  async function submitFocused(control: () => HTMLElement) {
+    const server = startServer();
+    renderAt(`#/events/${A}`);
+    await formReady(A);
+    fireEvent.click(radio("誤報"));
+    const element = control();
+    element.focus();
+    fireEvent.submit(element.closest("form") as HTMLFormElement);
+    return { server, element };
+  }
+
+  it.each(["成功", "衝突"])("處置%s後焦點所在的選項移除時，焦點移到事件明細", async (result) => {
+    const { server, element } = await submitFocused(() => radio("誤報"));
+
+    await (result === "成功" ? server.succeed() : server.conflict("false_positive"));
+
+    await waitFor(() => expect(element.isConnected).toBe(false));
+    expect(document.activeElement).toBe(panel());
+  });
+
+  it.each([
+    ["送出按鈕", submitButton],
+    ["備註", note],
+  ] as const)("處置成功後焦點留在%s", async (_name, control) => {
+    const { server, element } = await submitFocused(control);
+
+    await server.succeed();
+
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "誤報" })).toBeNull());
+    expect(document.activeElement).toBe(element);
+  });
+
+  it("明細的「重試」消失後焦點留在事件明細", async () => {
+    const server = startServer();
+    server.failDetails = true;
+    renderAt(`#/events/${A}`);
+    const retry = await screen.findByRole("button", { name: "重試" });
+    server.failDetails = false;
+    server.holdDetails = true;
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    expect(retry.isConnected).toBe(false);
+    expect(document.activeElement).toBe(panel());
+    await server.releaseDetails();
+    await formReady(A);
+    expect(document.activeElement).toBe(panel());
+  });
+});
+
+describe("切換事件時的狀態列", () => {
+  it("新明細的狀態列先以空白插入，之後才填入文字", async () => {
+    const server = startServer();
+    renderAt(`#/events/${A}`);
+    await formReady(A);
+    server.holdDetails = true;
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(panel(), { childList: true, subtree: true });
+
+    openEvent(B);
+
+    const status = await within(panel()).findByText("事件明細載入中…");
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    // 帶著文字一起插入的區塊，不會有「對該區塊新增子節點」的紀錄
+    expect(records.some((item) => item.target === status && item.addedNodes.length > 0)).toBe(true);
+    await server.releaseDetails();
   });
 });

@@ -27,3 +27,10 @@ export const DETECTION_STATES: Record<DetectionState, DetectionStyle> = {
 export function detectionState(status: Detection["correlation_status"]): DetectionState {
   return status ?? "pending";
 }
+
+/** 地圖提示框與表格共用，兩處的說法才會一致 */
+export function correlationResult({ correlation_status, mmsi }: Detection): string {
+  const state = detectionState(correlation_status);
+  const { label } = DETECTION_STATES[state];
+  return state === "matched" ? `${label} MMSI ${mmsi ?? "不明"}` : label;
+}

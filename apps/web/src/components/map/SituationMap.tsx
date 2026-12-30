@@ -19,7 +19,7 @@ import {
   TILE_TIMEOUT_MS,
   TILE_URL,
 } from "./config";
-import { detectionState, DETECTION_STATES } from "./detectionStates";
+import { correlationResult, detectionState, DETECTION_STATES } from "./detectionStates";
 import { describeEvents, hasPosition } from "./eventLayers";
 import { addCoordinateGrid } from "./gridLayer";
 import { onActivate, shapeIcon, textElement } from "./leafletElements";
@@ -191,7 +191,14 @@ export function SituationMap({
       return;
     }
     // 上限設在地圖本身：改用格線後沒有圖磚圖層可限制縮放
-    const map = L.map(container, { maxZoom: MAP_MAX_ZOOM }).setView(INITIAL_VIEW.center, INITIAL_VIEW.zoom);
+    const map = L.map(container, { maxZoom: MAP_MAX_ZOOM, zoomControl: false }).setView(
+      INITIAL_VIEW.center,
+      INITIAL_VIEW.zoom,
+    );
+    // 預設縮放按鈕的名稱是英文，須自行建立才能指定中文
+    L.control.zoom({ zoomInTitle: "放大", zoomOutTitle: "縮小" }).addTo(map);
+    // 掛在地圖而非圖磚圖層上，改用離線格線後仍保留
+    map.attributionControl.addAttribution("船舶、偵測與事件為合成資料");
     setOffline(false);
     const removeBaseMap = addBaseMap(map, () => setOffline(true));
     // Leaflet 只追蹤視窗縮放；開啟事件明細造成的容器寬度變化需另外通知
@@ -247,7 +254,7 @@ export function SituationMap({
           `RF 偵測 ${detection.detection_id}`,
           `感測站 ${detection.station_id}`,
           formatTime(detection.event_time),
-          state === "matched" ? `${style.label} MMSI ${detection.mmsi ?? "不明"}` : style.label,
+          correlationResult(detection),
           ...(detection.fingerprint_id === null ? [] : [`指紋 ${detection.fingerprint_id}`]),
         ].join("，");
         L.circleMarker([detection.lat, detection.lon], {
