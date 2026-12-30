@@ -81,20 +81,26 @@ export function PipelinePage() {
   }
 
   return (
-    <section>
-      <h2>資料管線</h2>
-      {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-      <button type="button" onClick={reload}>
-        重新載入
-      </button>
+    <section className="pipeline-page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h2>資料管線</h2>
+        </div>
+        <div className="page-actions">
+          {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+          <button type="button" onClick={reload}>
+            重新載入
+          </button>
+        </div>
+      </div>
       {/* 常駐的 live region：已有資料或清單為空時重新載入，也看得到、讀得到進行中 */}
       <p role="status">{batches.loading && "批次清單載入中…"}</p>
       {batches.error !== null && <p role="alert">無法載入批次清單：{batches.error.message}</p>}
       {batches.error !== null && batches.data !== null && (
-        <p>以下批次清單與各階段狀態是前次載入的內容，可能已過時。</p>
+        <p className="empty-note">以下批次清單與各階段狀態是前次載入的內容，可能已過時。</p>
       )}
       {batches.data !== null && activeId === undefined && (
-        <p>
+        <p className="empty-note">
           目前沒有任何批次。執行 <code>docker compose up</code>{" "}
           會自動載入示範資料；若未出現，請查看 <code>docker compose logs demo-data</code>
           。手動匯入方式請參閱 README。

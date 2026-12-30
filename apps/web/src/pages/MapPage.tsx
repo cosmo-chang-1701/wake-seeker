@@ -128,65 +128,77 @@ export function MapPage() {
   const unpositioned = events.data?.items.filter((event) => !hasPosition(event)).length ?? 0;
 
   return (
-    <section>
-      <h2>態勢地圖</h2>
-      <fieldset className="map-layers">
-        <legend>圖層</legend>
-        {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
-          <label key={layer}>
-            <input
-              type="checkbox"
-              checked={visibility[layer]}
-              onChange={(event) => {
-                const { checked } = event.target;
-                setVisibility((previous) => ({ ...previous, [layer]: checked }));
-              }}
-            />
-            {LAYER_LABELS[layer]}
-          </label>
-        ))}
-      </fieldset>
+    <section className="map-page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h2>態勢地圖</h2>
+        </div>
+        <fieldset className="map-layers">
+          <legend>圖層</legend>
+          {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
+            <label key={layer} className="map-layer-toggle">
+              <input
+                type="checkbox"
+                checked={visibility[layer]}
+                onChange={(event) => {
+                  const { checked } = event.target;
+                  setVisibility((previous) => ({ ...previous, [layer]: checked }));
+                }}
+              />
+              {LAYER_LABELS[layer]}
+            </label>
+          ))}
+        </fieldset>
+      </div>
 
       <div className="map-layout">
         <div className="map-main" role="group" aria-label="地圖與資料狀態" tabIndex={-1}>
-          <p role="status">{loading && "地圖資料載入中…"}</p>
-          <SourceError label="船舶" source={vessels} stale={hasItems(vessels.data)} />
-          <SourceError label="RF 偵測" source={detections} stale={hasItems(detections.data)} />
-          <SourceError label="事件" source={events} stale={hasItems(events.data)} />
-          <SourceError
-            label="軌跡"
-            source={track}
-            stale={(track.data?.points.length ?? 0) > 0}
-          />
-          {empty && <p>目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。</p>}
-          {vesselTruncation(vessels.data)}
-          {track.data && truncation("軌跡", track.data.points.length, track.data.total)}
-          {listTruncation("RF 偵測", detections.data)}
-          {listTruncation("事件", events.data)}
-          {unpositioned > 0 && (
-            <p>
-              {unpositioned} 筆事件沒有位置，未顯示在地圖上；請至<a href="#/events">事件清單</a>查看。
-            </p>
-          )}
-          {mmsi === null ? (
-            <p>選取船舶即可顯示軌跡。</p>
-          ) : (
-            <p>
-              已選取船舶 {mmsi}
-              {track.loading && "，軌跡載入中…"}
-              {track.data?.points.length === 0 && "，沒有可顯示的軌跡點。"}{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  // 按鈕隨即消失，先移走焦點才不會落到 body
-                  mapRef.current?.focusVessel(mmsi);
-                  setMmsi(null);
-                }}
-              >
-                清除軌跡
-              </button>
-            </p>
-          )}
+          <div className="map-status-bar">
+            <p role="status">{loading && "地圖資料載入中…"}</p>
+            <SourceError label="船舶" source={vessels} stale={hasItems(vessels.data)} />
+            <SourceError label="RF 偵測" source={detections} stale={hasItems(detections.data)} />
+            <SourceError label="事件" source={events} stale={hasItems(events.data)} />
+            <SourceError
+              label="軌跡"
+              source={track}
+              stale={(track.data?.points.length ?? 0) > 0}
+            />
+            {empty && (
+              <p className="empty-note">
+                目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。
+              </p>
+            )}
+            <div className="map-meta-row">
+              {vesselTruncation(vessels.data)}
+              {track.data && truncation("軌跡", track.data.points.length, track.data.total)}
+              {listTruncation("RF 偵測", detections.data)}
+              {listTruncation("事件", events.data)}
+              {unpositioned > 0 && (
+                <p>
+                  {unpositioned} 筆事件沒有位置，未顯示在地圖上；請至<a href="#/events">事件清單</a>查看。
+                </p>
+              )}
+              {mmsi === null ? (
+                <p className="map-track-hint">選取船舶即可顯示軌跡。</p>
+              ) : (
+                <p className="map-track-active">
+                  已選取船舶 <strong>{mmsi}</strong>
+                  {track.loading && "，軌跡載入中…"}
+                  {track.data?.points.length === 0 && "，沒有可顯示的軌跡點。"}{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // 按鈕隨即消失，先移走焦點才不會落到 body
+                      mapRef.current?.focusVessel(mmsi);
+                      setMmsi(null);
+                    }}
+                  >
+                    清除軌跡
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
           <SituationMap
             ref={mapRef}
             vessels={vessels.data?.items ?? NONE}
@@ -200,8 +212,10 @@ export function MapPage() {
             onSelectVessel={setMmsi}
             onSelectEvent={(selected) => setSelection({ eventId: selected })}
           />
-          <MapLegend />
-          <DetectionTable detections={detections.data?.items ?? NONE} />
+          <div className="map-footer surface-card">
+            <MapLegend />
+            <DetectionTable detections={detections.data?.items ?? NONE} />
+          </div>
         </div>
         {eventId !== null && (
           <div

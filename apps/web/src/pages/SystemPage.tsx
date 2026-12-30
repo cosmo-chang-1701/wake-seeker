@@ -29,12 +29,18 @@ export function SystemPage() {
   const sources = [stations, models, batches, evaluation];
 
   return (
-    <section>
-      <h2>系統狀態</h2>
-      {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-      <button type="button" onClick={() => sources.forEach((source) => source.reload())}>
-        重新載入
-      </button>
+    <section className="system-page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h2>系統狀態</h2>
+        </div>
+        <div className="page-actions">
+          {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+          <button type="button" onClick={() => sources.forEach((source) => source.reload())}>
+            重新載入
+          </button>
+        </div>
+      </div>
       <StationSection stations={stations} />
       <ModelSection models={models} />
       <EvaluationSection

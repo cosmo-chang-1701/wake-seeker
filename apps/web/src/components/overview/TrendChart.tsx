@@ -32,7 +32,7 @@ export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
       <ul className="trend-legend" aria-label="圖例">
         {types.map((type) => (
           <li key={type}>
-            <span style={{ background: TYPE_COLORS[type] }} aria-hidden="true" />
+            <span className={`trend-swatch trend-swatch-${type}`} aria-hidden="true" />
             {EVENT_TYPE_LABELS[type]}
           </li>
         ))}

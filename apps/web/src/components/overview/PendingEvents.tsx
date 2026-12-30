@@ -3,17 +3,17 @@ import { EVENT_TYPE_LABELS, formatTime } from "../../labels";
 
 export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
   if (events.items.length === 0) {
-    return <p>目前沒有待確認事件。</p>;
+    return <p className="empty-note">目前沒有待確認事件。</p>;
   }
   return (
     <>
       {events.total > events.items.length && (
-        <p>
+        <p className="overview-pending-meta">
           顯示 {events.items.length} 筆，共 {events.total} 筆
         </p>
       )}
       <div className="table-scroll">
-        <table className="data-table" aria-label="待處理事件">
+        <table className="data-table pending-table" aria-label="待處理事件">
           <thead>
             <tr>
               <th scope="col">類型</th>
@@ -25,11 +25,12 @@ export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
           <tbody>
             {events.items.map((event) => (
               <tr key={event.event_id}>
-                <td>{EVENT_TYPE_LABELS[event.event_type]}</td>
-                <td>{formatTime(event.started_at)}</td>
-                <td>{event.mmsi ?? event.station_id ?? "無"}</td>
-                <td>
+                <td className="pending-type">{EVENT_TYPE_LABELS[event.event_type]}</td>
+                <td className="pending-time">{formatTime(event.started_at)}</td>
+                <td className="pending-subject">{event.mmsi ?? event.station_id ?? "無"}</td>
+                <td className="pending-action">
                   <a
+                    className="table-action-link"
                     href={`#/events/${event.event_id}`}
                     aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
                   >

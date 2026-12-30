@@ -107,8 +107,12 @@ export function DispositionForm({
               onChange={(event) => onNoteChange(event.target.value)}
             />
           </label>
-          <p>將以{ROLE_LABELS[role]}身分記錄（示範角色）</p>
-          <button type="submit" aria-disabled={selected === null || disabled}>
+          <p className="event-disposition-role">將以{ROLE_LABELS[role]}身分記錄（示範角色）</p>
+          <button
+            type="submit"
+            className="button-primary"
+            aria-disabled={selected === null || disabled}
+          >
             {sending ? "送出中…" : "送出處置"}
           </button>
         </form>
