@@ -39,7 +39,8 @@ x-api-environment: &api-environment
 services:
   db:
     <<: *hardening
-    image: postgres:17-alpine
+    # 版本標籤供辨識、digest 固定內容；須與 .github/workflows/ci.yml 的 postgres 引用完全相同
+    image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     user: postgres
     mem_limit: 1g
     pids_limit: 200
