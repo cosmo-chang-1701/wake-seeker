@@ -9,11 +9,11 @@ const SOURCE_LABELS: Record<RecordTrace["source"], string> = {
 
 export function RecordTraceView({ title, trace }: { title: string; trace: RecordTrace }) {
   return (
-    <details className="event-trace">
+    <details className="mt-2.5">
       <summary>
         {title}：{trace.raw_id}
       </summary>
-      <dl className="event-facts">
+      <dl className="dossier-facts mt-1.5">
         <dt>raw_id</dt>
         <dd>{trace.raw_id}</dd>
         <dt>批次</dt>
@@ -40,13 +40,17 @@ export function RecordTraceView({ title, trace }: { title: string; trace: Record
         <dd>{trace.content_hash}</dd>
       </dl>
       {/* 原文一律以文字節點呈現，訊息內容不得被當成標記解讀 */}
-      <details>
+      <details className="mt-2">
         <summary>正規化欄位</summary>
-        <pre>{trace.normalized_json}</pre>
+        <pre className="mt-1.5 rounded-[var(--radius-control)] border border-rule bg-hull-wash px-3 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {trace.normalized_json}
+        </pre>
       </details>
-      <details>
+      <details className="mt-2">
         <summary>原始訊息原文</summary>
-        <pre>{trace.raw_payload}</pre>
+        <pre className="mt-1.5 rounded-[var(--radius-control)] border border-rule bg-hull-wash px-3 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {trace.raw_payload}
+        </pre>
       </details>
     </details>
   );

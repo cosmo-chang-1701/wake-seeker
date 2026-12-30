@@ -69,9 +69,10 @@ function isOperatorRole(value: string): value is OperatorRole {
 function RoleSelect() {
   const { role, setRole } = useRole();
   return (
-    <label className="role-select">
-      <span className="role-select-label">操作角色（示範）</span>
+    <label className="flex items-center gap-2 whitespace-nowrap text-xs text-[#c7d7e3] lg:flex-col lg:items-stretch lg:gap-1.5">
+      <span className="font-medium">操作角色（示範）</span>
       <select
+        className="cursor-pointer rounded-[var(--radius-control)] border border-[#32546e] bg-beacon px-2.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-[#62b5e5] focus-visible:outline-[#7cc6f2]"
         value={role}
         onChange={(event) => {
           if (isOperatorRole(event.target.value)) {
@@ -92,9 +93,9 @@ function RoleSelect() {
 function BrandMark() {
   return (
     <svg
-      className="brand-mark"
-      width="20"
-      height="20"
+      className="block shrink-0 text-[#cfe0eb]"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
@@ -102,7 +103,7 @@ function BrandMark() {
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" opacity="0.45" />
       <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.75" opacity="0.85" />
       <line x1="12" y1="12" x2="18.5" y2="5.5" stroke="#5FB3E4" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="12" cy="12" r="1.75" fill="#F5D78E" />
+      <circle cx="12" cy="12" r="1.75" fill="#F4D58D" />
     </svg>
   );
 }
@@ -123,40 +124,69 @@ function Workbench() {
   }, [pageLabel]);
 
   return (
-    <>
-      <header className="app-header">
-        <div className="app-header-inner">
-          <div className="app-brand">
-            <BrandMark />
-            <h1>Harbor Signal Platform</h1>
+    <div className="flex min-h-screen flex-col bg-tidewater lg:flex-row">
+      {/* 桌面版為左側深海藍指揮軌，行動版收合為精簡頂列 */}
+      <header className="sticky top-0 z-20 border-b border-sounding-deep bg-sounding text-ink-inverse lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-56 lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 lg:h-full lg:flex-col lg:flex-nowrap lg:items-stretch lg:justify-start lg:gap-0 lg:px-0 lg:py-5">
+          <div className="flex shrink-0 items-center gap-2.5 lg:flex-col lg:items-start lg:gap-3 lg:px-5 lg:pb-5 lg:border-b lg:border-white/10">
+            <div className="flex items-center gap-2.5">
+              <BrandMark />
+              <h1 className="m-0 whitespace-nowrap text-[1.0625rem] leading-tight font-bold tracking-[-0.015em] text-ink-inverse lg:whitespace-normal">
+                Harbor Signal Platform
+              </h1>
+            </div>
             {/* 規格要求清楚標示資料來源，避免被誤認為真實海事資訊 */}
-            <strong className="synthetic-badge">合成資料</strong>
+            <strong className="inline-flex items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-synthetic-border bg-synthetic-bg px-2 py-0.5 text-xs leading-snug font-bold text-synthetic-ink">
+              合成資料
+            </strong>
           </div>
-          <nav aria-label="主要頁面">
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.page}
-                href={`#/${item.page}`}
-                aria-current={route.page === item.page ? "page" : undefined}
-              >
-                {item.label}
-              </a>
-            ))}
+
+          <nav
+            aria-label="主要頁面"
+            className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-white/12 pt-2 lg:order-none lg:mt-4 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-visible lg:border-t-0 lg:px-2.5 lg:pt-0"
+          >
+            {NAV_ITEMS.map((item) => {
+              const active = route.page === item.page;
+              return (
+                <a
+                  key={item.page}
+                  href={`#/${item.page}`}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    active
+                      ? "relative inline-flex shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] border-b-2 border-[#5fb3e4] bg-white/10 px-3 py-1.5 text-[0.9375rem] font-bold text-white no-underline transition-colors hover:text-white focus-visible:outline-[#7cc6f2] lg:rounded-l-[var(--radius-badge)] lg:rounded-r-[var(--radius-control)] lg:border-b-0 lg:border-l-[3px] lg:border-[#5fb3e4] lg:px-3.5 lg:py-2"
+                      : "relative inline-flex shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] border-b-2 border-transparent px-3 py-1.5 text-[0.9375rem] font-medium text-[#c8d8e4] no-underline transition-colors hover:bg-beacon/65 hover:text-white focus-visible:outline-[#7cc6f2] lg:rounded-l-[var(--radius-badge)] lg:rounded-r-[var(--radius-control)] lg:border-b-0 lg:border-l-[3px] lg:border-transparent lg:px-3.5 lg:py-2"
+                  }
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
-          <RoleSelect />
+
+          <div className="lg:mt-auto lg:border-t lg:border-white/12 lg:px-5 lg:pt-4">
+            <RoleSelect />
+          </div>
         </div>
       </header>
-      <main ref={mainRef} className="app-main" tabIndex={-1}>
-        {/* 邊界只包住頁面，出錯時導覽、合成資料標示與處置通知仍可使用 */}
-        <ErrorBoundary
-          resetKey={`${route.page}/${route.eventId ?? ""}/${openRequests}`}
-          fallbackRef={mainRef}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main
+          ref={mainRef}
+          className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-5 pb-10 focus:outline-none sm:px-6 lg:px-8 lg:pt-6"
+          tabIndex={-1}
         >
-          <CurrentPage {...route} />
-        </ErrorBoundary>
-      </main>
-      <DispositionNotices fallbackRef={mainRef} />
-    </>
+          {/* 邊界只包住頁面，出錯時導覽、合成資料標示與處置通知仍可使用 */}
+          <ErrorBoundary
+            resetKey={`${route.page}/${route.eventId ?? ""}/${openRequests}`}
+            fallbackRef={mainRef}
+          >
+            <CurrentPage {...route} />
+          </ErrorBoundary>
+        </main>
+        <DispositionNotices fallbackRef={mainRef} />
+      </div>
+    </div>
   );
 }
 

@@ -23,15 +23,15 @@ interface BatchListProps {
 
 export function BatchList({ batches, total, selectedId, onSelect }: BatchListProps) {
   return (
-    <section className="pipeline-section">
-      <div className="surface-card-header">
-        <h3>批次清單</h3>
-        <p className="pipeline-meta">
+    <section className="surface-panel px-5 py-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="m-0 text-base font-bold text-ink">批次清單</h3>
+        <p className="m-0 text-[0.8125rem] text-ink-muted tabular-nums">
           {total > batches.length ? `顯示 ${batches.length} 筆，共 ${total} 筆` : `共 ${total} 筆`}
         </p>
       </div>
-      <div className="table-scroll">
-        <table className="data-table pipeline-batches">
+      <div className="overflow-x-auto">
+        <table className="data-table">
           <thead>
             <tr>
               <th scope="col">來源名稱</th>
@@ -49,13 +49,16 @@ export function BatchList({ batches, total, selectedId, onSelect }: BatchListPro
                 aria-current={batch.batch_id === selectedId ? "true" : undefined}
               >
                 <td>{batch.source_name}</td>
-                <td>{batch.batch_id}</td>
+                <td className="font-mono text-[0.8125rem]">{batch.batch_id}</td>
                 <td>{batch.message_count}</td>
-                <td>{formatTime(batch.landed_at)}</td>
-                <td>{overallState(batch)}</td>
-                <td>
+                <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                  {formatTime(batch.landed_at)}
+                </td>
+                <td className="whitespace-nowrap">{overallState(batch)}</td>
+                <td className="whitespace-nowrap">
                   <button
                     type="button"
+                    className="btn py-1 text-[0.8125rem]"
                     aria-label={`檢視批次 ${batch.batch_id}`}
                     onClick={() => onSelect(batch.batch_id)}
                   >

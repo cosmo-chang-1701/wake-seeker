@@ -39,6 +39,7 @@ function SourceError({ label, source, stale }: SourceStatusProps) {
       {stale && <span> 以下為上次成功載入的資料。</span>}{" "}
       <button
         type="button"
+        className="btn"
         onClick={(event) => {
           // 按鈕隨即消失，先把焦點移到地圖欄（須可聚焦）才不會落到 body
           event.currentTarget.closest<HTMLElement>(".map-main")?.focus();
@@ -128,17 +129,25 @@ export function MapPage() {
   const unpositioned = events.data?.items.filter((event) => !hasPosition(event)).length ?? 0;
 
   return (
-    <section className="map-page">
-      <div className="page-header">
-        <div className="page-header-text">
-          <h2>態勢地圖</h2>
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+        <div className="min-w-0">
+          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
+            態勢地圖
+          </h2>
         </div>
-        <fieldset className="map-layers">
-          <legend>圖層</legend>
+        <fieldset className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[var(--radius-frame)] border border-rule bg-hull px-2.5 py-1.5">
+          <legend className="float-left mr-1 px-1 text-[0.8125rem] font-semibold text-ink-muted">
+            圖層
+          </legend>
           {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
-            <label key={layer} className="map-layer-toggle">
+            <label
+              key={layer}
+              className="inline-flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-transparent bg-hull-wash px-2.5 py-1 text-sm font-medium text-ink transition-colors hover:border-rule-strong hover:bg-channel-soft has-[input:checked]:border-channel has-[input:checked]:bg-channel-soft has-[input:checked]:font-semibold has-[input:checked]:text-channel-hover"
+            >
               <input
                 type="checkbox"
+                className="m-0"
                 checked={visibility[layer]}
                 onChange={(event) => {
                   const { checked } = event.target;
@@ -151,9 +160,14 @@ export function MapPage() {
         </fieldset>
       </div>
 
-      <div className="map-layout">
-        <div className="map-main" role="group" aria-label="地圖與資料狀態" tabIndex={-1}>
-          <div className="map-status-bar">
+      <div className="flex flex-wrap items-start gap-4">
+        <div
+          className="map-main min-w-0 flex-[2_1_34rem] focus:outline-none"
+          role="group"
+          aria-label="地圖與資料狀態"
+          tabIndex={-1}
+        >
+          <div className="mb-2.5 flex flex-col gap-1.5">
             <p role="status">{loading && "地圖資料載入中…"}</p>
             <SourceError label="船舶" source={vessels} stale={hasItems(vessels.data)} />
             <SourceError label="RF 偵測" source={detections} stale={hasItems(detections.data)} />
@@ -168,25 +182,26 @@ export function MapPage() {
                 目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。
               </p>
             )}
-            <div className="map-meta-row">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-[var(--radius-control)] border border-rule bg-hull px-3 py-1.5 text-[0.8125rem] text-ink-muted tabular-nums">
               {vesselTruncation(vessels.data)}
               {track.data && truncation("軌跡", track.data.points.length, track.data.total)}
               {listTruncation("RF 偵測", detections.data)}
               {listTruncation("事件", events.data)}
               {unpositioned > 0 && (
-                <p>
+                <p className="m-0">
                   {unpositioned} 筆事件沒有位置，未顯示在地圖上；請至<a href="#/events">事件清單</a>查看。
                 </p>
               )}
               {mmsi === null ? (
-                <p className="map-track-hint">選取船舶即可顯示軌跡。</p>
+                <p className="m-0">選取船舶即可顯示軌跡。</p>
               ) : (
-                <p className="map-track-active">
-                  已選取船舶 <strong>{mmsi}</strong>
+                <p className="m-0 ml-auto inline-flex flex-wrap items-center gap-2 text-ink">
+                  已選取船舶 <strong className="font-mono text-channel">{mmsi}</strong>
                   {track.loading && "，軌跡載入中…"}
                   {track.data?.points.length === 0 && "，沒有可顯示的軌跡點。"}{" "}
                   <button
                     type="button"
+                    className="btn py-0.5 text-xs"
                     onClick={() => {
                       // 按鈕隨即消失，先移走焦點才不會落到 body
                       mapRef.current?.focusVessel(mmsi);
@@ -212,7 +227,7 @@ export function MapPage() {
             onSelectVessel={setMmsi}
             onSelectEvent={(selected) => setSelection({ eventId: selected })}
           />
-          <div className="map-footer surface-card">
+          <div className="surface-panel mt-3 px-4 py-3">
             <MapLegend />
             <DetectionTable detections={detections.data?.items ?? NONE} />
           </div>
@@ -220,12 +235,12 @@ export function MapPage() {
         {eventId !== null && (
           <div
             ref={panelRef}
-            className="map-panel"
+            className="map-panel min-w-0 flex-[1_1_25rem] overflow-auto focus:outline-none lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] [scrollbar-width:thin]"
             role="group"
             aria-label="事件處置面板"
             tabIndex={-1}
           >
-            <EventDetailPanel eventId={eventId} onClose={() => closePanel(eventId)} />
+            <EventDetailPanel eventId={eventId} onClose={() => closePanel(eventId)} embedded />
           </div>
         )}
       </div>

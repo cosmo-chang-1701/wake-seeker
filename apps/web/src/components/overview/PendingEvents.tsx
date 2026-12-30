@@ -8,12 +8,12 @@ export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
   return (
     <>
       {events.total > events.items.length && (
-        <p className="overview-pending-meta">
+        <p className="-mt-1 mb-2.5 text-[0.8125rem] text-ink-muted tabular-nums">
           顯示 {events.items.length} 筆，共 {events.total} 筆
         </p>
       )}
-      <div className="table-scroll">
-        <table className="data-table pending-table" aria-label="待處理事件">
+      <div className="overflow-x-auto">
+        <table className="data-table" aria-label="待處理事件">
           <thead>
             <tr>
               <th scope="col">類型</th>
@@ -25,12 +25,20 @@ export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
           <tbody>
             {events.items.map((event) => (
               <tr key={event.event_id}>
-                <td className="pending-type">{EVENT_TYPE_LABELS[event.event_type]}</td>
-                <td className="pending-time">{formatTime(event.started_at)}</td>
-                <td className="pending-subject">{event.mmsi ?? event.station_id ?? "無"}</td>
-                <td className="pending-action">
+                <td className="whitespace-nowrap">
+                  <span className={`event-type-tag event-type-${event.event_type}`}>
+                    {EVENT_TYPE_LABELS[event.event_type]}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                  {formatTime(event.started_at)}
+                </td>
+                <td className="whitespace-nowrap font-mono text-[0.8125rem]">
+                  {event.mmsi ?? event.station_id ?? "無"}
+                </td>
+                <td className="whitespace-nowrap">
                   <a
-                    className="table-action-link"
+                    className="btn-link"
                     href={`#/events/${event.event_id}`}
                     aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
                   >

@@ -199,7 +199,7 @@ function PagedList<T>({
       {total > initial.length && (
         <div
           ref={box}
-          className="event-more"
+          className="event-more mt-2 space-y-1.5 text-sm"
           role="group"
           aria-label={`${label}載入進度`}
           tabIndex={-1}
@@ -220,6 +220,7 @@ function PagedList<T>({
               <button
                 ref={handoff}
                 type="button"
+                className="btn"
                 aria-disabled={blocked}
                 aria-describedby={pauseReason === null ? undefined : reasonId}
                 onClick={() => {
@@ -303,10 +304,12 @@ export function EvidenceSnapshot({ json, open }: { json: string; open?: boolean 
   // 快照隨關聯筆數成長，不必每次重繪都重新解析
   const formatted = useMemo(() => JSON.stringify(JSON.parse(json), null, 2), [json]);
   return (
-    <details className="event-evidence" open={open}>
+    <details className="mt-2" open={open}>
       <summary>處置當下的證據快照</summary>
-      {/* 縮排僅供閱讀，儲存與回傳的原文不變 */}
-      <pre>{formatted}</pre>
+      {/* 縮排僅供閱讀，儲存與回傳的原文不變；內容寬度不參與表格欄寬計算 */}
+      <pre className="mt-1.5 max-h-96 overflow-auto rounded-[var(--radius-control)] border border-rule bg-hull px-3 py-2.5 whitespace-pre-wrap [contain:inline-size] [overflow-wrap:anywhere]">
+        {formatted}
+      </pre>
     </details>
   );
 }
@@ -333,12 +336,12 @@ export function OmittedSnapshot({ record }: { record: DispositionRecord }) {
   return (
     <div
       ref={box}
-      className="event-more"
+      className="event-more mt-2 space-y-1.5"
       role="group"
       aria-label={`較舊處置的快照（${disposed}）`}
       tabIndex={-1}
     >
-      {value === null && <p>較舊處置的證據快照未隨明細回傳。</p>}
+      {value === null && <p className="m-0">較舊處置的證據快照未隨明細回傳。</p>}
       {/* live region 須持續存在，之後填入的訊息才會被讀出 */}
       <p role="status">{progress}</p>
       {value !== null ? (
@@ -351,6 +354,7 @@ export function OmittedSnapshot({ record }: { record: DispositionRecord }) {
           <button
             ref={handoff}
             type="button"
+            className="btn"
             aria-label={`${action}（${disposed}）`}
             aria-disabled={loading}
             onClick={() =>

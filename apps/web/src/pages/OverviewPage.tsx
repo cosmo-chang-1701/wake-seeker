@@ -8,7 +8,6 @@ import { PendingEvents } from "../components/overview/PendingEvents";
 import { TrendChart } from "../components/overview/TrendChart";
 import { useDispositionChanges } from "../dispositions";
 import { formatTime } from "../labels";
-import "../components/overview/overview.css";
 
 /** 總覽只放快速跳轉用的最新幾筆（經驗值），完整清單在事件頁 */
 const PENDING_LIMIT = 10;
@@ -49,19 +48,21 @@ export function OverviewPage() {
   useDispositionChanges(reload);
 
   return (
-    <section className="overview-page">
-      <div className="page-header">
-        <div className="page-header-text">
-          <h2>態勢總覽</h2>
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+        <div className="min-w-0">
+          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
+            態勢總覽
+          </h2>
           {summary.data !== null && summary.data.data_time !== null && (
-            <p className="page-subtitle">
+            <p className="mt-1 mb-0 max-w-[68ch] text-sm text-ink-muted tabular-nums">
               指標依合成資料時間 {formatTime(summary.data.data_time)} 計算。
             </p>
           )}
         </div>
-        <div className="page-actions">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
-          <button type="button" onClick={reload}>
+          <button type="button" className="btn" onClick={reload}>
             重新載入
           </button>
         </div>
@@ -89,16 +90,22 @@ export function OverviewPage() {
         </>
       )}
 
-      <div className={summary.data !== null && summary.data.data_time !== null ? "overview-grid" : "overview-stack"}>
+      <div
+        className={
+          summary.data !== null && summary.data.data_time !== null
+            ? "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+            : "flex flex-col gap-4"
+        }
+      >
         {summary.data !== null && summary.data.data_time !== null && (
-          <section className="surface-card overview-trend">
-            <h3>事件趨勢</h3>
+          <section className="surface-panel min-w-0 px-5 py-4">
+            <h3 className="m-0 mb-3 text-base font-bold text-ink">事件趨勢</h3>
             <TrendChart buckets={summary.data.event_trend} />
           </section>
         )}
 
-        <section className="surface-card overview-pending">
-          <h3>待處理事件</h3>
+        <section className="surface-panel min-w-0 px-5 py-4">
+          <h3 className="m-0 mb-3 text-base font-bold text-ink">待處理事件</h3>
           <LoadError label="待處理事件" error={pending.error} stale={pending.data !== null} />
           {pending.data !== null && <PendingEvents events={pending.data} />}
         </section>

@@ -10,8 +10,8 @@
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/overview.png" width="100%" alt="態勢總覽頁：監測船舶數、待確認事件、感測站健康與資料品質分數四張指標卡，以及依事件類型分色的事件趨勢圖（合成資料）"><br>態勢總覽</td>
-    <td width="50%" valign="top"><img src="docs/images/pipeline.png" width="100%" alt="資料管線頁：批次清單、五個階段的筆數與耗時，以及與 ground truth 對帳的資料品質報告（合成資料）"><br>資料管線與品質對帳</td>
+    <td width="50%" valign="top"><img src="docs/images/overview.png" width="100%" alt="態勢總覽頁：左側導覽軌、監測船舶數與待確認事件等水平指標帶，以及以 visx 繪製、依事件類型分色的事件趨勢圖（合成資料）"><br>態勢總覽</td>
+    <td width="50%" valign="top"><img src="docs/images/pipeline.png" width="100%" alt="資料管線頁：批次清單、五個階段的順序編號與筆數耗時，以及與 ground truth 對帳的資料品質報告（合成資料）"><br>資料管線與品質對帳</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/map-event.png" width="100%" alt="態勢地圖頁：地圖上的船舶與 RF 偵測點，右側為選取的無 AIS 目標事件明細（合成資料）"><br>態勢地圖與事件明細</td>
@@ -75,7 +75,7 @@ flowchart LR
 
 - 後端：Python 3.12、FastAPI、Pydantic、psycopg 3；相依以 `uv` 鎖定。
 - 資料庫：PostgreSQL 17；不使用 Docker 時可用 SQLite。
-- 前端：React、TypeScript（`strict`）、Vite、Leaflet，由非特權版 nginx 提供靜態檔並反向代理 `/api`。
+- 前端：React、TypeScript（`strict`）、Vite、Tailwind CSS v4、visx、Leaflet，由非特權版 nginx 提供靜態檔並反向代理 `/api`。
 - 執行與檢查：Docker Compose、GitHub Actions、pytest、Vitest、mypy（`strict`）。
 
 ### 設計決策
@@ -96,7 +96,7 @@ flowchart LR
 apps/
   api/          FastAPI 服務、資料管線、設定檔、SQL migration 與測試
   simulator/    合成資料模擬器
-  web/          React + Vite + TypeScript 前端
+  web/          React + Vite + TypeScript + Tailwind CSS + visx + Leaflet 前端
 eval/           評估腳本、評估設定與測試
 data/
   raw/          模擬器產生的合成原始批次（不納入版控）
@@ -421,14 +421,14 @@ curl -H 'Content-Type: application/json' \
 
 全部頁面都標示「合成資料」。
 
-- **態勢總覽**（`#/overview`，首頁）：監測船舶數、待確認事件、感測站健康與資料品質分數等指標卡、事件趨勢圖，以及待處理事件的快速跳轉。
+- **態勢總覽**（`#/overview`，首頁）：監測船舶數、待確認事件、感測站健康與資料品質分數水平指標帶、以 visx 繪製的事件趨勢堆疊長條圖，以及待處理事件的快速跳轉。
 - **態勢地圖**：船舶最新位置、選取船舶的軌跡、RF 偵測點、事件與 `dark_target` 不確定範圍圈，可開關圖層，並可從地圖處置事件。尚未完成關聯的偵測顯示為「尚未關聯」。座標完全相同的事件（例如同一站台的多次異常）圖示會環狀散開。地圖下方的「以表格檢視 RF 偵測」預設收合，展開後列出已載入的偵測。載入筆數有上限，超出時畫面會註明（見[工作台顯示上限](#工作台顯示上限)）。（`#/map`）
 - **事件清單**：依類型與狀態篩選；展開後可看判定依據、證據鏈（關聯紀錄與原始訊息）、信心值組成（僅比對到 AIS 的 RF-AIS 關聯有）、AIS 軌跡片段（`dark_target` 與 `station_degraded` 事件沒有）與稽核軌跡（含處置當下的證據快照與是否已變更）。兩筆定位時間相同的位置跳變事件算不出航速，判定依據改列同時刻容許距離；舊版寫入的事件顯示「未記錄」，重跑「服務與事件」階段後顯示。（`#/events`）
 - **資料管線**（`#/pipeline`）：批次清單、各階段筆數與耗時、品質報告對帳結果、`quarantine` 隔離資料檢視，以及單階段重跑。可手動重新載入；品質報告、隔離資料與執行紀錄載入失敗時可分別重試。
 - **系統狀態**（`#/system`）：感測站心跳與時鐘偏移、模型版本與推論統計，以及合成資料的評估報告（precision／recall）。
-- **示範角色**：頁首可切換值班操作員、資料工程師、系統管理員。角色只會記錄在稽核紀錄中，不是權限控管；系統沒有帳號與登入，請勿對外公開服務。預設只接受本機連線，開放區網前請先閱讀[網路開放範圍](#網路開放範圍)的警告。
+- **示範角色**：桌面版左側導覽軌（行動版頁首）可切換值班操作員、資料工程師、系統管理員。角色只會記錄在稽核紀錄中，不是權限控管；系統沒有帳號與登入，請勿對外公開服務。預設只接受本機連線，開放區網前請先閱讀[網路開放範圍](#網路開放範圍)的警告。
 
-關閉事件明細後，鍵盤焦點回到原本的事件標記或清單列（該項已不存在時移到地圖或清單）。頁面顯示發生錯誤時，頁首導覽仍可使用，可重試或改看其他頁面。
+關閉事件明細後，鍵盤焦點回到原本的事件標記或清單列（該項已不存在時移到地圖或清單）。頁面顯示發生錯誤時，導覽列仍可使用，可重試或改看其他頁面。
 
 地圖底圖的圖磚取自 OpenStreetMap，需要瀏覽器能連上網際網路；圖磚無法載入時改顯示經緯度格線。
 
@@ -802,5 +802,7 @@ PostgreSQL 案例會建立的物件：
 | OpenStreetMap 圖磚服務 | 另有[圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)（須標示來源、不得大量下載、不保證可用性） |
 | `psycopg`、`psycopg-binary` | [LGPL-3.0-only](https://spdx.org/licenses/LGPL-3.0-only.html)（[psycopg](https://pypi.org/project/psycopg/)、[psycopg-binary](https://pypi.org/project/psycopg-binary/)） |
 | Leaflet | [BSD-2-Clause](https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE) |
+| Tailwind CSS | [MIT](https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE) |
+| visx (`@visx/*`) | [MIT](https://github.com/airbnb/visx/blob/master/LICENSE) |
 
 上表只列主要項目；完整相依見 [uv.lock](uv.lock) 與 [apps/web/package-lock.json](apps/web/package-lock.json)，各依其授權。
