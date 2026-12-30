@@ -173,6 +173,8 @@ export type EventDetails =
       speed_limit_kn: number;
       distance_m: number;
       elapsed_s: number;
+      /** 僅同時刻跳變有值；一般跳變與欄位新增前儲存的事件為 null */
+      same_time_tolerance_m: number | null;
     }
   | {
       kind: "station_degraded";

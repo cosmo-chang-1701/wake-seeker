@@ -641,6 +641,7 @@ describe("事件明細", () => {
         speed_limit_kn: 25,
         distance_m: 5000,
         elapsed_s: 60,
+        same_time_tolerance_m: null,
       },
       correlations: [{ ...unmatched, kind: "ais_track", status: "matched", matched: trace }],
     });

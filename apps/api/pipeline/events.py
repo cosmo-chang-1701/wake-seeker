@@ -291,6 +291,11 @@ def _jump_draft(jump: TrackBreak, enrichment: EnrichmentConfig) -> EventDraft:
             "implied_speed_kn": jump.implied_speed_kn,
             "speed_limit_kn": speed_limit_kn(fix.ship_type, enrichment),
             "distance_m": jump.distance_m,
+            # 同一時刻算不出航速，改以距離判定。此值取自 serve 執行當下的設定，而跳變判定在
+            # enrich_correlate；調整設定後兩個階段都須重跑，否則可能與判定所用的門檻不同
+            "same_time_tolerance_m": (
+                enrichment.same_time_tolerance_m if jump.implied_speed_kn is None else None
+            ),
             "elapsed_s": jump.elapsed_ms / 1000,
             "previous_raw_id": jump.before.raw_id,
         },
