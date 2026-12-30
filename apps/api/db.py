@@ -130,7 +130,7 @@ class Database:
     def _in_transaction(self) -> bool:
         if self.dialect == "sqlite":
             return bool(self._connection.in_transaction)
-        return self._connection.info.transaction_status != psycopg.pq.TransactionStatus.IDLE
+        return bool(self._connection.info.transaction_status != psycopg.pq.TransactionStatus.IDLE)
 
     def _try_lock(self, name: str) -> bool:
         if self.dialect == "sqlite":
@@ -269,7 +269,7 @@ def _connect_postgresql(url: str, search_path: str | None) -> Database:
     return database
 
 
-def _client_defaults(url: str) -> dict[str, int]:
+def _client_defaults(url: str) -> dict[str, Any]:
     """要補上的連線參數；關鍵字參數會蓋過網址與環境設定，故已指定者一律略過。"""
     defaults = {
         "connect_timeout": CONNECT_TIMEOUT_S,

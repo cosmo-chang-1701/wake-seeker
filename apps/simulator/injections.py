@@ -8,7 +8,13 @@ from datetime import datetime, timedelta, timezone
 
 from simulator import settings
 from simulator.geo import offset_position
-from simulator.messages import Message, make_heartbeat, make_rf, make_vessel_rf
+from simulator.messages import (
+    Message,
+    PayloadValue,
+    make_heartbeat,
+    make_rf,
+    make_vessel_rf,
+)
 from simulator.motion import Vessel, state_at, turns_between
 from simulator.timefmt import format_utc, to_datetime
 
@@ -298,7 +304,7 @@ def apply_missing(
 # --- 注入 5：格式不一致 ---
 
 
-def render(payload: dict) -> str:
+def render(payload: dict[str, PayloadValue]) -> str:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
@@ -328,7 +334,10 @@ def apply_format(rng: random.Random, messages: list[Message]) -> None:
         if choice != "timestamp":
             for key in keys:
                 extra = rng.randint(*settings.FORMAT_EXTRA_DIGIT_RANGE) * 1e-7
-                payload[key] = round(float(payload[key]) + extra, 7)
+                coordinate = payload[key]
+                # has_position 已確認兩個座標皆非 None
+                assert coordinate is not None
+                payload[key] = round(float(coordinate) + extra, 7)
         message.text = render(payload)
         message.format_normalized = message.text != before
 

@@ -22,7 +22,9 @@ def list_quarantine(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=_MAX_OFFSET)] = 0,
 ) -> QuarantineList:
-    where, params = "", ()
+    where = ""
+    # 長度隨是否篩選批次而異，不可讓型別固定為空 tuple
+    params: tuple[str, ...] = ()
     if batch_id is not None:
         # 依批次內容篩選（同品質報告）：跨批次重複的內容只由最早的批次持有
         where, params = f" WHERE {in_batch_content('q.raw_id')}", (batch_id,)

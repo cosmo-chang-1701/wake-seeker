@@ -3,6 +3,7 @@ name = "harbor-signal-platform"
 version = "0.1.0"
 description = "海事感測資料平台（全合成資料）"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 dependencies = [
     "fastapi>=0.168.4",
     "psycopg[binary]>=3.3.11",
@@ -13,6 +14,9 @@ dependencies = [
 dev = [
     "httpx2>=2.18.2",
     "pytest>=9.2.0",
+]
+typing = [
+    "mypy>=2.5.0",
 ]
 
 [tool.uv]
@@ -25,3 +29,12 @@ testpaths = ["apps", "eval"]
 norecursedirs = [".*", "node_modules", "dist"]
 # 容器內的非 root 使用者無法寫入 /app，故停用 pytest 快取
 addopts = "--import-mode=importlib -p no:cacheprovider"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+explicit_package_bases = true
+files = ["apps/api", "apps/simulator", "eval"]
+mypy_path = "$MYPY_CONFIG_FILE_DIR:$MYPY_CONFIG_FILE_DIR/apps"
+# 測試碼不在嚴格型別檢查範圍內，只要求正式程式碼通過
+exclude = '(^|/)tests/'

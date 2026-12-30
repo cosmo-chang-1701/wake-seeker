@@ -162,8 +162,7 @@ def _typed_row(
 ) -> tuple[object, ...]:
     values: list[object] = [row[name] for name in _COMMON_COLUMNS]
     for column, field in payload_columns.items():
-        value = fields.get(field)
-        values.append(float(value) if column in _FLOAT_COLUMNS else value)
+        values.append(float(fields[field]) if column in _FLOAT_COLUMNS else fields.get(field))
     values.extend(row[name] for name in _CORRECTION_COLUMNS)
     return tuple(values)
 
