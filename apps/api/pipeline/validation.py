@@ -137,7 +137,8 @@ def _heartbeat_lag_ms(
         return None
     offset = fields.get("clock_offset_ms")
     # 不合格的偏移量不可信，未來判定視同未回報偏移
-    if _clock_offset(offset, config) is not None:
+    # isinstance 僅供型別收窄：_clock_offset 接受的值必定是整數
+    if not isinstance(offset, int) or _clock_offset(offset, config) is not None:
         offset = 0
     return received_ms - (reported_ms - offset)
 

@@ -45,11 +45,13 @@ _HTTP_ERRORS: dict[int, tuple[str, str]] = {
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(ApiError, _handle_api_error)
-    app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    # add_exception_handler 只接受參數型別為 Exception 的處理函式，故用裝飾器形式；
+    # 例外與處理函式的配對不受型別檢查
+    app.exception_handler(ApiError)(_handle_api_error)
+    app.exception_handler(RequestValidationError)(_handle_validation_error)
     # 註冊 Starlette 基底類別，路由層自行拋出的 404／405 才會一併套用
-    app.add_exception_handler(StarletteHTTPException, _handle_http_error)
-    app.add_exception_handler(Exception, _handle_unexpected_error)
+    app.exception_handler(StarletteHTTPException)(_handle_http_error)
+    app.exception_handler(Exception)(_handle_unexpected_error)
 
 
 def error_response(

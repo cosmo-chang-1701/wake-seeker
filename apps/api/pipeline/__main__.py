@@ -49,7 +49,9 @@ _METRIC_LABELS = {
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
-        return args.handler(args)
+        # argparse 的屬性沒有型別資訊，在此標明各子命令回傳結束代碼
+        exit_code: int = args.handler(args)
+        return exit_code
     except Exception as error:
         # 未攔截的例外會以代碼 1 結束，與「對帳不一致」混淆
         print(f"錯誤：{error}", file=sys.stderr)
