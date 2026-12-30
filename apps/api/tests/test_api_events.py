@@ -103,7 +103,13 @@ def _payload(record: dict[str, Any], messages: list[RawMessage]) -> str:
         ("ais_gap", {"duration_s", "threshold_s", "evidence", "evidence_total"}),
         (
             "implausible_jump",
-            {"implied_speed_kn", "speed_limit_kn", "distance_m", "elapsed_s"},
+            {
+                "implied_speed_kn",
+                "speed_limit_kn",
+                "distance_m",
+                "elapsed_s",
+                "same_time_tolerance_m",
+            },
         ),
     ],
 )
@@ -275,6 +281,44 @@ def test_detail_survives_positions_removed_from_typed_table(
     assert [p["side"] for p in detail["track_fragment"]] == ["after"]
     removed = detail["correlations"][0]["matched"]
     assert (removed["lat"], removed["raw_payload"]) == (None, _messages()[0].payload)
+
+
+def _same_instant_jump() -> list[RawMessage]:
+    """同一船舶同一時刻回報兩個相距約 11 公里的位置。"""
+    return [
+        _ais("2026-01-01T00:00:00Z", lat=12.0),
+        _ais("2026-01-01T00:00:00Z", lat=12.1),
+    ]
+
+
+def test_same_instant_jump_and_its_row_stored_without_the_tolerance(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, _same_instant_jump())
+    tolerance = CONFIG.enrichment.same_time_tolerance_m
+    detail = _detail(client, "implausible_jump")
+    details = detail["details"]
+    assert (details["implied_speed_kn"], details["elapsed_s"]) == (None, 0)
+    assert details["distance_m"] > tolerance
+    assert details["same_time_tolerance_m"] == tolerance
+
+    event_id = detail["event_id"]
+    query = "SELECT details_json FROM events WHERE event_id = ?"
+    (row,) = database.fetch_all(query, (event_id,))
+    legacy = json.loads(row["details_json"])
+    del legacy["same_time_tolerance_m"]
+    database.execute(
+        "UPDATE events SET details_json = ? WHERE event_id = ?", (json.dumps(legacy), event_id)
+    )
+    assert _detail(client, "implausible_jump")["details"]["same_time_tolerance_m"] is None
+    _dispose(client, event_id)
+
+    run_single_stage(database, "serve", batch.batch_id, CONFIG)
+
+    (row,) = database.fetch_all(query, (event_id,))
+    assert json.loads(row["details_json"])["same_time_tolerance_m"] == tolerance
+    (disposition,) = _detail(client, "implausible_jump")["dispositions"]
+    assert disposition["evidence_changed"] is False
 
 
 def _dispose(
@@ -500,9 +544,10 @@ def test_snapshot_v1_holds_what_the_operator_saw(
         k: seen[k] for k in _SNAPSHOT_EVENT_KEYS
     }
     assert set(snapshot["details"]) == _DETAIL_KEYS[event_type]
-    # evidence_total 只是回應用的筆數，不屬於快照格式
+    # evidence_total 與 same_time_tolerance_m 只供回應使用，不屬於快照格式
+    response_only = ("kind", "evidence_total", "same_time_tolerance_m")
     assert snapshot["details"] == {
-        k: v for k, v in seen["details"].items() if k not in ("kind", "evidence_total")
+        k: v for k, v in seen["details"].items() if k not in response_only
     }
 
     shown = {c["correlation_id"]: c for c in seen["correlations"]}

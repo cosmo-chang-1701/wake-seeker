@@ -222,6 +222,16 @@ def test_jump_reports_the_applied_limit() -> None:
     assert (draft.anchor_raw_id, draft.confidence) == ("after", None)
     assert draft.details["speed_limit_kn"] == 75.0
     assert draft.details["previous_raw_id"] == "before"
+    assert draft.details["same_time_tolerance_m"] is None
+
+
+def test_same_instant_jump_records_the_distance_tolerance() -> None:
+    jump = _break(is_gap=False, is_jump=True, elapsed_ms=0, implied_speed_kn=None)
+
+    (draft,) = detect_jumps([jump], CONFIG.enrichment)
+
+    assert draft.details["implied_speed_kn"] is None
+    assert draft.details["same_time_tolerance_m"] == 500.0
 
 
 @pytest.mark.parametrize(

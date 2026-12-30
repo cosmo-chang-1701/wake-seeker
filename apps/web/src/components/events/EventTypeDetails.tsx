@@ -82,19 +82,40 @@ export function EventTypeDetails({ details }: { details: EventDetails }) {
           </table>
         </>
       );
-    case "implausible_jump":
+    case "implausible_jump": {
+      // 兩筆定位時間相同時算不出航速，判定依據是距離而非航速門檻
+      const sameTime = details.implied_speed_kn === null;
       return (
         <dl className="event-facts">
           <dt>推估航速</dt>
-          <dd>{formatNumber(details.implied_speed_kn, "節")}</dd>
-          <dt>跳變判定門檻（船型航速上限的倍數）</dt>
-          <dd>{formatNumber(details.speed_limit_kn, "節")}</dd>
+          <dd>
+            {sameTime
+              ? "無法計算（兩筆定位時間相同）"
+              : formatNumber(details.implied_speed_kn, "節")}
+          </dd>
+          {!sameTime && (
+            <>
+              <dt>跳變判定門檻（船型航速上限的倍數）</dt>
+              <dd>{formatNumber(details.speed_limit_kn, "節")}</dd>
+            </>
+          )}
           <dt>位移距離</dt>
           <dd>{formatNumber(details.distance_m, "公尺")}</dd>
           <dt>經過時間</dt>
           <dd>{formatNumber(details.elapsed_s, "秒")}</dd>
+          {sameTime && (
+            <>
+              <dt>跳變判定門檻（同時刻容許距離）</dt>
+              <dd>
+                {details.same_time_tolerance_m === null
+                  ? "未記錄（事件仍成立時，重跑「服務與事件」階段後顯示）"
+                  : formatNumber(details.same_time_tolerance_m, "公尺")}
+              </dd>
+            </>
+          )}
         </dl>
       );
+    }
     case "station_degraded":
       return (
         <dl className="event-facts">
