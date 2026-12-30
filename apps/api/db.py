@@ -115,6 +115,15 @@ class Database:
         finally:
             self._held_locks.discard(name)
 
+    def encrypt_role_password(self, role: str, password: str) -> str:
+        """在用戶端算出角色的 SCRAM 驗證值；伺服器因此不會收到、也不會記錄明文密碼。"""
+        if self.dialect != "postgresql":
+            raise RuntimeError("僅 PostgreSQL 有資料庫角色")
+        verifier: bytes = self._connection.pgconn.encrypt_password(
+            password.encode("utf-8"), role.encode("utf-8"), b"scram-sha-256"
+        )
+        return verifier.decode("ascii")
+
     def set_timeouts(self, *, statement_s: int | None = None, lock_s: int | None = None) -> None:
         """設定此連線的語句與鎖等待期限；None 表示不變更，0 表示不限時。"""
         # SQLite 沒有對應設定，鎖等待由 SQLITE_BUSY_TIMEOUT_S 控制
@@ -165,7 +174,7 @@ class Database:
         self._unlock(name)
 
     @contextmanager
-    def _blocking_lock(self, name: str) -> Iterator[None]:
+    def blocking_lock(self, name: str) -> Iterator[None]:
         """等待到取得為止；僅 PostgreSQL 需要，SQLite 由寫入交易序列化。"""
         if self.dialect == "sqlite":
             yield
@@ -315,17 +324,18 @@ def is_database_busy(error: BaseException) -> bool:
     return is_sqlite_busy(error) or isinstance(error, timeouts)
 
 
-def redact_connection_secrets(message: str) -> str:
+def redact_connection_secrets(message: str, *extra: str) -> str:
     """遮蔽訊息中的資料庫網址與密碼；驅動程式組出的連線錯誤可能帶出它們。"""
     url = os.environ.get("DATABASE_URL", "")
-    secrets = [url, os.environ.get("PGPASSWORD", "")]
+    secrets = [url, os.environ.get("PGPASSWORD", ""), *extra]
     if url.startswith(_POSTGRESQL_PREFIX):
         try:
             secrets.append(str(conninfo_to_dict(url).get("password") or ""))
         except psycopg.ProgrammingError:
             # 網址無法解析時沒有可取出的密碼，仍由下方規則遮蔽
             pass
-    for secret in secrets:
+    # 由長到短取代：一個密碼是另一個的一部分時，先換掉短的會讓長的殘留片段
+    for secret in sorted(secrets, key=len, reverse=True):
         if secret:
             message = message.replace(secret, "***")
     # 密碼中未跳脫的 @ 會使其後半段被當成主機名稱，故含 @ 的片段整段遮蔽
@@ -341,8 +351,32 @@ def database_url_from_env() -> str:
 
 def apply_migrations(database: Database) -> list[str]:
     # API 啟動與 CLI 可能同時執行；連建立版本表也可能相撞，故整段上鎖
-    with database._blocking_lock(_MIGRATION_LOCK):
-        return _apply_pending_migrations(database)
+    with database.blocking_lock(_MIGRATION_LOCK):
+        try:
+            # 結構已是最新時不可下任何 DDL：PostgreSQL 即使資料表已存在，
+            # CREATE TABLE IF NOT EXISTS 仍先檢查 schema 的 CREATE 權限，執行期的受限角色沒有
+            if not _has_pending_migrations(database):
+                return []
+            return _apply_pending_migrations(database)
+        except psycopg.errors.InsufficientPrivilege as error:
+            raise RuntimeError(
+                "資料庫結構不是最新版本，且目前帳號無權更新；請以管理帳號執行 python -m api.db_setup"
+            ) from error
+
+
+def _has_pending_migrations(database: Database) -> bool:
+    if database.dialect == "postgresql":
+        table_exists = "SELECT to_regclass('schema_migrations') IS NOT NULL AS present"
+    else:
+        table_exists = (
+            "SELECT COUNT(*) AS present FROM sqlite_master"
+            " WHERE type = 'table' AND name = 'schema_migrations'"
+        )
+    if not database.fetch_all(table_exists)[0]["present"]:
+        return True
+    rows = database.fetch_all("SELECT version FROM schema_migrations")
+    applied = {row["version"] for row in rows}
+    return any(version not in applied for version, _ in _migration_files(database.dialect))
 
 
 def _apply_pending_migrations(database: Database) -> list[str]:
