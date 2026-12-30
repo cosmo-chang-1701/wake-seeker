@@ -95,8 +95,8 @@ jobs:
 
   images:
     runs-on: ubuntu-latest
-    # 須容納啟動、網路邊界檢查與重建映像；個別步驟另有較短上限（經驗值）
-    timeout-minutes: 12
+    # 須容納啟動、網路邊界與資料庫權限檢查、容器內測試及重建映像；個別步驟另有較短上限（經驗值）
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # 在全新環境驗證一鍵啟動：建置也算在時限內，故不可先行建置
@@ -141,6 +141,15 @@ jobs:
       - name: 檢查對外網路邊界
         timeout-minutes: 2
         run: bash .github/scripts/check-network-boundary.sh http://localhost:8080
+      - name: 檢查資料庫最小權限
+        timeout-minutes: 2
+        run: bash .github/scripts/check-database-privileges.sh
+      # README 的測試指令須能以受限角色在獨立的測試資料庫執行
+      - name: 以執行期角色在容器內執行資料庫測試
+        timeout-minutes: 2
+        run: >-
+          docker compose run --rm -T -e REQUIRE_POSTGRES_TESTS=1 api
+          pytest apps/api/tests/test_db.py apps/api/tests/test_api_dispositions.py -q
       - run: docker compose build
       - if: failure()
         run: docker compose logs --no-color

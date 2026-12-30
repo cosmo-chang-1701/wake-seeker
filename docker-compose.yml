@@ -26,15 +26,27 @@ x-api-base: &api-base
     - ./data/raw:/app/data/raw
     - ./data/ground_truth:/app/data/ground_truth
 
+# 資料庫帳號分為兩組：唯讀保護靠 trigger 與權限，超級使用者與資料表擁有者可直接停用或繞過，
+# 故長時間執行並處理外部輸入的 api、demo-data 只使用受限的執行期角色，
+# 管理帳號僅交給 db 本身與一次性的 db-setup。
 x-api-environment: &api-environment
   # 連線資訊以 PG* 變數個別傳入，密碼含特殊字元時不需做網址跳脫
   DATABASE_URL: postgresql://
-  # 測試僅使用臨時 schema，結束即刪除，不會動到正式資料表
-  TEST_DATABASE_URL: postgresql://
   PGHOST: db
+  PGDATABASE: ${POSTGRES_DB:-harbor_signal}
+
+x-runtime-environment: &runtime-environment
+  <<: *api-environment
+  PGUSER: ${APP_DB_USER:-harbor_app}
+  PGPASSWORD: ${APP_DB_PASSWORD:-app-local-only}
+  # 測試需要建立 schema，而執行期角色在正式資料庫沒有 CREATE 權限，故使用它自己擁有的
+  # 獨立資料庫；主機與帳號沿用上面的 PG* 變數
+  TEST_DATABASE_URL: postgresql:///${POSTGRES_DB:-harbor_signal}_test
+
+x-admin-environment: &admin-environment
+  <<: *api-environment
   PGUSER: ${POSTGRES_USER:-harbor}
   PGPASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
-  PGDATABASE: ${POSTGRES_DB:-harbor_signal}
 
 services:
   db:
@@ -57,15 +69,34 @@ services:
       timeout: 3s
       retries: 20
 
+  # 套用 migration 並建立執行期角色與測試資料庫；每次啟動都執行。
+  # 不用映像的 init script：它只在資料目錄為空時執行，既有的 volume 永遠升級不到
+  db-setup:
+    <<: *api-base
+    # 不需要讀寫任何本機資料
+    volumes: []
+    command: ["python", "-m", "api.db_setup"]
+    environment:
+      <<: *admin-environment
+      APP_DB_USER: ${APP_DB_USER:-harbor_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app-local-only}
+      TEST_DATABASE_NAME: ${POSTGRES_DB:-harbor_signal}_test
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   api:
     <<: *api-base
     environment:
-      <<: *api-environment
+      <<: *runtime-environment
       # 允許的 Host 名稱須與 web 一致，否則經 nginx 轉來的請求會被 API 拒絕
       EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
     depends_on:
       db:
         condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
     healthcheck:
       # slim 映像沒有 curl，改用 Python 標準函式庫
       test:
@@ -81,7 +112,7 @@ services:
     <<: *api-base
     command: ["python", "-m", "api.demo"]
     environment:
-      <<: *api-environment
+      <<: *runtime-environment
       # 不加冒號：明確設為空字串時保持空值，藉此停用載入
       DEMO_SEED: ${DEMO_SEED-42}
     depends_on:
