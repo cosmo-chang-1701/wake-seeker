@@ -173,8 +173,15 @@ export function MapPage() {
           {/* 不設為 live region：每次重新載入都朗讀時間會干擾操作 */}
           {loadedAt !== null && (
             <p className="mt-1 mb-0 text-sm text-ink-muted tabular-nums">
-              地圖資料載入時間 {formatTime(new Date(loadedAt).toISOString())}
-              {latestDataTime !== null && `；已載入合成資料最新時間 ${formatTime(latestDataTime)}`}
+              {/* 只讓時間值不可斷行，避免「UTC」單獨落到下一行；標籤在窄螢幕仍可換行 */}
+              地圖資料載入時間{" "}
+              <span className="whitespace-nowrap">{formatTime(new Date(loadedAt).toISOString())}</span>
+              {latestDataTime !== null && (
+                <>
+                  ；已載入合成資料最新時間{" "}
+                  <span className="whitespace-nowrap">{formatTime(latestDataTime)}</span>
+                </>
+              )}
             </p>
           )}
         </div>
