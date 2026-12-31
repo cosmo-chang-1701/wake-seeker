@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# PR 依 ref 分組，新推送會取消舊執行；其他事件依 commit 分組，
+# 合併到 main 的每個 commit 才不會在排隊時被下一次推送取代
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # action 固定到 commit SHA：標籤可被移動，SHA 不會；行尾註明對應版本供升級時比對
 jobs:
   backend:
@@ -52,14 +58,16 @@ jobs:
       REQUIRE_POSTGRES_TESTS: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - run: pip install uv==0.10.12
-      - run: uv run --frozen pytest --durations=25 ${{ matrix.args }}
+      - run: uv run --locked pytest --durations=25 ${{ matrix.args }}
       # pytest 只驗證評估腳本本身；多種子的通過門檻要實際執行才會檢查
       - if: matrix.shard == 'simulator-eval'
-        run: uv run --frozen python -m eval.run
+        run: uv run --locked python -m eval.run
         env:
           PYTHONPATH: .:apps
 
@@ -69,11 +77,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - run: pip install uv==0.10.12
-      - run: uv run --frozen --group typing mypy
+      - run: uv run --locked --group typing mypy
 
   frontend:
     runs-on: ubuntu-latest
@@ -84,21 +94,37 @@ jobs:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           # 與前端映像的建置階段使用相同主版本
           node-version: "24"
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
 
-  images:
+  pins:
     runs-on: ubuntu-latest
-    # 須容納啟動、網路邊界與資料庫權限檢查、容器內測試及重建映像；個別步驟另有較短上限（經驗值）
-    timeout-minutes: 15
+    # 只做文字比對，超過代表執行環境異常（經驗值）
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-pinned-versions.sh
+
+  images:
+    runs-on: ubuntu-latest
+    # 須容納啟動、網路邊界與資料庫權限檢查、容器內測試、模擬器與評估及重建映像；
+    # 各步驟上限合計 15 分鐘，另留 2 分鐘給取出原始碼與失敗時列印日誌（經驗值）
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       # 在全新環境驗證一鍵啟動：建置也算在時限內，故不可先行建置
       - name: 啟動完整系統並確認合成資料可用
         timeout-minutes: 3
@@ -108,6 +134,8 @@ jobs:
           APP_UID="$(id -u)"
           APP_GID="$(id -g)"
           export APP_UID APP_GID
+          # 後續步驟的 docker compose 也須以相同身分讀寫 data/
+          printf 'APP_UID=%s\nAPP_GID=%s\n' "$APP_UID" "$APP_GID" >> "$GITHUB_ENV"
           # 不用 --wait：demo-data 是一次性服務，正常結束也可能被判為失敗
           docker compose up --build --detach
           base=http://localhost:8080
@@ -136,6 +164,14 @@ jobs:
           status="$(get "/api/quality/report?batch_id=$batch_id" | jq -er '.reconciliation.status')"
           echo "events=$total batch_id=$batch_id reconciliation=$status"
           [ "$status" = matched ]
+          # 合成資料在 PostgreSQL 上的偵測結果須達門檻，且每個事件都可追溯
+          evaluation="$(get "/api/evaluation/report?batch_id=$batch_id")"
+          jq -c '{status, scores: [.scores[] | {event_type, passed}], untraceable_events}' <<< "$evaluation"
+          if ! jq -e '.status == "available" and (.scores | length == 4 and all(.passed))
+            and .untraceable_events == 0' <<< "$evaluation" > /dev/null; then
+            jq '{unreadable_files, scores: [.scores[] | {event_type, tp, fp, fn, precision, recall}]}' <<< "$evaluation"
+            exit 1
+          fi
           get / | grep 'id="root"' > /dev/null
       # 沿用上一步啟動的系統，檢查發布位址、Host 白名單、安全標頭與請求大小上限
       - name: 檢查對外網路邊界
@@ -150,6 +186,16 @@ jobs:
         run: >-
           docker compose run --rm -T -e REQUIRE_POSTGRES_TESTS=1 api
           pytest apps/api/tests/test_db.py apps/api/tests/test_api_dispositions.py -q
+      # README 的模擬器與評估指令須能在容器內執行；換用啟動時未用過的種子
+      - name: 在容器內產生合成資料並執行評估
+        timeout-minutes: 3
+        # 兩個指令彼此獨立：eval.run 在臨時目錄自行產生資料，不讀取模擬器寫出的檔案
+        run: |
+          docker compose run --rm -T api python -m simulator --seed 7
+          test -s data/raw/seed-7.jsonl
+          test -s data/ground_truth/seed-7.json
+          docker compose run --rm -T api python -m eval.run --seeds 505
       - run: docker compose build
+        timeout-minutes: 3
       - if: failure()
         run: docker compose logs --no-color

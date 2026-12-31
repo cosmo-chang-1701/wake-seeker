@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir uv==0.10.12
 
 COPY pyproject.toml uv.lock ./
 # 含 dev 相依：容器內需能執行 pytest
-RUN uv sync --frozen --no-cache
+RUN uv sync --locked --no-cache
 
 COPY apps/api ./apps/api
 COPY apps/simulator ./apps/simulator
