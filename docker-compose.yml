@@ -131,6 +131,10 @@ services:
     dns_opt: ["ndots:1"]
     build:
       context: ./apps/web
+      # 底圖來源在建置時寫進前端與 CSP，改動後須重新建置；留空使用 OpenStreetMap
+      args:
+        VITE_TILE_URL: ${VITE_TILE_URL:-}
+        VITE_TILE_ATTRIBUTION: ${VITE_TILE_ATTRIBUTION:-}
     environment:
       EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
     ports:

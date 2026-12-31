@@ -15,15 +15,14 @@ import {
   FIT_MAX_ZOOM,
   INITIAL_VIEW,
   MAP_MAX_ZOOM,
-  TILE_ATTRIBUTION,
+  TILE_SOURCE,
   TILE_TIMEOUT_MS,
-  TILE_URL,
 } from "./config";
 import { correlationResult, detectionState, DETECTION_STATES } from "./detectionStates";
 import { describeEvents, hasPosition } from "./eventLayers";
 import { addCoordinateGrid } from "./gridLayer";
 import { onActivate, shapeIcon, textElement } from "./leafletElements";
-import { nextTileStatus, type TileSignal, type TileStatus } from "./tileStatus";
+import { INITIAL_TILE_STATE, nextTileState, type TileSignal } from "./tileStatus";
 import { trackSegments } from "./track";
 
 export interface LayerVisibility {
@@ -60,39 +59,77 @@ interface MapContext {
   fitted: boolean;
 }
 
-/** 底圖與離線降級；回傳清除函式 */
-function addBaseMap(map: L.Map, onFallback: () => void): () => void {
-  let status: TileStatus = "waiting";
-  let removeGrid: (() => void) | null = null;
-  const tiles = L.tileLayer(TILE_URL, {
-    attribution: TILE_ATTRIBUTION,
-    maxZoom: MAP_MAX_ZOOM,
-  });
+/** 底圖通知列的狀態；none 代表底圖正常或仍在首次載入 */
+type BaseMapNotice = "none" | "fallback" | "retrying";
 
-  const receive = (signal: TileSignal) => {
-    const next = nextTileStatus(status, signal);
-    if (next === status) {
-      return;
-    }
-    status = next;
-    clearTimeout(timer);
-    if (next === "fallback") {
+const NOTICE_TEXT: Record<BaseMapNotice, string> = {
+  none: "",
+  fallback: "無法載入圖磚，已改用座標格線",
+  retrying: "正在重新載入底圖…",
+};
+
+interface BaseMap {
+  /** 僅在已改用格線時重新載入圖磚，其餘時候不動作，重複點擊只會有一次嘗試 */
+  retry: () => void;
+  remove: () => void;
+}
+
+/** 底圖與離線降級 */
+function addBaseMap(map: L.Map, onNotice: (notice: BaseMapNotice) => void): BaseMap {
+  let state = INITIAL_TILE_STATE;
+  let removeGrid: (() => void) | null = null;
+  let stopWatching = () => {};
+
+  const load = () => {
+    // 每次嘗試都用新圖層，才不會沿用前一次載入失敗的圖磚
+    const tiles = L.tileLayer(TILE_SOURCE.url, {
+      attribution: TILE_SOURCE.attribution,
+      maxZoom: MAP_MAX_ZOOM,
+    });
+    const receive = (signal: TileSignal) => {
+      const previous = state.status;
+      state = nextTileState(state, signal);
+      if (state.status === previous) {
+        return;
+      }
+      stopWatching();
+      if (state.status === "fallback") {
+        tiles.remove();
+        // 重試失敗時格線仍在，不可重複加上
+        removeGrid ??= addCoordinateGrid(map);
+        onNotice("fallback");
+      } else {
+        removeGrid?.();
+        removeGrid = null;
+        onNotice("none");
+      }
+    };
+    const timer = setTimeout(() => receive("timeout"), TILE_TIMEOUT_MS);
+    stopWatching = () => {
+      clearTimeout(timer);
       // 不可用無參數的 off()：會連 Leaflet 移除圖層時解除地圖監聽的掛鉤一起拿掉，之後縮放就出錯
       tiles.off("tileload tileerror");
-      tiles.remove();
-      removeGrid = addCoordinateGrid(map);
-      onFallback();
-    }
+    };
+    state = INITIAL_TILE_STATE;
+    tiles.on("tileload", () => receive("load"));
+    tiles.on("tileerror", () => receive("error"));
+    tiles.addTo(map);
   };
-  const timer = setTimeout(() => receive("timeout"), TILE_TIMEOUT_MS);
-  tiles.on("tileload", () => receive("load"));
-  tiles.on("tileerror", () => receive("error"));
-  tiles.addTo(map);
 
-  return () => {
-    clearTimeout(timer);
-    tiles.off("tileload tileerror");
-    removeGrid?.();
+  load();
+
+  return {
+    retry() {
+      if (state.status !== "fallback") {
+        return;
+      }
+      onNotice("retrying");
+      load();
+    },
+    remove() {
+      stopWatching();
+      removeGrid?.();
+    },
   };
 }
 
@@ -163,7 +200,9 @@ export function SituationMap({
 }: SituationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [context, setContext] = useState<MapContext | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [notice, setNotice] = useState<BaseMapNotice>("none");
+  const baseMapRef = useRef<BaseMap | null>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
   const vesselMarkers = useRef(new Map<string, L.Marker>());
   const eventMarkers = useRef(new Map<string, L.Marker>());
   // 標記的事件處理器讀取最新的回呼，父層重新 render 時不必重建圖層
@@ -198,8 +237,16 @@ export function SituationMap({
     L.control.zoom({ zoomInTitle: "放大", zoomOutTitle: "縮小" }).addTo(map);
     // 掛在地圖而非圖磚圖層上，改用離線格線後仍保留
     map.attributionControl.addAttribution("船舶、偵測與事件為合成資料");
-    setOffline(false);
-    const removeBaseMap = addBaseMap(map, () => setOffline(true));
+    setNotice("none");
+    const baseMap = addBaseMap(map, (next) => {
+      // 重試按鈕即將移除，原本停在按鈕上的焦點改交給地圖，才不會落到 body
+      const button = retryRef.current;
+      if (next === "none" && button !== null && document.activeElement === button) {
+        container.focus();
+      }
+      setNotice(next);
+    });
+    baseMapRef.current = baseMap;
     // Leaflet 只追蹤視窗縮放；開啟事件明細造成的容器寬度變化需另外通知
     const observer =
       typeof ResizeObserver === "undefined"
@@ -209,7 +256,8 @@ export function SituationMap({
     setContext({ map, fitted: false });
     return () => {
       observer?.disconnect();
-      removeBaseMap();
+      baseMap.remove();
+      baseMapRef.current = null;
       cancelPendingZoom(map);
       map.remove();
     };
@@ -381,12 +429,30 @@ export function SituationMap({
 
   return (
     <div className="overflow-hidden rounded-[var(--radius-frame)] border border-rule-strong bg-[#e4edf2]">
-      <p
-        role="status"
-        className="m-0 font-bold [&:not(:empty)]:border-b [&:not(:empty)]:border-warning-border [&:not(:empty)]:bg-warning-bg [&:not(:empty)]:px-3 [&:not(:empty)]:py-1.5 [&:not(:empty)]:text-[0.8125rem] [&:not(:empty)]:text-warning-ink"
+      {/* 按鈕放在 live region 旁而非裡面，狀態改變時才不會連按鈕名稱一起朗讀 */}
+      <div
+        className={
+          notice === "none"
+            ? undefined
+            : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-warning-border bg-warning-bg px-3 py-1.5"
+        }
       >
-        {offline && "無法載入圖磚，已改用座標格線"}
-      </p>
+        <p role="status" className="m-0 text-[0.8125rem] font-bold text-warning-ink">
+          {NOTICE_TEXT[notice]}
+        </p>
+        {notice !== "none" && (
+          <button
+            ref={retryRef}
+            type="button"
+            className="btn py-0.5 text-xs"
+            // 不用 disabled：載入期間仍須保有鍵盤焦點
+            aria-disabled={notice === "retrying"}
+            onClick={() => baseMapRef.current?.retry()}
+          >
+            重試載入底圖
+          </button>
+        )}
+      </div>
       <div
         ref={containerRef}
         className="situation-map h-[62vh] min-h-[24rem] lg:h-[calc(100vh-14.5rem)] lg:min-h-[30rem]"

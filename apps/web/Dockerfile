@@ -3,7 +3,13 @@ FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e2
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
+# 底圖圖磚網址與來源標示，會寫進前端檔案與 CSP，改動後須重新建置；留空使用 OpenStreetMap。
+# 宣告在 npm ci 之後，改值時不必重裝相依套件
+ARG VITE_TILE_URL
+ARG VITE_TILE_ATTRIBUTION
 COPY . .
+# 代入 CSP 的圖磚來源，產生 nginx 設定範本；設定不合法時在此就讓建置失敗
+RUN node scripts/render-nginx-conf.mjs nginx.conf > default.conf.template
 RUN npm run build
 
 # unprivileged 版本以非 root 使用者執行，故監聽 8080 而非 80
@@ -28,8 +34,8 @@ esac
 EOF
 # 移除基底映像的預設站台：範本若未成功代換，寧可沒有任何站台，也不以不檢查 Host 的設定服務
 RUN rm /etc/nginx/conf.d/default.conf
-# 作為範本安裝，啟動時由基底映像代入環境變數後產生 conf.d/default.conf
-COPY nginx.conf /etc/nginx/templates/default.conf.template
+# 作為範本安裝，啟動時由基底映像代入環境變數後產生 conf.d/default.conf；底圖來源已於建置階段代入
+COPY --from=build /app/default.conf.template /etc/nginx/templates/default.conf.template
 # 只代換這一個變數，避免 nginx 自身的 $uri、$http_host 等被清空
 ENV EXTRA_ALLOWED_HOSTS=""
 ENV NGINX_ENVSUBST_FILTER=^EXTRA_ALLOWED_HOSTS$
