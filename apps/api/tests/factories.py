@@ -1,10 +1,13 @@
 """測試用的手寫小批次。"""
 
 import json
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from api.db import Database
+from api.pipeline.classifier import Label, Prediction
 from api.pipeline.messages import RawBatch, RawMessage, read_batch_file
 
 DATA_TABLES = (
@@ -93,3 +96,37 @@ def table_counts(database: Database) -> dict[str, int]:
         table: database.fetch_all(f"SELECT COUNT(*) AS total FROM {table}")[0]["total"]
         for table in DATA_TABLES
     }
+
+
+def rerun_counts(database: Database) -> dict[str, int]:
+    """比較重跑前後的筆數用。
+
+    serve 每次執行都留下一批新的推論紀錄，故僅排除 inference_records；其餘資料表仍須冪等。
+    """
+    counts = table_counts(database)
+    del counts["inference_records"]
+    return counts
+
+
+@dataclass(frozen=True)
+class FixedClassifier:
+    """不看特徵、一律回傳指定類別，用來模擬同一偵測在不同模型版本下的不同結論。"""
+
+    name: str
+    version: str
+    feature_version: str
+    label: Label
+
+    def predict(self, features: Mapping[str, float]) -> Prediction:
+        labels = ("known_vessel", "unknown_target", "noise")
+        return Prediction(self.label, {label: float(label == self.label) for label in labels})
+
+
+def copy_features(database: Database, source: str, target: str) -> None:
+    """以既有特徵另立一個版本；管線只產生目前版本的特徵。"""
+    database.execute(
+        "INSERT INTO features (raw_id, feature_version, batch_id, vector_json)"
+        " SELECT raw_id, CAST(? AS TEXT), batch_id, vector_json FROM features"
+        " WHERE feature_version = ?",
+        (target, source),
+    )

@@ -172,6 +172,7 @@ def _infer(database: Database, batch_id: str, model: Classifier) -> dict[str, Pr
         " WHERE d.batch_id = ? ORDER BY d.raw_id",
         (model.feature_version, batch_id),
     )
+    last_sequences = _last_inference_sequences(database, batch_id, model)
     predictions: dict[str, Prediction] = {}
     records: list[tuple[object, ...]] = []
     for row in rows:
@@ -186,27 +187,45 @@ def _infer(database: Database, batch_id: str, model: Classifier) -> dict[str, Pr
         duration_ms = (time.perf_counter() - started) * 1000
         predictions[raw_id] = prediction
         features_hash = hashlib.sha256(vector.encode("utf-8")).hexdigest()
-        key = (raw_id, model.name, model.version, model.feature_version, features_hash)
-        inference_id = "inf-" + hashlib.sha256("|".join(key).encode("utf-8")).hexdigest()[:32]
+        # 每次執行都是一次新的推論，以序號而非特徵內容區分
+        sequence = last_sequences.get(raw_id, 0) + 1
+        key = (raw_id, model.name, model.version, model.feature_version)
+        identity = "|".join((*key, str(sequence)))
+        inference_id = "inf-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
         records.append(
             (
                 inference_id,
                 batch_id,
                 *key,
+                features_hash,
                 prediction.label,
                 json.dumps(prediction.probabilities, sort_keys=True),
                 duration_ms,
                 now_text(),
+                sequence,
             )
         )
+    # 不忽略衝突：序號重複代表有並行寫入或邏輯錯誤，須讓階段失敗回滾
     database.execute_many(
         "INSERT INTO inference_records (inference_id, batch_id, raw_id, model_name,"
         " model_version, feature_version, features_hash, label, probabilities_json,"
-        " duration_ms, inferred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        " ON CONFLICT DO NOTHING",
+        " duration_ms, inferred_at, inference_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         records,
     )
     return predictions
+
+
+def _last_inference_sequences(
+    database: Database, batch_id: str, model: Classifier
+) -> dict[str, int]:
+    """本批次各偵測在此模型與特徵版本下已用過的最大序號。"""
+    rows = database.fetch_all(
+        "SELECT raw_id, MAX(inference_seq) AS last_seq FROM inference_records"
+        " WHERE batch_id = ? AND model_name = ? AND model_version = ? AND feature_version = ?"
+        " GROUP BY raw_id",
+        (batch_id, model.name, model.version, model.feature_version),
+    )
+    return {row["raw_id"]: row["last_seq"] for row in rows}
 
 
 def _write_events(
