@@ -32,6 +32,7 @@ const idleModel: ModelItem = {
   feature_version: "f1",
   is_active: true,
   inference_count: 0,
+  detection_count: 0,
   label_counts: { known_vessel: 0, unknown_target: 0, noise: 0 },
   avg_duration_ms: null,
   max_duration_ms: null,
@@ -165,7 +166,8 @@ describe("SystemPage", () => {
   it("模型的推論統計依欄位順序顯示", async () => {
     const busy: ModelItem = {
       ...idleModel,
-      inference_count: 60,
+      inference_count: 120,
+      detection_count: 60,
       label_counts: { known_vessel: 31, unknown_target: 18, noise: 11 },
       avg_duration_ms: 0.125,
       max_duration_ms: 4.5,
@@ -181,6 +183,7 @@ describe("SystemPage", () => {
       "1.0",
       "f1",
       "使用中",
+      "120",
       "60",
       "31",
       "18",
@@ -189,6 +192,24 @@ describe("SystemPage", () => {
       "4.5 ms",
       "2026-01-01 00:09:00 UTC",
     ]);
+    const headers = region("分類模型").getAllByRole("columnheader");
+    expect(headers.map((cell) => cell.textContent)).toEqual([
+      "模型",
+      "版本",
+      "特徵版本",
+      "使用狀態",
+      "推論次數",
+      "偵測筆數",
+      "已知船舶",
+      "未知目標",
+      "雜訊",
+      "平均耗時",
+      "最長耗時",
+      "最後推論時間",
+    ]);
+    expect(
+      region("分類模型").getByText(/重跑管線會增加推論次數.*相異偵測數.*加總等於偵測筆數/),
+    ).toBeTruthy();
   });
 
   it("評估表在有感測站異常時列出分數，IoU 說明涵蓋兩種事件", async () => {
@@ -400,6 +421,74 @@ describe("SystemPage", () => {
     expect(await screen.findByText("0.834")).toBeTruthy();
     expect(screen.queryByText("0.921")).toBeNull();
     expect(evaluationCalls(fetchMock)).toContain("/api/evaluation/report?batch_id=batch-1");
+  });
+
+  /** 先手動選較舊的批次，再重新載入一份已不含它的清單 */
+  async function dropChosenBatch(remaining: string[] = ["batch-3"]) {
+    let ids = ["batch-2", "batch-1"];
+    const fetchMock = stubApi({
+      batches: () => json({ items: ids.map(batch), total: ids.length }),
+    });
+    render(<SystemPage />);
+    await screen.findByRole("row", { name: /無 AIS 目標/ });
+    fireEvent.change(screen.getByRole("combobox", { name: "評估批次" }), {
+      target: { value: "batch-1" },
+    });
+    await screen.findByRole("row", { name: /無 AIS 目標/ });
+
+    ids = remaining;
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+    await waitFor(() => expect(screen.queryByText(/載入中…/)).toBeNull());
+    return fetchMock;
+  }
+
+  it("手動選取的批次掉出清單時不換批，並註明", async () => {
+    const fetchMock = await dropChosenBatch();
+
+    const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "評估批次" });
+    expect(select.value).toBe("batch-1");
+    expect(select.selectedOptions[0].textContent).toBe("batch-1（不在目前載入的清單中）");
+    expect(screen.getByText("評估對象批次：batch-1")).toBeTruthy();
+    expect(screen.getByText(/以下評估仍屬於批次 batch-1/)).toBeTruthy();
+    expect(screen.getByRole("row", { name: /無 AIS 目標/ })).toBeTruthy();
+    expect(evaluationCalls(fetchMock)).toEqual(["/api/evaluation/report?batch_id=batch-1"]);
+  });
+
+  it("掉出清單後可改選其他批次，註記隨之消失", async () => {
+    const fetchMock = await dropChosenBatch();
+
+    const select = screen.getByRole("combobox", { name: "評估批次" });
+    select.focus();
+    fireEvent.change(select, { target: { value: "batch-3" } });
+
+    expect(await screen.findByText("評估對象批次：batch-3")).toBeTruthy();
+    expect(screen.queryByText(/不在目前載入的清單中/)).toBeNull();
+    expect(evaluationCalls(fetchMock)).toContain("/api/evaluation/report?batch_id=batch-3");
+    expect(screen.getByRole("combobox", { name: "評估批次" })).toBe(select);
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("重新載入後清單為空時，不顯示選單與互相矛盾的訊息", async () => {
+    await dropChosenBatch([]);
+
+    expect(screen.getByText(/以下評估仍屬於批次 batch-1/)).toBeTruthy();
+    expect(screen.queryByText(/目前沒有資料批次/)).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "評估批次" })).toBeNull();
+    expect(screen.getByRole("row", { name: /無 AIS 目標/ })).toBeTruthy();
+  });
+
+  it("未手動選取時，重新載入後跟著較新的批次", async () => {
+    let ids = ["batch-2"];
+    stubApi({ batches: () => json({ items: ids.map(batch), total: ids.length }) });
+    render(<SystemPage />);
+    await screen.findByText("評估對象批次：batch-2");
+
+    ids = ["batch-3", "batch-2"];
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    expect(await screen.findByText("評估對象批次：batch-3")).toBeTruthy();
+    expect(screen.queryByText(/不在目前載入的清單中/)).toBeNull();
   });
 
   it("沒有批次時不送出評估請求", async () => {

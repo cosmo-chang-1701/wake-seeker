@@ -71,6 +71,7 @@ interface EvaluationSectionProps {
   batches: ApiData<ItemList<BatchItem>>;
   evaluation: ApiData<EvaluationResult | null>;
   batchId: string | null;
+  manuallyChosen: boolean;
   onSelectBatch: (batchId: string) => void;
 }
 
@@ -78,10 +79,14 @@ export function EvaluationSection({
   batches,
   evaluation,
   batchId,
+  manuallyChosen,
   onSelectBatch,
 }: EvaluationSectionProps) {
   const list = batches.data;
   const result = evaluation.data;
+  // 手動指定的批次可能被新批次擠出單頁上限，仍要留在選單中，避免選單顯示成別批
+  const missing =
+    list !== null && batchId !== null && !list.items.some((batch) => batch.batch_id === batchId);
   return (
     <section className="surface-panel px-5 py-4" aria-labelledby="system-evaluation">
       <h3 id="system-evaluation" className="m-0 mb-2.5 text-base font-bold text-ink">
@@ -95,10 +100,11 @@ export function EvaluationSection({
         </p>
       </div>
       <SourceStatus label="批次清單" source={batches} />
-      {list !== null && list.items.length === 0 && (
+      {list !== null && list.items.length === 0 && batchId === null && (
         <p className="my-2 text-sm text-ink-muted">目前沒有資料批次。請先匯入資料批次並執行管線。</p>
       )}
-      {list !== null && list.items.length > 1 && (
+      {/* 手動選過後保留選單，註記消失時焦點才不會遺失；清單為空時沒有可改選的批次 */}
+      {list !== null && list.items.length > (manuallyChosen ? 0 : 1) && (
         <label className="my-2 inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-muted">
           評估批次{" "}
           <select
@@ -106,6 +112,7 @@ export function EvaluationSection({
             value={batchId ?? ""}
             onChange={(event) => onSelectBatch(event.target.value)}
           >
+            {missing && <option value={batchId}>{batchId}（不在目前載入的清單中）</option>}
             {list.items.map((batch) => (
               <option key={batch.batch_id} value={batch.batch_id}>
                 {batch.batch_id}（{batch.source_name}，{formatTime(batch.landed_at)}）
@@ -113,6 +120,11 @@ export function EvaluationSection({
             ))}
           </select>
         </label>
+      )}
+      {missing && (
+        <p className="my-2 text-sm text-ink-muted">
+          選取的批次不在目前載入的清單中，以下評估仍屬於批次 {batchId}。
+        </p>
       )}
       {list !== null && list.total > list.items.length && (
         <p className="my-2 text-sm text-ink-muted tabular-nums">

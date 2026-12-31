@@ -332,6 +332,9 @@ export interface ModelItem {
   feature_version: string;
   is_active: boolean;
   inference_count: number;
+  /** 此模型版本推論過的相異偵測筆數；重跑不會增加 */
+  detection_count: number;
+  /** 僅計每筆偵測的最新一次推論，加總等於 detection_count */
   label_counts: Record<DarkTargetLabel, number>;
   avg_duration_ms: number | null;
   max_duration_ms: number | null;
