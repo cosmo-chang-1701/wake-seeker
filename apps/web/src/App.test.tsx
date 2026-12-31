@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
 // 讓測試決定假頁面是否拋出例外
-const broken = vi.hoisted(() => ({ map: false, eventId: "" }));
+const broken = vi.hoisted(() => ({ map: false, list: false, eventId: "" }));
 
 // 只測外框：頁面內容由後續工作替換，以假頁面呈現 context 中的角色
 vi.mock("./pages/MapPage", async () => {
@@ -29,7 +29,9 @@ vi.mock("./pages/MapPage", async () => {
           <p>假地圖頁 {role}</p>
           <button
             type="button"
-            onClick={() => notify({ eventId: "evt-0a1b", request, kind: "success", message: "" })}
+            onClick={() =>
+              notify({ eventId: "evt-0000000000000a1b", request, kind: "success", message: "" })
+            }
           >
             產生通知
           </button>
@@ -41,9 +43,15 @@ vi.mock("./pages/MapPage", async () => {
 vi.mock("./pages/EventsPage", async () => {
   const { useRole } = await import("./role");
   return {
-    EventsPage: function FakeEventsPage({ initialEventId }: { initialEventId?: string }) {
+    EventsPage: function FakeEventsPage({
+      initialEventId,
+      initialStatus,
+    }: {
+      initialEventId?: string;
+      initialStatus?: string;
+    }) {
       const { role } = useRole();
-      if (initialEventId === broken.eventId) {
+      if (broken.list || initialEventId === broken.eventId) {
         throw new Error("內部細節");
       }
       return (
@@ -51,6 +59,7 @@ vi.mock("./pages/EventsPage", async () => {
           <p>
             假事件頁 {role} 指定事件：{initialEventId ?? "無"}
           </p>
+          <p>指定狀態：{initialStatus ?? "無"}</p>
           <input aria-label="頁面內的輸入" />
         </>
       );
@@ -108,13 +117,13 @@ describe("工作台外框", () => {
   });
 
   it("把網址中的事件編號交給事件頁，且隨 hash 改變", async () => {
-    renderAt("#/events/evt-0a1b");
-    expect(screen.getByText(/指定事件：evt-0a1b/)).toBeDefined();
+    renderAt("#/events/evt-0000000000000a1b");
+    expect(screen.getByText(/指定事件：evt-0000000000000a1b/)).toBeDefined();
     expect(currentLinks()).toEqual(["事件清單"]);
     expect(document.title).toBe("事件清單｜Harbor Signal Platform（合成資料）");
 
-    window.location.hash = "#/events/evt-ff02";
-    expect(await screen.findByText(/指定事件：evt-ff02/)).toBeDefined();
+    window.location.hash = "#/events/evt-000000000000ff02";
+    expect(await screen.findByText(/指定事件：evt-000000000000ff02/)).toBeDefined();
     window.location.hash = "#/events";
     expect(await screen.findByText(/指定事件：無/)).toBeDefined();
   });
@@ -126,6 +135,30 @@ describe("工作台外框", () => {
       expect(screen.getByText(/指定事件：無/)).toBeDefined();
     },
   );
+
+  it.each([
+    "#/events/evt-000000000000a1b",
+    "#/events/evt-00000000000000a1b",
+    "#/events/evt-0000000000000A1B",
+  ])("事件編號不是 16 位小寫十六進位（%s）時開啟一般清單", (hash) => {
+    renderAt(hash);
+    expect(screen.getByText(/指定事件：無/)).toBeDefined();
+    expect(currentLinks()).toEqual(["事件清單"]);
+  });
+
+  it.each([
+    ["#/events?status=pending", "pending"],
+    ["#/events?status=false_positive", "false_positive"],
+    ["#/events?status=bogus", "無"],
+    ["#/events?status=toString", "無"],
+    ["#/events?type=ais_gap", "無"],
+    ["#/events?status=pending&type=ais_gap", "無"],
+    ["#/events?", "無"],
+  ])("%s：只接受已知狀態", (hash, status) => {
+    renderAt(hash);
+    expect(screen.getByText(`指定狀態：${status}`)).toBeDefined();
+    expect(currentLinks()).toEqual(["事件清單"]);
+  });
 
   it("切換角色會更新 context", () => {
     renderAt("#/map");
@@ -144,7 +177,8 @@ describe("頁面發生例外", () => {
 
   beforeEach(() => {
     broken.map = false;
-    broken.eventId = "evt-bad";
+    broken.list = false;
+    broken.eventId = "evt-0000000000000bad";
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     return () => vi.restoreAllMocks();
   });
@@ -161,7 +195,7 @@ describe("頁面發生例外", () => {
     expect(screen.queryByText(/內部細節/)).toBeNull();
     expect(screen.getByRole("heading", { name: "Harbor Signal Platform" })).toBeDefined();
     expect(screen.getByText("合成資料")).toBeDefined();
-    expect(screen.getByRole("link", { name: "事件 evt-0a1b" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "事件 evt-0000000000000a1b" })).toBeDefined();
 
     fireEvent.click(screen.getByRole("link", { name: "資料管線" }));
     expect(await screen.findByText("假管線頁")).toBeDefined();
@@ -183,31 +217,43 @@ describe("頁面發生例外", () => {
   });
 
   it("同一頁面內切換到另一個事件時離開錯誤狀態", async () => {
-    renderAt("#/events/evt-bad");
+    renderAt("#/events/evt-0000000000000bad");
     expect(screen.getByRole("alert").textContent).toMatch(failureMessage);
 
-    window.location.hash = "#/events/evt-0a1b";
+    window.location.hash = "#/events/evt-0000000000000a1b";
 
-    expect(await screen.findByText(/指定事件：evt-0a1b/)).toBeDefined();
+    expect(await screen.findByText(/指定事件：evt-0000000000000a1b/)).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("一般清單出錯後，改到狀態連結時離開錯誤狀態", async () => {
+    broken.list = true;
+    renderAt("#/events");
+    expect(screen.getByRole("alert").textContent).toMatch(failureMessage);
+
+    broken.list = false;
+    window.location.hash = "#/events?status=pending";
+
+    expect(await screen.findByText("指定狀態：pending")).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("切換路由時才拋出例外，停在錯誤畫面", async () => {
-    renderAt("#/events/evt-0a1b");
+    renderAt("#/events/evt-0000000000000a1b");
 
-    window.location.hash = "#/events/evt-bad";
+    window.location.hash = "#/events/evt-0000000000000bad";
 
     expect((await screen.findByRole("alert")).textContent).toMatch(failureMessage);
   });
 
   it("正常切換事件不重新掛載頁面", async () => {
-    renderAt("#/events/evt-0a1b");
+    renderAt("#/events/evt-0000000000000a1b");
     const input = screen.getByRole<HTMLInputElement>("textbox", { name: "頁面內的輸入" });
     fireEvent.change(input, { target: { value: "保留" } });
 
-    window.location.hash = "#/events/evt-ff02";
+    window.location.hash = "#/events/evt-000000000000ff02";
 
-    expect(await screen.findByText(/指定事件：evt-ff02/)).toBeDefined();
+    expect(await screen.findByText(/指定事件：evt-000000000000ff02/)).toBeDefined();
     expect(screen.getByRole("textbox", { name: "頁面內的輸入" })).toBe(input);
     expect(input.value).toBe("保留");
   });
@@ -215,14 +261,14 @@ describe("頁面發生例外", () => {
   it("網址已是該事件時，點通知仍離開錯誤狀態", async () => {
     renderAt("#/map");
     fireEvent.click(screen.getByRole("button", { name: "產生通知" }));
-    broken.eventId = "evt-0a1b";
-    window.location.hash = "#/events/evt-0a1b";
+    broken.eventId = "evt-0000000000000a1b";
+    window.location.hash = "#/events/evt-0000000000000a1b";
     await screen.findByRole("alert");
 
     broken.eventId = "";
-    fireEvent.click(screen.getByRole("link", { name: "事件 evt-0a1b" }));
+    fireEvent.click(screen.getByRole("link", { name: "事件 evt-0000000000000a1b" }));
 
-    expect(screen.getByText(/指定事件：evt-0a1b/)).toBeDefined();
+    expect(screen.getByText(/指定事件：evt-0000000000000a1b/)).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
