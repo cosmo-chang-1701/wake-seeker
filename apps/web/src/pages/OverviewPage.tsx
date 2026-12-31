@@ -8,6 +8,7 @@ import { PendingEvents } from "../components/overview/PendingEvents";
 import { TrendChart } from "../components/overview/TrendChart";
 import { useDispositionChanges } from "../dispositions";
 import { formatTime } from "../labels";
+import { StatusText } from "../components/StatusText";
 
 /** 總覽只放快速跳轉用的最新幾筆（經驗值），完整清單在事件頁 */
 const PENDING_LIMIT = 10;
@@ -68,7 +69,7 @@ export function OverviewPage() {
         </div>
       </div>
 
-      <p role="status">{loading && "總覽資料載入中…"}</p>
+      <StatusText>{loading && "總覽資料載入中…"}</StatusText>
 
       <LoadError label="總覽指標" error={summary.error} stale={summary.data !== null} />
       {summary.data !== null && (

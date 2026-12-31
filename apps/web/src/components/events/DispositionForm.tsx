@@ -40,6 +40,7 @@ export function DispositionForm({
   const { role } = useRole();
   // 重新開啟的表單可能一掛載就已有結果；live region 必須先存在，故下一次 render 才填入
   const [shown, setShown] = useState<DispositionOutcome | null>(null);
+  // oxlint-disable-next-line react/set-state-in-effect -- 表單可能掛載時就有結果，延後一次 render 填入才會被讀出
   useEffect(() => setShown(outcome), [outcome]);
   const disabled = sending || stale;
   // 處置成功或衝突後，目前狀態的選項會移除，事件失效時整個表單收起；焦點在其中時交給事件明細
@@ -63,6 +64,7 @@ export function DispositionForm({
         人工處置
       </h4>
       {/* live region 必須先存在於畫面，之後填入的訊息才會被讀出 */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> 是行內片語元素，不能容納段落，樣式也以 role 選取 */}
       <div role="status">
         {shown !== null && (
           <p
