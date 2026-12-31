@@ -2,14 +2,13 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Literal
 
 from fastapi import FastAPI
-from pydantic import BaseModel
 
 from api.db import apply_migrations, connect, database_url_from_env
 from api.errors import register_error_handlers
 from api.hosts import HostGuardMiddleware, allowed_hosts_from_env
+from api.readiness import HealthStatus, readyz
 from api.routes import (
     dashboard,
     detections,
@@ -39,10 +38,6 @@ _API_MODULES = (
 )
 
 
-class HealthStatus(BaseModel):
-    status: Literal["ok"] = "ok"
-
-
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # 啟動即套用 migration：API 不應依賴使用者先跑過 CLI；失敗時寧可無法啟動
@@ -67,6 +62,8 @@ def create_app() -> FastAPI:
     app.add_middleware(HostGuardMiddleware, allowed_hosts=allowed_hosts_from_env())
     # 供容器 healthcheck 使用；web 服務需待此端點通過後才啟動
     app.get("/healthz")(healthz)
+    # 回報資料庫是否可查詢；與僅代表行程存活的 /healthz 分開
+    app.get("/readyz")(readyz)
     for module in _API_MODULES:
         app.include_router(module.router, prefix="/api")
     return app
