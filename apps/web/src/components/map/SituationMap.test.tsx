@@ -4,7 +4,7 @@ import { StrictMode, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Detection, EventSummary, TrackPoint, Vessel } from "../../api/types";
-import { INITIAL_VIEW, TILE_TIMEOUT_MS } from "./config";
+import { INITIAL_VIEW, TILE_ERROR_LIMIT, TILE_SOURCE, TILE_TIMEOUT_MS } from "./config";
 import { MapLegend } from "./MapLegend";
 import { SituationMap } from "./SituationMap";
 
@@ -98,6 +98,26 @@ function tile(): Element {
   return element;
 }
 
+/** 讓指定數量的不同圖磚載入失敗 */
+function failTiles(amount: number): void {
+  const elements = Array.from(document.querySelectorAll("img.leaflet-tile")).slice(0, amount);
+  if (elements.length < amount) {
+    throw new Error("圖磚不足");
+  }
+  for (const element of elements) {
+    fireEvent.error(element);
+  }
+}
+
+const goOffline = () => failTiles(TILE_ERROR_LIMIT);
+
+/** 底圖來源標示的純文字。開發者的 .env.local 可改用其他來源，測試不可寫死服務名稱 */
+function tileCredit(): string {
+  const element = document.createElement("span");
+  element.innerHTML = TILE_SOURCE.attribution;
+  return element.textContent ?? "";
+}
+
 beforeEach(() => {
   // jsdom 沒有版面配置，給定尺寸 Leaflet 才會要求圖磚與繪製向量
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
@@ -135,10 +155,16 @@ describe("SituationMap", () => {
     expect(shown()).toEqual([1, 2, 1]);
   });
 
-  it("尚未成功就發生圖磚錯誤時改用座標格線", () => {
+  it("尚未成功時一、兩次圖磚錯誤仍保留底圖，第三次才改用座標格線", () => {
     const { queryByText } = render(<SituationMap {...props} />);
+    const [first, second, third] = document.querySelectorAll("img.leaflet-tile");
+    fireEvent.error(first);
+    fireEvent.error(second);
     expect(queryByText("無法載入圖磚，已改用座標格線")).toBeNull();
-    fireEvent.error(tile());
+    expect(screen.queryByRole("button", { name: "重試載入底圖" })).toBeNull();
+    expect(count(".map-grid-line")).toBe(0);
+    expect(count("img.leaflet-tile")).toBeGreaterThan(0);
+    fireEvent.error(third);
     expect(queryByText("無法載入圖磚，已改用座標格線")).not.toBeNull();
     expect(count("img.leaflet-tile")).toBe(0);
     expect(count(".map-grid-line")).toBeGreaterThan(0);
@@ -216,7 +242,7 @@ describe("SituationMap", () => {
 
   it("格線模式下縮放有上限，最大層級仍看得到格線", () => {
     render(<SituationMap {...props} />);
-    fireEvent.error(tile());
+    goOffline();
     const zoomIn = document.querySelector(".leaflet-control-zoom-in") as HTMLElement;
     for (let clicks = 0; clicks < 25; clicks += 1) {
       fireEvent.click(zoomIn);
@@ -239,9 +265,9 @@ describe("SituationMap", () => {
     const attribution = () =>
       document.querySelector(".leaflet-control-attribution")?.textContent;
     expect(attribution()).toContain("船舶、偵測與事件為合成資料");
-    expect(attribution()).toContain("OpenStreetMap");
+    expect(attribution()).toContain(tileCredit());
 
-    fireEvent.error(tile());
+    goOffline();
 
     expect(count("img.leaflet-tile")).toBe(0);
     expect(attribution()).toContain("船舶、偵測與事件為合成資料");
@@ -425,11 +451,159 @@ describe("SituationMap", () => {
   it("改用座標格線後仍可選取事件", () => {
     const onSelectEvent = vi.fn();
     render(<SituationMap {...props} events={[event]} onSelectEvent={onSelectEvent} />);
-    fireEvent.error(tile());
+    goOffline();
     fireEvent.keyDown(document.querySelector('[title*="evt-1"]') as Element, {
       key: "Enter",
       keyCode: 13,
     });
     expect(onSelectEvent).toHaveBeenCalledWith("evt-1");
+  });
+
+  describe("重試載入底圖", () => {
+    const FALLBACK = "無法載入圖磚，已改用座標格線";
+    const RETRYING = "正在重新載入底圖…";
+
+    const retryButton = () => screen.queryByRole("button", { name: "重試載入底圖" });
+    const click = () => fireEvent.click(retryButton() as HTMLElement);
+    const status = () => screen.getByRole("status").textContent;
+    const mapRegion = () => screen.getByRole("region", { name: "海域態勢圖" });
+
+    function renderOffline() {
+      const create = vi.spyOn(L, "map");
+      const view = render(<SituationMap {...props} events={[event]} />);
+      goOffline();
+      return { ...view, map: create.mock.results[0].value as L.Map };
+    }
+
+    it("按鈕位於狀態訊息旁，載入中保留格線且以 aria-disabled 呈現", () => {
+      renderOffline();
+      expect(status()).toBe(FALLBACK);
+      expect(screen.getByRole("status").contains(retryButton())).toBe(false);
+      expect(retryButton()?.getAttribute("aria-disabled")).toBe("false");
+
+      click();
+
+      expect(status()).toBe(RETRYING);
+      expect(retryButton()?.getAttribute("aria-disabled")).toBe("true");
+      expect(retryButton()?.hasAttribute("disabled")).toBe(false);
+      expect(count(".map-grid-line")).toBeGreaterThan(0);
+      expect(count("img.leaflet-tile")).toBeGreaterThan(0);
+    });
+
+    it("成功後移除格線與通知，標記、視角與縮放上下限不變", () => {
+      vi.useFakeTimers();
+      const { map } = renderOffline();
+      map.setView([25, 122], 11, { animate: false });
+      const view = () => [map.getCenter(), map.getZoom(), map.getMinZoom(), map.getMaxZoom()];
+      const markers = () => Array.from(document.querySelectorAll(".map-shape"));
+      const before = view();
+      const shown = markers();
+
+      click();
+      expect(view()).toEqual(before);
+      fireEvent.load(tile());
+
+      expect(status()).toBe("");
+      expect(retryButton()).toBeNull();
+      expect(count(".map-grid-line")).toBe(0);
+      expect(count(".map-grid-label")).toBe(0);
+      expect(view()).toEqual(before);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(markers()).toEqual(shown);
+      expect(document.querySelector(".leaflet-control-attribution")?.textContent).toContain(
+        tileCredit(),
+      );
+      // 移動地圖不會讓格線回來，之後的錯誤與逾時也忽略
+      map.panBy([100, 0], { animate: false });
+      failTiles(TILE_ERROR_LIMIT);
+      act(() => {
+        vi.advanceTimersByTime(TILE_TIMEOUT_MS);
+      });
+      expect(count(".map-grid-line")).toBe(0);
+      expect(status()).toBe("");
+    });
+
+    it.each([
+      ["圖磚錯誤", () => goOffline()],
+      [
+        "逾時",
+        () => {
+          act(() => {
+            vi.advanceTimersByTime(TILE_TIMEOUT_MS);
+          });
+        },
+      ],
+    ])("因%s再次失敗時回到降級提示，可再重試", (_, fail) => {
+      vi.useFakeTimers();
+      renderOffline();
+      const gridLines = count(".map-grid-line");
+
+      click();
+      fail();
+
+      expect(status()).toBe(FALLBACK);
+      expect(retryButton()?.getAttribute("aria-disabled")).toBe("false");
+      expect(count("img.leaflet-tile")).toBe(0);
+      expect(count(".map-grid-line")).toBe(gridLines);
+
+      click();
+      expect(status()).toBe(RETRYING);
+      fireEvent.load(tile());
+      expect(status()).toBe("");
+      expect(count(".map-grid-line")).toBe(0);
+    });
+
+    it("連續點擊只開始一次嘗試", () => {
+      renderOffline();
+      const createLayer = vi.spyOn(L, "tileLayer");
+      click();
+      click();
+      click();
+      expect(createLayer).toHaveBeenCalledTimes(1);
+    });
+
+    it("載入中與失敗後焦點留在按鈕，成功後移到地圖", () => {
+      renderOffline();
+      retryButton()?.focus();
+      click();
+      expect(document.activeElement).toBe(retryButton());
+      goOffline();
+      expect(document.activeElement).toBe(retryButton());
+      click();
+      fireEvent.load(tile());
+      expect(document.activeElement).toBe(mapRegion());
+    });
+
+    it("焦點已移到別處時，成功後不搶走焦點", () => {
+      renderOffline();
+      retryButton()?.focus();
+      click();
+      const zoomIn = screen.getByRole("button", { name: "放大" });
+      zoomIn.focus();
+      fireEvent.load(tile());
+      expect(document.activeElement).toBe(zoomIn);
+    });
+
+    it("載入中卸載不留計時器，也不拋出錯誤", () => {
+      vi.useFakeTimers();
+      const errors = vi.spyOn(console, "error");
+      const { unmount } = renderOffline();
+      // 先讓首次載入時 Leaflet 自己排的平移節流計時器跑完，之後只剩本次重試的計時器
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(vi.getTimerCount()).toBe(0);
+      click();
+      expect(vi.getTimerCount()).toBe(1);
+      const pending = tile();
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(() => {
+        fireEvent.load(pending);
+        fireEvent.error(pending);
+        vi.advanceTimersByTime(TILE_TIMEOUT_MS);
+      }).not.toThrow();
+      expect(errors).not.toHaveBeenCalled();
+    });
   });
 });
