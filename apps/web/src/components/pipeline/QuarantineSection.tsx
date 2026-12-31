@@ -5,6 +5,7 @@ import type { QuarantineReason } from "../../api/types";
 import { useApiData } from "../../api/useApiData";
 import { formatTime, MESSAGE_SOURCE_LABELS } from "../../labels";
 import { LoadingStatus } from "../LoadingStatus";
+import { lastValidOffset, Pager } from "../Pager";
 import { SectionError } from "./SectionError";
 
 const PAGE_SIZE = 50;
@@ -37,11 +38,8 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
   );
   // 重跑後總數可能變少，停留在超出範圍的頁面會看似沒有資料
   if (data !== null && offset > 0 && offset >= data.total) {
-    setOffset(Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1) * PAGE_SIZE);
+    setOffset(lastValidOffset(data.total, PAGE_SIZE));
   }
-
-  const atStart = loading || offset === 0;
-  const atEnd = data === null || offset + PAGE_SIZE >= data.total;
 
   return (
     <section
@@ -88,36 +86,14 @@ export function QuarantineSection({ batchId, revision }: QuarantineSectionProps)
           </table>
         </div>
       )}
-      {/* 換頁載入中保留按鈕且只標 aria-disabled，鍵盤操作的焦點才不會遺失 */}
-      {(offset > 0 || data === null || data.total > PAGE_SIZE) && (
-        <div className="mt-3 flex items-center gap-3 text-sm tabular-nums">
-          <button
-            type="button"
-            className="btn"
-            aria-disabled={atStart}
-            onClick={() => {
-              if (!atStart) {
-                setOffset(offset - PAGE_SIZE);
-              }
-            }}
-          >
-            上一頁
-          </button>
-          <span>第 {offset / PAGE_SIZE + 1} 頁</span>
-          <button
-            type="button"
-            className="btn"
-            aria-disabled={atEnd}
-            onClick={() => {
-              if (!atEnd) {
-                setOffset(offset + PAGE_SIZE);
-              }
-            }}
-          >
-            下一頁
-          </button>
-        </div>
-      )}
+      <Pager
+        label="隔離資料分頁"
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        total={data === null ? null : data.total}
+        loading={loading}
+        onChange={setOffset}
+      />
     </section>
   );
 }

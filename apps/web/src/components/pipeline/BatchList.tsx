@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { BatchItem, StageState } from "../../api/types";
 import { formatTime, STAGE_STATE_LABELS } from "../../labels";
 
@@ -17,17 +19,32 @@ function overallState(batch: BatchItem): string {
 interface BatchListProps {
   batches: BatchItem[];
   total: number;
+  /** batches 這一頁的位移，不一定是使用者剛要求的頁次 */
+  offset: number;
+  pageSize: number;
+  /** 分頁列 */
+  children: ReactNode;
   selectedId: string;
   onSelect: (batchId: string) => void;
 }
 
-export function BatchList({ batches, total, selectedId, onSelect }: BatchListProps) {
+export function BatchList({
+  batches,
+  total,
+  offset,
+  pageSize,
+  children,
+  selectedId,
+  onSelect,
+}: BatchListProps) {
   return (
     <section className="surface-panel px-5 py-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="m-0 text-base font-bold text-ink">批次清單</h3>
         <p className="m-0 text-[0.8125rem] text-ink-muted tabular-nums">
-          {total > batches.length ? `顯示 ${batches.length} 筆，共 ${total} 筆` : `共 ${total} 筆`}
+          {total > pageSize && batches.length > 0
+            ? `第 ${offset + 1}–${offset + batches.length} 筆，共 ${total} 筆`
+            : `共 ${total} 筆`}
         </p>
       </div>
       <div className="overflow-x-auto">
@@ -70,6 +87,7 @@ export function BatchList({ batches, total, selectedId, onSelect }: BatchListPro
           </tbody>
         </table>
       </div>
+      {children}
     </section>
   );
 }

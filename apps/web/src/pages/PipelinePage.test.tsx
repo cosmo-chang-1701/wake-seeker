@@ -146,7 +146,7 @@ const failure = (status: number, code: string, message: string): Reply => ({
 const list = <T,>(items: T[], total = items.length): ItemList<T> => ({ items, total });
 
 interface Stubs {
-  batches?: () => Reply | Promise<Reply>;
+  batches?: (url: string) => Reply | Promise<Reply>;
   report?: () => Reply | Promise<Reply>;
   quarantine?: () => Reply | Promise<Reply>;
   runs?: () => Reply | Promise<Reply>;
@@ -170,7 +170,7 @@ function stubApi(stubs: Stubs = {}) {
     } else {
       gets.push(input);
       if (input.startsWith("/api/batches")) {
-        reply = (await stubs.batches?.()) ?? ok(list([batch(NEW_ID), batch(OLD_ID)], 30));
+        reply = (await stubs.batches?.(input)) ?? ok(list([batch(NEW_ID), batch(OLD_ID)], 30));
       } else if (input.startsWith("/api/quality/report")) {
         reply = (await stubs.report?.()) ?? ok(report);
       } else if (input.startsWith("/api/quarantine")) {
@@ -188,6 +188,8 @@ const section = (name: string) => screen.getByRole("region", { name });
 const rerunButton = (stage: string) =>
   screen.getByRole("button", { name: `重跑此階段：${stage}` });
 const fullButton = () => screen.getByRole("button", { name: "執行完整管線" });
+const pager = (name: string) => within(screen.getByRole("group", { name }));
+const quarantinePager = () => pager("隔離資料分頁");
 
 async function renderLoaded(options?: Parameters<typeof render>[1]) {
   const view = render(<PipelinePage />, options);
@@ -200,7 +202,7 @@ describe("PipelinePage", () => {
     const { gets } = stubApi();
     await renderLoaded();
 
-    expect(screen.getByText("顯示 2 筆，共 30 筆")).toBeTruthy();
+    expect(screen.getByText("第 1–2 筆，共 30 筆")).toBeTruthy();
     expect(gets).toContain(`/api/quality/report?batch_id=${NEW_ID}`);
     expect(screen.queryByRole("button", { name: "重跑此階段：原始落地" })).toBeNull();
     expect(within(section("執行紀錄")).getByText(/缺少上游結果/)).toBeTruthy();
@@ -220,8 +222,8 @@ describe("PipelinePage", () => {
     fireEvent.click(fullButton());
     await screen.findByText(/執行完成/);
     await screen.findByText('<img src=x alt="注入">');
-    fireEvent.click(screen.getByRole("button", { name: "下一頁" }));
-    await screen.findByText("第 2 頁");
+    fireEvent.click(quarantinePager().getByRole("button", { name: "下一頁" }));
+    await within(section("隔離資料")).findByText("第 2 頁");
     await waitFor(() =>
       expect(gets).toContain(`/api/quarantine?batch_id=${NEW_ID}&limit=50&offset=50`),
     );
@@ -232,7 +234,7 @@ describe("PipelinePage", () => {
       expect(gets).toContain(`/api/quarantine?batch_id=${OLD_ID}&limit=50&offset=0`),
     );
     expect(gets).not.toContain(`/api/quarantine?batch_id=${OLD_ID}&limit=50&offset=50`);
-    expect(screen.getByText("第 1 頁")).toBeTruthy();
+    expect(quarantinePager().getByText("第 1 頁")).toBeTruthy();
     expect(screen.queryByText(/執行完成/)).toBeNull();
   });
 
@@ -440,15 +442,17 @@ describe("PipelinePage", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("超出範圍（欄位 lat）、new_code")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "下一頁" }));
+    fireEvent.click(quarantinePager().getByRole("button", { name: "下一頁" }));
     await waitFor(() =>
       expect(gets).toContain(`/api/quarantine?batch_id=${NEW_ID}&limit=50&offset=50`),
     );
     await screen.findByText('<img src=x alt="注入">');
 
-    fireEvent.click(screen.getByRole("button", { name: "上一頁" }));
+    fireEvent.click(quarantinePager().getByRole("button", { name: "上一頁" }));
     await waitFor(() =>
-      expect(gets.filter((url) => url.endsWith("&offset=0"))).toHaveLength(2),
+      expect(
+        gets.filter((url) => url.startsWith("/api/quarantine") && url.endsWith("&offset=0")),
+      ).toHaveLength(2),
     );
   });
 
@@ -503,7 +507,7 @@ describe("PipelinePage", () => {
 
     expect(await screen.findByRole("button", { name: "檢視批次 batch-newest" })).toBeTruthy();
     expect(gets.slice(before).sort()).toEqual([
-      "/api/batches",
+      "/api/batches?limit=20&offset=0",
       `/api/pipeline/runs?batch_id=${NEW_ID}&limit=10`,
       `/api/quality/report?batch_id=${NEW_ID}`,
       `/api/quarantine?batch_id=${NEW_ID}&limit=50&offset=0`,
@@ -640,13 +644,13 @@ describe("PipelinePage 的鍵盤操作與訊息", () => {
     await renderLoaded({ wrapper: StrictMode });
     await screen.findByText("共 60 筆");
     const requests = () => gets.filter((url) => url.startsWith("/api/quarantine")).length;
-    const previous = screen.getByRole("button", { name: "上一頁" });
-    const next = screen.getByRole("button", { name: "下一頁" });
+    const previous = quarantinePager().getByRole("button", { name: "上一頁" });
+    const next = quarantinePager().getByRole("button", { name: "下一頁" });
     let before = requests();
     previous.focus();
     fireEvent.click(previous);
     expect(previous.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("第 1 頁")).toBeTruthy();
+    expect(quarantinePager().getByText("第 1 頁")).toBeTruthy();
     expect(requests()).toBe(before);
 
     gate = new Promise<void>((resolve) => (respond = resolve));
@@ -659,7 +663,7 @@ describe("PipelinePage 的鍵盤操作與訊息", () => {
     expect(previous.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(next);
     fireEvent.click(previous);
-    expect(screen.getByText("第 2 頁")).toBeTruthy();
+    expect(quarantinePager().getByText("第 2 頁")).toBeTruthy();
     expect(requests()).toBe(before + 1);
 
     await act(async () => respond());
@@ -669,7 +673,7 @@ describe("PipelinePage 的鍵盤操作與訊息", () => {
     expect(next.getAttribute("aria-disabled")).toBe("true");
     before = requests();
     fireEvent.click(next);
-    expect(screen.getByText("第 2 頁")).toBeTruthy();
+    expect(quarantinePager().getByText("第 2 頁")).toBeTruthy();
     expect(requests()).toBe(before);
   });
 
@@ -779,5 +783,193 @@ describe("切換批次時的狀態列", () => {
       );
     }
     await act(async () => respond());
+  });
+});
+
+describe("批次清單分頁", () => {
+  const batchId = (index: number) => `batch-${String(index).padStart(2, "0")}`;
+
+  /** 依請求的 limit 與 offset 切出該頁；未帶參數時比照 API 預設 */
+  function page(url: string, total: number): Reply {
+    const query = new URL(url, "http://localhost").searchParams;
+    const limit = Number(query.get("limit") ?? 20);
+    const offset = Number(query.get("offset") ?? 0);
+    const count = Math.max(0, Math.min(limit, total - offset));
+    return ok(
+      list(
+        Array.from({ length: count }, (_, index) => batch(batchId(offset + index + 1))),
+        total,
+      ),
+    );
+  }
+
+  const batchPager = () => pager("批次清單分頁");
+  const nextPage = () => batchPager().getByRole("button", { name: "下一頁" });
+  const previousPage = () => batchPager().getByRole("button", { name: "上一頁" });
+  const view = (id: string) => screen.getByRole("button", { name: `檢視批次 ${id}` });
+  const queryView = (id: string) => screen.queryByRole("button", { name: `檢視批次 ${id}` });
+  const others = (urls: string[]) => urls.filter((url) => !url.startsWith("/api/batches"));
+
+  it("下一頁取得第 21 筆起的批次，且可選取與重跑", async () => {
+    const { gets, posts } = stubApi({ batches: (url) => page(url, 30) });
+    await renderLoaded();
+    expect(screen.getByText("第 1–20 筆，共 30 筆")).toBeTruthy();
+
+    fireEvent.click(nextPage());
+
+    expect(await screen.findByRole("button", { name: "檢視批次 batch-21" })).toBeTruthy();
+    expect(gets).toContain("/api/batches?limit=20&offset=20");
+    expect(screen.getByText("第 21–30 筆，共 30 筆")).toBeTruthy();
+    expect(queryView("batch-20")).toBeNull();
+
+    fireEvent.click(view("batch-21"));
+    fireEvent.click(rerunButton("正規化"));
+
+    await screen.findByText(/執行完成/);
+    expect(posts).toEqual([{ batch_id: "batch-21", stage: "normalize" }]);
+  });
+
+  it("換頁載入中焦點留在按鈕上，不重複請求，各區塊維持掛載", async () => {
+    let gate: Promise<void> | null = null;
+    let respond: () => void = () => undefined;
+    const { gets } = stubApi({
+      batches: async (url) => {
+        await gate;
+        return page(url, 60);
+      },
+    });
+    await renderLoaded({ wrapper: StrictMode });
+    const names = ["資料品質報告", "隔離資料", "執行紀錄"];
+    const mounted = names.map(section);
+    const stageButton = fullButton();
+    const next = nextPage();
+    const before = gets.length;
+    gate = new Promise<void>((resolve) => (respond = resolve));
+    next.focus();
+
+    fireEvent.click(next);
+    fireEvent.click(next);
+    fireEvent.click(previousPage());
+
+    expect(document.activeElement).toBe(next);
+    expect(next.matches(":disabled")).toBe(false);
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    expect(previousPage().getAttribute("aria-disabled")).toBe("true");
+    expect(names.map(section)).toEqual(mounted);
+    expect(fullButton()).toBe(stageButton);
+    expect(gets.slice(before)).toEqual(["/api/batches?limit=20&offset=20"]);
+
+    await act(async () => respond());
+    await screen.findByRole("button", { name: "檢視批次 batch-21" });
+    expect(document.activeElement).toBe(next);
+    expect(others(gets.slice(before))).toEqual([]);
+  });
+
+  it("換頁後仍維持原本預設的批次", async () => {
+    const { gets } = stubApi({ batches: (url) => page(url, 30) });
+    await renderLoaded();
+    const before = gets.length;
+
+    fireEvent.click(nextPage());
+    await screen.findByRole("button", { name: "檢視批次 batch-21" });
+
+    expect(screen.getByText(/批次 batch-01 不在目前載入的批次清單中/)).toBeTruthy();
+    expect(others(gets.slice(before))).toEqual([]);
+
+    fireEvent.click(previousPage());
+    await screen.findByRole("button", { name: "檢視批次 batch-01" });
+    expect(view("batch-01").closest("tr")?.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("換頁失敗時顯示警示、各區塊保留，仍可回上一頁", async () => {
+    const { gets } = stubApi({
+      batches: (url) =>
+        url.endsWith("offset=20")
+          ? failure(500, "internal_error", "伺服器錯誤")
+          : page(url, 60),
+    });
+    await renderLoaded();
+    const stageButton = fullButton();
+    const quality = section("資料品質報告");
+
+    fireEvent.click(nextPage());
+
+    expect((await screen.findByRole("alert")).textContent).toContain("無法載入批次清單");
+    expect(fullButton()).toBe(stageButton);
+    expect(section("資料品質報告")).toBe(quality);
+    expect(screen.getByText("第 2 頁載入失敗，以下仍為前次載入的第 1 頁內容，批次清單與各階段狀態可能已過時。")).toBeTruthy();
+    expect(screen.getByText("第 1–20 筆，共 60 筆")).toBeTruthy();
+    expect(batchPager().getByText("第 2 頁")).toBeTruthy();
+    expect(nextPage().getAttribute("aria-disabled")).toBe("false");
+    expect(previousPage().getAttribute("aria-disabled")).toBe("false");
+
+    fireEvent.click(previousPage());
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(gets.filter((url) => url === "/api/batches?limit=20&offset=0")).toHaveLength(2);
+    expect(batchPager().getByText("第 1 頁")).toBeTruthy();
+    expect(view("batch-01")).toBeTruthy();
+  });
+
+  it("回上一頁失敗時分頁列仍可操作", async () => {
+    let broken = false;
+    stubApi({
+      batches: (url) =>
+        broken && url.endsWith("offset=0")
+          ? failure(500, "internal_error", "伺服器錯誤")
+          : page(url, 30),
+    });
+    await renderLoaded();
+    fireEvent.click(nextPage());
+    await screen.findByRole("button", { name: "檢視批次 batch-21" });
+
+    broken = true;
+    fireEvent.click(previousPage());
+
+    expect(await screen.findByText("第 1 頁載入失敗，以下仍為前次載入的第 2 頁內容，批次清單與各階段狀態可能已過時。")).toBeTruthy();
+    expect(screen.getByText("第 21–30 筆，共 30 筆")).toBeTruthy();
+    expect(batchPager().getByText("第 1 頁")).toBeTruthy();
+    expect(nextPage().getAttribute("aria-disabled")).toBe("false");
+
+    fireEvent.click(nextPage());
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(batchPager().getByText("第 2 頁")).toBeTruthy();
+    expect(view("batch-21")).toBeTruthy();
+  });
+
+  it("總數變少時移到最後一個有效頁", async () => {
+    let total = 60;
+    const { gets } = stubApi({ batches: (url) => page(url, total) });
+    await renderLoaded();
+    fireEvent.click(nextPage());
+    await screen.findByRole("button", { name: "檢視批次 batch-21" });
+    fireEvent.click(nextPage());
+    await screen.findByRole("button", { name: "檢視批次 batch-41" });
+
+    total = 30;
+    const before = gets.length;
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    expect(await screen.findByRole("button", { name: "檢視批次 batch-21" })).toBeTruthy();
+    await screen.findByText(/對帳結果/);
+    const later = gets.slice(before);
+    expect(later.filter((url) => url.startsWith("/api/batches"))).toEqual([
+      "/api/batches?limit=20&offset=40",
+      "/api/batches?limit=20&offset=20",
+    ]);
+    expect(batchPager().getByText("第 2 頁")).toBeTruthy();
+    expect(screen.getByText("第 21–30 筆，共 30 筆")).toBeTruthy();
+    expect(screen.getByText(/批次 batch-01 不在目前載入的批次清單中/)).toBeTruthy();
+    expect(others(later).every((url) => url.includes("batch_id=batch-01"))).toBe(true);
+  });
+
+  it("兩個分頁列以不同的群組名稱區分", async () => {
+    stubApi();
+    await renderLoaded();
+    await screen.findByText("共 120 筆");
+
+    const batches = screen.getByRole("group", { name: "批次清單分頁" });
+    expect(batches).not.toBe(screen.getByRole("group", { name: "隔離資料分頁" }));
   });
 });
