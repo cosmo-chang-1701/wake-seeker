@@ -12,7 +12,7 @@ from api.db import Database
 from api.dispositions import record_disposition
 from api.event_queries import get_event_detail
 from api.pipeline import serve
-from api.pipeline.classifier import Prediction
+from api.pipeline.classifier import Prediction, RuleBaselineClassifier
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.features import FEATURE_VERSION
 from api.pipeline.messages import RawBatch, RawMessage
@@ -21,7 +21,17 @@ from api.pipeline.queries import StagePrerequisiteError
 from api.pipeline.runner import rerun_batch, run_landing, run_pipeline, run_single_stage
 from api.pipeline.serve import serve_batch
 from api.schemas.events import DispositionRequest
-from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
+from api.tests.factories import (
+    FixedClassifier,
+    ais,
+    copy_features,
+    heartbeat,
+    make_batch,
+    message,
+    rerun_counts,
+    rf,
+    table_counts,
+)
 
 CONFIG = load_pipeline_config()
 _RECEIVED = "2026-01-01T09:00:05.000Z"
@@ -134,12 +144,12 @@ def test_every_event_traces_back_to_raw_payloads(database: Database, tmp_path: P
 def test_rerun_keeps_disposition_and_adds_nothing(database: Database, tmp_path: Path) -> None:
     batch = _load(database, tmp_path, _messages())
     database.execute("UPDATE events SET status = 'confirmed' WHERE event_type = 'dark_target'")
-    events, counts = _events(database), table_counts(database)
+    events, counts = _events(database), rerun_counts(database)
 
     run_pipeline(database, batch, CONFIG)
 
     assert _events(database) == events
-    assert table_counts(database) == counts
+    assert rerun_counts(database) == counts
 
 
 def test_obsolete_event_is_kept_but_not_current(database: Database, tmp_path: Path) -> None:
@@ -194,6 +204,111 @@ def test_failed_rerun_leaves_events_current(
     assert [e["is_current"] for e in events] == [1, 1, 1]
 
 
+def _inferences(database: Database) -> list[dict[str, Any]]:
+    return database.fetch_all(
+        "SELECT * FROM inference_records ORDER BY model_name, raw_id, inference_seq"
+    )
+
+
+def _sequences(records: list[dict[str, Any]]) -> list[tuple[str, int]]:
+    return [(r["raw_id"], r["inference_seq"]) for r in records]
+
+
+def _expected_sequences(batch: RawBatch, runs: int) -> list[tuple[str, int]]:
+    """_messages 的兩筆 RF 偵測各推論 runs 次。"""
+    return [
+        (f"{batch.batch_id}:{line:06d}", seq) for line in (3, 4) for seq in range(1, runs + 1)
+    ]
+
+
+def test_every_serve_run_adds_one_record_per_detection(
+    database: Database, tmp_path: Path
+) -> None:
+    batch = _load(database, tmp_path, _messages())
+    first = _inferences(database)
+
+    serve_batch(database, batch.batch_id, CONFIG)
+    second = _inferences(database)
+    serve_batch(database, batch.batch_id, CONFIG)
+    third = _inferences(database)
+
+    assert _sequences(third) == _expected_sequences(batch, 3)
+    assert len({r["inference_id"] for r in third}) == 6
+    # 既有紀錄逐欄不變
+    assert [r for r in third if r["inference_seq"] <= 1] == first
+    assert [r for r in third if r["inference_seq"] <= 2] == second
+
+    # 序號依模型各自編排
+    serve_batch(database, batch.batch_id, CONFIG, _StubClassifier())
+
+    stub = [r for r in _inferences(database) if r["model_name"] == "stub"]
+    assert _sequences(stub) == _expected_sequences(batch, 1)
+
+
+@pytest.mark.parametrize(
+    ("version", "feature_version"),
+    [("next-model", FEATURE_VERSION), (None, "next-features")],
+    ids=["model-version", "feature-version"],
+)
+def test_a_new_version_starts_its_own_sequence(
+    database: Database, tmp_path: Path, version: str | None, feature_version: str
+) -> None:
+    batch = _load(database, tmp_path, _messages())
+    serve_batch(database, batch.batch_id, CONFIG)
+    active = RuleBaselineClassifier(CONFIG.classifier)
+    if feature_version != active.feature_version:
+        copy_features(database, active.feature_version, feature_version)
+    other = FixedClassifier(active.name, version or active.version, feature_version, "noise")
+
+    serve_batch(database, batch.batch_id, CONFIG, other)
+
+    added = [
+        r
+        for r in _inferences(database)
+        if (r["model_version"], r["feature_version"]) == (other.version, feature_version)
+    ]
+    assert _sequences(added) == _expected_sequences(batch, 1)
+
+
+def test_reimport_adds_inferences_and_nothing_else(database: Database, tmp_path: Path) -> None:
+    batch = _load(database, tmp_path, _messages())
+    first = _inferences(database)
+    counts = rerun_counts(database)
+
+    run_pipeline(database, batch, CONFIG)
+    run_pipeline(database, batch, CONFIG)
+
+    records = _inferences(database)
+    assert _sequences(records) == _expected_sequences(batch, 3)
+    assert len({r["inference_id"] for r in records}) == 6
+    assert [r for r in records if r["inference_seq"] == 1] == first
+    assert rerun_counts(database) == counts
+
+
+def test_failed_rerun_leaves_inference_records_unchanged(
+    database: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batch = _load(database, tmp_path, _messages())
+    serve_batch(database, batch.batch_id, CONFIG)
+    records = _inferences(database)
+    assert _sequences(records) == _expected_sequences(batch, 2)
+
+    def explode(*args: object) -> None:
+        raise RuntimeError("中途失敗")
+
+    # 此時本次的推論紀錄已寫入
+    with monkeypatch.context() as patched:
+        patched.setattr(serve, "_upsert_events", explode)
+        with pytest.raises(RuntimeError, match="中途失敗"):
+            run_single_stage(database, "serve", batch.batch_id, CONFIG)
+
+    assert _inferences(database) == records
+
+    run_single_stage(database, "serve", batch.batch_id, CONFIG)
+
+    assert _sequences(_inferences(database)) == _expected_sequences(batch, 3)
+
+
 def test_track_break_with_a_removed_fix_raises(database: Database, tmp_path: Path) -> None:
     first_fix = _ais("2026-01-01T00:00:00Z")
     first = _load(database, tmp_path, [first_fix])
@@ -245,11 +360,11 @@ def test_vessel_with_every_fix_quarantined_is_removed(
     rerun_batch(database, batch.batch_id, strict)
 
     assert _vessels(database) == {"999000002": before["999000002"]}
-    vessels, counts = _vessels(database), table_counts(database)
+    vessels, counts = _vessels(database), rerun_counts(database)
 
     rerun_batch(database, batch.batch_id, strict)
 
-    assert (_vessels(database), table_counts(database)) == (vessels, counts)
+    assert (_vessels(database), rerun_counts(database)) == (vessels, counts)
 
 
 def test_vessel_falls_back_to_the_newest_fix_left_in_another_batch(
@@ -281,11 +396,11 @@ def test_vessel_falls_back_to_the_newest_fix_left_in_another_batch(
     )
     assert vessel["sog"] == 5.0
     assert after["999000002"] == before["999000002"]
-    counts = table_counts(database)
+    counts = rerun_counts(database)
 
     rerun_batch(database, second.batch_id, strict)
 
-    assert (_vessels(database), table_counts(database)) == (after, counts)
+    assert (_vessels(database), rerun_counts(database)) == (after, counts)
 
 
 def test_serving_another_batch_repairs_vessels_left_stale(
@@ -514,21 +629,21 @@ def test_station_rerun_adds_nothing_and_keeps_an_obsolete_event(
 ) -> None:
     batch = _load(database, tmp_path, _outage())
     database.execute("UPDATE events SET status = 'confirmed'")
-    events, counts = _events(database), table_counts(database)
+    events, counts = _events(database), rerun_counts(database)
 
     for stage in ("enrich_correlate", "serve"):
         run_single_stage(database, stage, batch.batch_id, CONFIG)
     run_pipeline(database, batch, CONFIG)
 
     assert _events(database) == events
-    assert table_counts(database) == counts
+    assert rerun_counts(database) == counts
 
     strict = replace(CONFIG, events=replace(CONFIG.events, station_min_heartbeats=4))
     serve_batch(database, batch.batch_id, strict)
 
     (event,) = _station_events(database)
     assert (event["is_current"], event["status"]) == (0, "confirmed")
-    assert table_counts(database) == counts
+    assert rerun_counts(database) == counts
 
 
 @pytest.mark.parametrize(

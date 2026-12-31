@@ -12,14 +12,21 @@ from api.schemas.models import LabelCounts, ModelItem, ModelList
 
 router = APIRouter()
 
+# 次數、耗時與時間涵蓋每一次推論；標籤分布只取各偵測最新一次，重跑才不會重複計入
 _MODEL_STATS = (
     "SELECT model_name, model_version, feature_version, COUNT(*) AS inference_count,"
-    " COUNT(CASE WHEN label = 'known_vessel' THEN 1 END) AS known_vessel,"
-    " COUNT(CASE WHEN label = 'unknown_target' THEN 1 END) AS unknown_target,"
-    " COUNT(CASE WHEN label = 'noise' THEN 1 END) AS noise,"
+    " COUNT(CASE WHEN recency = 1 THEN 1 END) AS detection_count,"
+    " COUNT(CASE WHEN recency = 1 AND label = 'known_vessel' THEN 1 END) AS known_vessel,"
+    " COUNT(CASE WHEN recency = 1 AND label = 'unknown_target' THEN 1 END) AS unknown_target,"
+    " COUNT(CASE WHEN recency = 1 AND label = 'noise' THEN 1 END) AS noise,"
     " AVG(duration_ms) AS avg_duration_ms, MAX(duration_ms) AS max_duration_ms,"
     " MIN(inferred_at) AS first_inferred_at, MAX(inferred_at) AS last_inferred_at"
-    " FROM inference_records GROUP BY model_name, model_version, feature_version"
+    " FROM (SELECT model_name, model_version, feature_version, label, duration_ms,"
+    " inferred_at, ROW_NUMBER() OVER ("
+    "PARTITION BY raw_id, model_name, model_version, feature_version"
+    " ORDER BY inference_seq DESC) AS recency"
+    " FROM inference_records) ranked"
+    " GROUP BY model_name, model_version, feature_version"
 )
 
 _ModelKey = tuple[str, str, str]
@@ -56,6 +63,7 @@ def _model_item(key: _ModelKey, row: dict[str, Any] | None, is_active: bool) -> 
         feature_version=feature_version,
         is_active=is_active,
         inference_count=values.get("inference_count", 0),
+        detection_count=values.get("detection_count", 0),
         label_counts=LabelCounts(
             known_vessel=values.get("known_vessel", 0),
             unknown_target=values.get("unknown_target", 0),

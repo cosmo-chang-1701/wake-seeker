@@ -10,7 +10,15 @@ from api.pipeline import dedupe_validate, normalize, runner
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import rerun_batch, run_landing, run_pipeline, run_single_stage
-from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
+from api.tests.factories import (
+    ais,
+    heartbeat,
+    make_batch,
+    message,
+    rerun_counts,
+    rf,
+    table_counts,
+)
 
 CONFIG = load_pipeline_config()
 _RECEIVED = "2026-01-01T00:00:05.000Z"
@@ -37,7 +45,7 @@ def _runs(database: Database) -> list[tuple[str, str, int]]:
 def test_reruns_leave_row_counts_unchanged(database: Database, tmp_path: Path) -> None:
     batch = _batch(tmp_path)
     first = run_pipeline(database, batch, CONFIG)
-    expected = table_counts(database)
+    expected = rerun_counts(database)
 
     second = run_pipeline(database, batch, CONFIG)
     run_landing(database, batch)
@@ -46,7 +54,7 @@ def test_reruns_leave_row_counts_unchanged(database: Database, tmp_path: Path) -
     run_single_stage(database, "enrich_correlate", batch.batch_id, CONFIG)
     run_single_stage(database, "serve", batch.batch_id, CONFIG)
 
-    assert table_counts(database) == expected
+    assert rerun_counts(database) == expected
     assert first.run_id != second.run_id
     assert [stage.counts.new_count for stage in first.stages] == [5, 5, 4, 1, 0]
     assert [stage.counts.new_count for stage in second.stages] == [0, 0, 0, 0, 0]
@@ -171,10 +179,10 @@ def test_rerun_batch_processes_a_landed_batch_under_one_run_id(
     run_landing(database, batch)
 
     result = rerun_batch(database, batch.batch_id, CONFIG)
-    expected = table_counts(database)
+    expected = rerun_counts(database)
     repeated = rerun_batch(database, batch.batch_id, CONFIG)
 
-    assert table_counts(database) == expected
+    assert rerun_counts(database) == expected
     for run in (result, repeated):
         rows = database.fetch_all(
             "SELECT stage, status FROM pipeline_runs WHERE run_id = ? ORDER BY run_seq",
