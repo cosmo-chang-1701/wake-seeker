@@ -21,6 +21,7 @@ def test_migrations_apply_once(database: Database) -> None:
         "0006_event_dispositions_append_only",
         "0007_station_events",
         "0008_disposition_evidence",
+        "0009_inference_records_per_run",
     ]
 
 

@@ -26,7 +26,15 @@ from api.main import create_app
 from api.pipeline.config import PipelineConfig, load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.runner import rerun_batch, run_pipeline
-from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
+from api.tests.factories import (
+    ais,
+    heartbeat,
+    make_batch,
+    message,
+    rerun_counts,
+    rf,
+    table_counts,
+)
 
 CONFIG = load_pipeline_config()
 _PROTECTED = ("raw_messages", "event_dispositions")
@@ -78,18 +86,18 @@ def test_scenario_moves_messages_into_and_out_of_quarantine(
     """不需超級使用者即可確認：下方以受限角色執行的情境確實涵蓋每一種寫入。"""
     batch = _scenario(tmp_path)
     run_pipeline(database, batch, CONFIG)
-    before = table_counts(database)
+    before = rerun_counts(database)
     typed = ("ais_positions", "rf_detections", "station_heartbeats")
 
     rerun_batch(database, batch.batch_id, _strict(CONFIG))
-    strict = table_counts(database)
+    strict = rerun_counts(database)
     rerun_batch(database, batch.batch_id, CONFIG)
 
     assert [before[name] for name in typed] == [1, 1, 3]
     assert [strict[name] for name in typed] == [0, 0, 0]
     assert (before["quarantine"], strict["quarantine"]) == (1, 6)
     assert (before["vessels"], strict["vessels"]) == (1, 0)
-    assert table_counts(database) == before
+    assert rerun_counts(database) == before
     types = database.fetch_all("SELECT DISTINCT event_type FROM events")
     assert {row["event_type"] for row in types} >= {"dark_target", "station_degraded"}
 

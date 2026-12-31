@@ -20,6 +20,7 @@ class ModelItem(BaseModel):
     feature_version: str
     is_active: bool
     inference_count: int
+    detection_count: int
     label_counts: LabelCounts
     avg_duration_ms: float | None
     max_duration_ms: float | None

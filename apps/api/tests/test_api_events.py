@@ -13,7 +13,14 @@ from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
 from api.pipeline.runner import run_pipeline, run_single_stage
 from api.pipeline.serve import serve_batch
-from api.tests.factories import ais, heartbeat, make_batch, message, rf, table_counts
+from api.tests.factories import (
+    ais,
+    heartbeat,
+    make_batch,
+    message,
+    rerun_counts,
+    rf,
+)
 
 CONFIG = load_pipeline_config()
 _RECEIVED = "2026-02-01T00:00:05.000Z"
@@ -640,7 +647,7 @@ def test_station_disposition_survives_pipeline_reruns(
     )
     assert response.status_code == 201, response.text
     record = response.json()["disposition"]
-    counts = table_counts(database)
+    counts = rerun_counts(database)
 
     for stage in ("enrich_correlate", "serve"):
         run_single_stage(database, stage, batch.batch_id, CONFIG)
@@ -649,7 +656,7 @@ def test_station_disposition_survives_pipeline_reruns(
     detail = client.get(url).json()
     assert (detail["status"], detail["is_current"]) == ("monitoring", True)
     assert detail["dispositions"] == [record]
-    assert table_counts(database) == counts
+    assert rerun_counts(database) == counts
 
 
 def _crowded_gap(evidence: int, tied: int = 1) -> list[RawMessage]:
