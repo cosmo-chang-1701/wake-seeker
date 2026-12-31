@@ -209,6 +209,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -481,5 +482,192 @@ describe("態勢地圖頁", () => {
     expect(alert.textContent).not.toContain("上次成功載入");
     expect(await screen.findByRole("button", { name: /evt-1/ })).toBeDefined();
     expect(screen.getByRole("region", { name: "海域態勢圖" })).toBeDefined();
+  });
+
+  const timeLine = () => screen.queryByText(/^地圖資料載入時間/)?.textContent;
+
+  it("重新載入會重抓四個來源；載入中焦點留在按鈕，地圖中心不變", async () => {
+    const create = vi.spyOn(L, "map");
+    const server = startServer();
+    const base = globalThis.fetch;
+    let moved = false;
+    // 新位置遠在畫面外，重新調整視角的話中心一定改變
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const response = await base(url, init);
+      return moved && url === "/api/vessels"
+        ? json({ items: [{ ...vessel, lat: 30 }], total: 1 })
+        : response;
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
+    await waitFor(() => expect(document.querySelectorAll(".map-track-point")).toHaveLength(1));
+    const map = create.mock.results[0].value as L.Map;
+    const center = map.getCenter();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "重新載入" });
+    button.focus();
+    server.urls.length = 0;
+    moved = true;
+
+    fireEvent.click(button);
+
+    expect(screen.getByText("地圖資料載入中…")).toBeDefined();
+    expect(button.disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
+    await waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+    expect([...server.urls].sort()).toEqual(
+      [
+        `/api/detections?limit=${DETECTION_LIMIT}`,
+        expect.stringMatching(/^\/api\/events\?/),
+        "/api/vessels",
+        "/api/vessels/416000001/track",
+      ],
+    );
+    expect(document.activeElement).toBe(button);
+    expect(map.getCenter()).toEqual(center);
+  });
+
+  it("未選取船舶時重新載入不請求軌跡", async () => {
+    const server = startServer();
+    renderPage();
+    await screen.findByRole("button", { name: /船舶 416000001/ });
+    server.urls.length = 0;
+
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    await waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+    expect(server.urls).toHaveLength(3);
+  });
+
+  it("載入時間在重新載入成功後前進；任一來源失敗則停在舊值", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-01T00:00:00Z"));
+    startServer();
+    const base = globalThis.fetch;
+    let broken = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      broken && url.startsWith("/api/detections")
+        ? json({ error: { code: "x", message: "服務暫停" } }, 500)
+        : base(url, init),
+    );
+    renderPage();
+    expect(timeLine()).toBeUndefined();
+    await waitFor(() => expect(timeLine()).toContain("地圖資料載入時間 2026-02-01 00:00:00 UTC"));
+    const reload = () => fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+    const settled = () =>
+      waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+
+    vi.setSystemTime(new Date("2026-02-01T00:05:00Z"));
+    reload();
+    await settled();
+    expect(timeLine()).toContain("地圖資料載入時間 2026-02-01 00:05:00 UTC");
+
+    broken = true;
+    vi.setSystemTime(new Date("2026-02-01T00:10:00Z"));
+    reload();
+    await settled();
+    expect(timeLine()).toContain("地圖資料載入時間 2026-02-01 00:05:00 UTC");
+    expect(screen.getByRole("alert").textContent).toContain("無法載入RF 偵測：服務暫停");
+  });
+
+  it("軌跡重新載入失敗時載入時間停在舊值", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-01T00:00:00Z"));
+    startServer();
+    const base = globalThis.fetch;
+    let broken = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      broken && url.startsWith("/api/vessels/")
+        ? json({ error: { code: "x", message: "服務暫停" } }, 500)
+        : base(url, init),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /船舶 416000001/ }));
+    await waitFor(() => expect(document.querySelectorAll(".map-track-point")).toHaveLength(1));
+
+    broken = true;
+    vi.setSystemTime(new Date("2026-02-01T00:10:00Z"));
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "無法載入軌跡：服務暫停 以下為上次成功載入的資料。",
+    );
+    await waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+    expect(timeLine()).toContain("地圖資料載入時間 2026-02-01 00:00:00 UTC");
+
+    // 清除軌跡後畫面上只剩三個來源的資料
+    fireEvent.click(screen.getByRole("button", { name: "清除軌跡" }));
+    expect(timeLine()).toContain("地圖資料載入時間 2026-02-01 00:10:00 UTC");
+  });
+
+  it("已載入合成資料最新時間取自已載入的項目", async () => {
+    startServer();
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      url.startsWith("/api/detections")
+        ? json({ items: [{ ...detection, event_time: "2026-01-01T00:00:30Z" }], total: 1 })
+        : base(url, init),
+    );
+    renderPage();
+    // 事件的 ended_at 晚於偵測與船舶；處理時間 detected_at 不算
+    await waitFor(() =>
+      expect(timeLine()).toContain("；已載入合成資料最新時間 2026-01-01 00:01:00 UTC"),
+    );
+  });
+
+  it("清單都是空的時省略已載入合成資料最新時間", async () => {
+    startServer({ eventItems: [] });
+    renderPage();
+    await waitFor(() => expect(timeLine()).toBeDefined());
+    await waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+    expect(timeLine()).not.toContain("已載入合成資料最新時間");
+  });
+
+  const LATER = "2026-01-01T00:05:00Z";
+  const latestLine = "；已載入合成資料最新時間 2026-01-01 00:05:00 UTC";
+
+  it.each([
+    ["船舶的 last_event_time", "/api/vessels", { ...vessel, last_event_time: LATER }],
+    ["偵測的 event_time", "/api/detections", { ...detection, event_time: LATER }],
+  ])("最新時間可來自%s", async (_name, path, item) => {
+    startServer();
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      url.split("?")[0] === path ? json({ items: [item], total: 1 }) : base(url, init),
+    );
+    renderPage();
+    await waitFor(() => expect(timeLine()).toContain(latestLine));
+  });
+
+  it("最新時間可來自已選船舶的軌跡點", async () => {
+    startServer();
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      url.startsWith("/api/vessels/")
+        ? json({ mmsi: vessel.mmsi, points: [{ ...trackPoint, event_time: LATER }], total: 1 })
+        : base(url, init),
+    );
+    renderPage();
+    const marker = await screen.findByRole("button", { name: /船舶 416000001/ });
+    await waitFor(() => expect(timeLine()).toContain("00:01:00 UTC"));
+
+    fireEvent.click(marker);
+
+    await waitFor(() => expect(timeLine()).toContain(latestLine));
+  });
+
+  it("首次載入有一個來源失敗時仍顯示時間列", async () => {
+    startServer({ failVessels: true });
+    renderPage();
+    await screen.findByRole("alert");
+    await waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+    expect(timeLine()).toContain("地圖資料載入時間");
+  });
+
+  it("首次載入全部失敗時不顯示時間列", async () => {
+    startServer();
+    vi.stubGlobal("fetch", async () => json({ error: { code: "x", message: "服務暫停" } }, 500));
+    renderPage();
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(3));
+    expect(timeLine()).toBeUndefined();
   });
 });

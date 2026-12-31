@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchDetections, fetchEvents, fetchVessels, fetchVesselTrack } from "../api/client";
 import type { ItemList } from "../api/types";
@@ -14,6 +14,7 @@ import {
   type SituationMapHandle,
 } from "../components/map/SituationMap";
 import { useDispositionChanges } from "../dispositions";
+import { formatTime } from "../labels";
 
 const LAYER_LABELS: Record<keyof LayerVisibility, string> = {
   vessels: "船舶",
@@ -85,6 +86,21 @@ function vesselTruncation<T>(list: ItemList<T> | null) {
   );
 }
 
+/** 取最舊者：部分來源重新載入失敗時，整體不可顯示為最新 */
+function oldestRequestedAt(sources: ApiData<unknown>[]): number | null {
+  const times = sources.flatMap((source) => source.requestedAt ?? []);
+  return times.length === 0 ? null : Math.min(...times);
+}
+
+/** 以解析後的時間比較，字串格式（如小數秒）不一致時才不會排錯 */
+function latestTime(values: string[]): string | null {
+  return values.reduce<string | null>(
+    (latest, value) =>
+      latest === null || Date.parse(value) > Date.parse(latest) ? value : latest,
+    null,
+  );
+}
+
 // 固定的空陣列參照，避免尚無資料時每次 render 都重建圖層
 const NONE: never[] = [];
 
@@ -123,6 +139,25 @@ export function MapPage() {
     mmsi === null ? null : fetchVesselTrack(mmsi, {}, signal),
   );
 
+  function reloadAll() {
+    for (const source of [vessels, detections, events, track]) {
+      source.reload();
+    }
+  }
+
+  const loadedAt = oldestRequestedAt([vessels, detections, events, track]);
+  // 只在資料改變時重算，切換圖層等 render 不必再掃過全部項目
+  const latestDataTime = useMemo(
+    () =>
+      latestTime([
+        ...(vessels.data?.items.map((item) => item.last_event_time) ?? []),
+        ...(detections.data?.items.map((item) => item.event_time) ?? []),
+        ...(events.data?.items.map((item) => item.ended_at) ?? []),
+        ...(track.data?.points.map((point) => point.event_time) ?? []),
+      ]),
+    [vessels.data, detections.data, events.data, track.data],
+  );
+
   const sources = [vessels, detections, events];
   const loading = sources.some((source) => source.loading);
   const empty = sources.every((source) => source.data !== null && source.data.items.length === 0);
@@ -131,33 +166,46 @@ export function MapPage() {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-[1_1_14rem]">
           <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
             態勢地圖
           </h2>
+          {/* 不設為 live region：每次重新載入都朗讀時間會干擾操作 */}
+          {loadedAt !== null && (
+            <p className="mt-1 mb-0 text-sm text-ink-muted tabular-nums">
+              地圖資料載入時間 {formatTime(new Date(loadedAt).toISOString())}
+              {latestDataTime !== null && `；已載入合成資料最新時間 ${formatTime(latestDataTime)}`}
+            </p>
+          )}
         </div>
-        <fieldset className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[var(--radius-frame)] border border-rule bg-hull px-2.5 py-1.5">
-          <legend className="float-left mr-1 px-1 text-[0.8125rem] font-semibold text-ink-muted">
-            圖層
-          </legend>
-          {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
-            <label
-              key={layer}
-              className="inline-flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-transparent bg-hull-wash px-2.5 py-1 text-sm font-medium text-ink transition-colors hover:border-rule-strong hover:bg-channel-soft has-[input:checked]:border-channel has-[input:checked]:bg-channel-soft has-[input:checked]:font-semibold has-[input:checked]:text-channel-hover"
-            >
-              <input
-                type="checkbox"
-                className="m-0"
-                checked={visibility[layer]}
-                onChange={(event) => {
-                  const { checked } = event.target;
-                  setVisibility((previous) => ({ ...previous, [layer]: checked }));
-                }}
-              />
-              {LAYER_LABELS[layer]}
-            </label>
-          ))}
-        </fieldset>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 載入中不停用，鍵盤操作的焦點才不會遺失；重複點擊只會取消前一次請求 */}
+          <button type="button" className="btn" onClick={reloadAll}>
+            重新載入
+          </button>
+          <fieldset className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[var(--radius-frame)] border border-rule bg-hull px-2.5 py-1.5">
+            <legend className="float-left mr-1 px-1 text-[0.8125rem] font-semibold text-ink-muted">
+              圖層
+            </legend>
+            {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
+              <label
+                key={layer}
+                className="inline-flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-transparent bg-hull-wash px-2.5 py-1 text-sm font-medium text-ink transition-colors hover:border-rule-strong hover:bg-channel-soft has-[input:checked]:border-channel has-[input:checked]:bg-channel-soft has-[input:checked]:font-semibold has-[input:checked]:text-channel-hover"
+              >
+                <input
+                  type="checkbox"
+                  className="m-0"
+                  checked={visibility[layer]}
+                  onChange={(event) => {
+                    const { checked } = event.target;
+                    setVisibility((previous) => ({ ...previous, [layer]: checked }));
+                  }}
+                />
+                {LAYER_LABELS[layer]}
+              </label>
+            ))}
+          </fieldset>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
@@ -168,7 +216,10 @@ export function MapPage() {
           tabIndex={-1}
         >
           <div className="mb-2.5 flex flex-col gap-1.5">
-            <p role="status">{loading && "地圖資料載入中…"}</p>
+            {/* 預留一行高度，重新載入時地圖才不會上下跳動 */}
+            <p role="status" className="m-0 min-h-[1.3125rem]">
+              {loading && "地圖資料載入中…"}
+            </p>
             <SourceError label="船舶" source={vessels} stale={hasItems(vessels.data)} />
             <SourceError label="RF 偵測" source={detections} stale={hasItems(detections.data)} />
             <SourceError label="事件" source={events} stale={hasItems(events.data)} />
