@@ -45,7 +45,7 @@ export function MetricCards({ summary }: { summary: DashboardSummary }) {
         indicatorClass="bg-type-ais-gap"
       />
       <Card
-        href="#/events"
+        href="#/events?status=pending"
         label="待確認事件"
         value={summary.events_pending}
         indicatorClass="bg-type-dark-target"

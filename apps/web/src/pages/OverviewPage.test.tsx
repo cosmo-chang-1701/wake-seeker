@@ -8,6 +8,7 @@ import type {
   ItemList,
   TrendBucket,
 } from "../api/types";
+import { App } from "../App";
 import { layoutTrend } from "../components/overview/trend";
 import { DispositionProvider, useDispositions } from "../dispositions";
 import { OverviewPage } from "./OverviewPage";
@@ -104,7 +105,7 @@ describe("OverviewPage", () => {
     await screen.findByText(/指標依合成資料時間 2026-01-01 02:30:00 UTC/);
     const cards = [
       ["監測船舶數", "#/map"],
-      ["待確認事件", "#/events"],
+      ["待確認事件", "#/events?status=pending"],
       ["感測站健康", "#/system"],
       ["資料品質分數", "#/pipeline"],
     ] as const;
@@ -113,6 +114,23 @@ describe("OverviewPage", () => {
       expect(card(label).querySelector("strong")?.textContent).toBe(values[index]);
     });
     expect(card("資料品質分數").textContent).toContain(note);
+  });
+
+  it("待確認事件卡開啟已篩選的事件清單", async () => {
+    const fetchMock = stubApi(summary);
+    render(<App />);
+    await screen.findByText(/指標依合成資料時間/);
+
+    fireEvent.click(card("待確認事件"));
+
+    await screen.findByRole("heading", { name: "事件清單" });
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "事件狀態" }).value).toBe(
+      "pending",
+    );
+    await screen.findByText("共 2 筆");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      "/api/events?status=pending&limit=200&offset=0",
+    );
   });
 
   it("空資料庫顯示說明且不畫圖", async () => {
