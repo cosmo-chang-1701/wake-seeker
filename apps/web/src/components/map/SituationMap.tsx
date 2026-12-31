@@ -185,6 +185,37 @@ function markSelected(marker: L.Marker, selected: boolean): void {
   }
 }
 
+/** 移除沿用中的標記；焦點停在其上時改交給地圖，才不會落到 body */
+function removeMarker(
+  group: L.LayerGroup,
+  marker: L.Marker,
+  container: HTMLDivElement | null,
+): void {
+  const element = marker.getElement();
+  // 圖層隱藏時 getElement() 回傳 null（型別宣告只寫 undefined），需以真值判斷
+  if (element && element === document.activeElement) {
+    container?.focus();
+  }
+  group.removeLayer(marker);
+}
+
+/** 原地更新標記，保留 DOM 元素與其鍵盤焦點 */
+function updateMarker(
+  marker: L.Marker,
+  position: L.LatLngExpression,
+  icon: L.DivIcon,
+  title: string,
+): void {
+  marker.setLatLng(position);
+  // setIcon 沿用同一個 div，但不會更新其 title
+  marker.setIcon(icon);
+  marker.options.title = title;
+  const element = marker.getElement();
+  if (element) {
+    element.title = title;
+  }
+}
+
 export function SituationMap({
   ref,
   vessels,
@@ -321,24 +352,6 @@ export function SituationMap({
 
   useLayer(
     context,
-    visibility.vessels,
-    (group) => {
-      vesselMarkers.current.clear();
-      for (const vessel of vessels) {
-        const marker = L.marker([vessel.lat, vessel.lon], {
-          icon: shapeIcon("map-shape map-shape-vessel", vessel.cog),
-          title: `船舶 ${vessel.mmsi}，${vessel.ship_type}，${formatTime(vessel.last_event_time)}`,
-        });
-        onActivate(marker, () => callbacks.current.onSelectVessel(vessel.mmsi));
-        marker.addTo(group);
-        vesselMarkers.current.set(vessel.mmsi, marker);
-      }
-    },
-    [vessels],
-  );
-
-  useLayer(
-    context,
     visibility.events,
     (group) => {
       for (const item of describeEvents(events)) {
@@ -357,6 +370,32 @@ export function SituationMap({
     [events],
   );
 
+  // 船舶標記依 MMSI 沿用而不重建，重新載入時鍵盤焦點才不會遺失
+  const vesselGroup = useLayerGroup(context, visibility.vessels);
+  useEffect(() => {
+    const listed = new Set(vessels.map((vessel) => vessel.mmsi));
+    for (const [mmsi, marker] of vesselMarkers.current) {
+      if (!listed.has(mmsi)) {
+        removeMarker(vesselGroup, marker, containerRef.current);
+        vesselMarkers.current.delete(mmsi);
+      }
+    }
+    for (const vessel of vessels) {
+      const position: L.LatLngTuple = [vessel.lat, vessel.lon];
+      const icon = shapeIcon("map-shape map-shape-vessel", vessel.cog);
+      const title = `船舶 ${vessel.mmsi}，${vessel.ship_type}，${formatTime(vessel.last_event_time)}`;
+      const existing = vesselMarkers.current.get(vessel.mmsi);
+      if (existing === undefined) {
+        const marker = L.marker(position, { icon, title });
+        onActivate(marker, () => callbacks.current.onSelectVessel(vessel.mmsi));
+        marker.addTo(vesselGroup);
+        vesselMarkers.current.set(vessel.mmsi, marker);
+      } else {
+        updateMarker(existing, position, icon, title);
+      }
+    }
+  }, [vessels]);
+
   // 事件標記依 event_id 沿用而不重建：移除元素會遺失鍵盤焦點，重新聚焦又會讓 Leaflet 平移視角
   const eventGroup = useLayerGroup(context, visibility.events);
   useEffect(() => {
@@ -364,12 +403,7 @@ export function SituationMap({
     const listed = new Set(items.map((item) => item.eventId));
     for (const [eventId, marker] of eventMarkers.current) {
       if (!listed.has(eventId)) {
-        const element = marker.getElement();
-        // 圖層隱藏時 getElement() 回傳 null（型別宣告只寫 undefined），需以真值判斷
-        if (element && element === document.activeElement) {
-          containerRef.current?.focus();
-        }
-        eventGroup.removeLayer(marker);
+        removeMarker(eventGroup, marker, containerRef.current);
         eventMarkers.current.delete(eventId);
       }
     }
@@ -387,14 +421,7 @@ export function SituationMap({
         marker.addTo(eventGroup);
         eventMarkers.current.set(item.eventId, marker);
       } else {
-        existing.setLatLng(item.position);
-        // setIcon 沿用同一個 div，但不會更新其 title
-        existing.setIcon(icon);
-        existing.options.title = item.title;
-        const element = existing.getElement();
-        if (element) {
-          element.title = item.title;
-        }
+        updateMarker(existing, item.position, icon, item.title);
       }
     }
   }, [events]);
