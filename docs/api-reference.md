@@ -25,7 +25,7 @@
 | `GET /api/events/{event_id}/dispositions/{disposition_id}`（擴充） | 單筆處置紀錄，有快照者一律附 `evidence_json`；紀錄不屬於該事件時回 404 `disposition_not_found` | |
 | `POST /api/events/{event_id}/disposition` | 寫入人工處置與稽核紀錄（成功回 201） | JSON：`status`、`expected_status`、`operator_role`、`note` |
 | `GET /api/stations` | 感測站狀態與心跳 | |
-| `GET /api/models` | 模型版本與推論統計 | |
+| `GET /api/models` | 模型版本與推論統計（欄位定義見[指標定義](#指標定義api)） | |
 | `GET /api/dashboard/summary` | 即時計算的總覽指標 | |
 | `GET /api/quarantine`（擴充） | 隔離資料、原因與原始訊息 | `batch_id`、`limit`（1–500，預設 100）、`offset` |
 
@@ -101,7 +101,7 @@ curl -H 'Content-Type: application/json' \
 | 502、503、504 | `upstream_unavailable`、`database_unavailable`、`upstream_timeout` |
 | 其他 HTTP 錯誤 | `http_error` |
 
-`GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；或持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](installation-and-operations.md#升級既有資料庫)）。503 `database_unavailable` 除了無法連線資料庫，也可能是資料庫忙碌：SQLite 鎖等待逾時，或 PostgreSQL 的鎖等待、語句逾時，稍後重送即可（重複上傳與重跑不會產生重複紀錄）。管線各階段分別提交，`POST /api/pipeline/run` 回 503 時較早的階段可能已經寫入。
+`GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；或持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](installation-and-operations.md#升級既有資料庫)）。503 `database_unavailable` 除了無法連線資料庫，也可能是資料庫忙碌：SQLite 鎖等待逾時，或 PostgreSQL 的鎖等待、語句逾時，稍後重送即可（重複上傳不新增資料，重跑不產生重複的事件與資料；[推論紀錄](limitations-and-ci.md#管線與執行)與 `pipeline_runs` 是執行紀錄，會逐次新增）。管線各階段分別提交，`POST /api/pipeline/run` 回 503 時較早的階段可能已經寫入。
 
 同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。另一個批次仍在上傳或匯入中時，新的匯入請求同樣回 409 `pipeline_busy`。使用 SQLite 時這個鎖的範圍另有限制（見[已知限制](limitations-and-ci.md#管線與執行)）。管線在請求內同步執行，回應時即已完成。
 
@@ -125,3 +125,8 @@ curl -H 'Content-Type: application/json' \
   - `healthy`：其餘情況。
 - **資料品質分數**：`valid ÷（valid + quarantined）`，以資料庫中所有批次的相異訊息計算，重複上傳不影響分數；沒有任何訊息時為 `null`。規格未定義此分數，此為本專案的約定。
 - **事件趨勢**：以最新資料時間所在的小時為最後一桶，往前共 24 個小時桶。
+- **模型推論統計**（`GET /api/models`）：每組（模型名稱、版本、特徵版本）一列，使用中的模型排第一，尚無推論紀錄也會列出。
+  - `inference_count`：推論紀錄總筆數，重跑 `serve` 會增加。
+  - `detection_count`：有推論紀錄的相異偵測數。
+  - `label_counts`：各類別的偵測數，每筆偵測只計最新一次推論，加總等於 `detection_count`。
+  - 平均與最長耗時、最早與最後推論時間涵蓋每一次推論。
