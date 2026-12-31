@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { ApiError, fetchBatches, isResultUnknown, runPipeline } from "../api/client";
 import type { ProcessingStage } from "../api/types";
 import { useApiData } from "../api/useApiData";
+import { lastValidOffset, Pager } from "../components/Pager";
 import { BatchList } from "../components/pipeline/BatchList";
 import { QualityReportSection } from "../components/pipeline/QualityReportSection";
 import { QuarantineSection } from "../components/pipeline/QuarantineSection";
@@ -13,6 +14,8 @@ import {
   type RunOutcome,
 } from "../components/pipeline/StageSection";
 import { localizeStageNames } from "../labels";
+
+const BATCH_PAGE_SIZE = 20;
 
 function failureText(cause: unknown): string {
   if (!(cause instanceof ApiError)) {
@@ -27,7 +30,27 @@ function failureText(cause: unknown): string {
 }
 
 export function PipelinePage() {
-  const batches = useApiData("batches", (signal) => fetchBatches({}, signal));
+  // requestedOffset 是使用者要求的頁次；batches.data.offset 是畫面資料實際所屬的頁次。
+  // 換頁載入中或失敗時兩者不同
+  const [requestedOffset, setRequestedOffset] = useState(0);
+  // key 固定不含頁次：換頁載入中與失敗時保留前一頁資料，各區塊才不會卸載而遺失焦點
+  const batches = useApiData("batches", async (signal) => {
+    const load = (at: number) => fetchBatches({ limit: BATCH_PAGE_SIZE, offset: at }, signal);
+    const result = await load(requestedOffset);
+    if (requestedOffset === 0 || requestedOffset < result.total) {
+      return { ...result, offset: requestedOffset };
+    }
+    // 總數變少後原頁次已超出範圍，改取最後一個有效頁。
+    // 刻意只修正一次，避免總數持續變動時連續請求；若兩次請求之間又變少而得到空白頁，
+    // 使用者按「重新載入」或「上一頁」即可回到有資料的頁面
+    const last = lastValidOffset(result.total, BATCH_PAGE_SIZE);
+    const clamped = await load(last);
+    // 已被較新的請求取代時，不可覆蓋使用者後來選的頁次
+    if (!signal.aborted) {
+      setRequestedOffset(last);
+    }
+    return { ...clamped, offset: last };
+  });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [running, setRunning] = useState<RunningState | null>(null);
   const [outcome, setOutcome] = useState<RunOutcome | null>(null);
@@ -45,6 +68,15 @@ export function PipelinePage() {
       setSelectedId(batchId);
       setOutcome(null);
     }
+  }
+
+  function changePage(next: number) {
+    // 固定目前批次：它不在新的一頁時，也不可換成該頁的第一筆
+    if (activeId !== undefined) {
+      setSelectedId(activeId);
+    }
+    setRequestedOffset(next);
+    batches.reload();
   }
 
   function reload() {
@@ -98,7 +130,13 @@ export function PipelinePage() {
       <p role="status">{batches.loading && "批次清單載入中…"}</p>
       {batches.error !== null && <p role="alert">無法載入批次清單：{batches.error.message}</p>}
       {batches.error !== null && batches.data !== null && (
-        <p className="empty-note">以下批次清單與各階段狀態是前次載入的內容，可能已過時。</p>
+        <p className="empty-note">
+          {requestedOffset === batches.data.offset
+            ? "以下批次清單與各階段狀態是前次載入的內容，可能已過時。"
+            : `第 ${requestedOffset / BATCH_PAGE_SIZE + 1} 頁載入失敗，以下仍為前次載入的第 ${
+                batches.data.offset / BATCH_PAGE_SIZE + 1
+              } 頁內容，批次清單與各階段狀態可能已過時。`}
+        </p>
       )}
       {batches.data !== null && activeId === undefined && (
         <p className="empty-note">
@@ -112,9 +150,20 @@ export function PipelinePage() {
           <BatchList
             batches={items}
             total={batches.data.total}
+            offset={batches.data.offset}
+            pageSize={BATCH_PAGE_SIZE}
             selectedId={activeId}
             onSelect={select}
-          />
+          >
+            <Pager
+              label="批次清單分頁"
+              offset={requestedOffset}
+              pageSize={BATCH_PAGE_SIZE}
+              total={batches.data.total}
+              loading={batches.loading}
+              onChange={changePage}
+            />
+          </BatchList>
           <StageSection
             batchId={activeId}
             batch={activeBatch}
