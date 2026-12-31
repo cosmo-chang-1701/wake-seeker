@@ -6,6 +6,8 @@ export interface ApiData<T> {
   data: T | null;
   error: ApiError | null;
   loading: boolean;
+  /** 目前 data 所屬請求的送出時間（用戶端時鐘，毫秒）；沒有 data 時為 null */
+  requestedAt: number | null;
   reload: () => void;
 }
 
@@ -14,10 +16,11 @@ interface State<T> {
   data: T | null;
   error: ApiError | null;
   loading: boolean;
+  requestedAt: number | null;
 }
 
 function initialState<T>(key: string): State<T> {
-  return { key, data: null, error: null, loading: true };
+  return { key, data: null, error: null, loading: true, requestedAt: null };
 }
 
 function toApiError(cause: unknown): ApiError {
@@ -43,11 +46,14 @@ export function useApiData<T>(key: string, load: (signal: AbortSignal) => Promis
 
   useEffect(() => {
     const controller = new AbortController();
+    // 記送出而非收到的時間：資料的新舊只能保證不早於送出當下
+    const sentAt = Date.now();
     loadRef.current(controller.signal).then(
       (data) => {
         // 已取消代表有更新的請求或元件已卸載，舊回應不得覆蓋
         if (!controller.signal.aborted) {
-          setState({ key, data, error: null, loading: false });
+          const requestedAt = data === null ? null : sentAt;
+          setState({ key, data, error: null, loading: false, requestedAt });
         }
       },
       (cause: unknown) => {
@@ -65,5 +71,6 @@ export function useApiData<T>(key: string, load: (signal: AbortSignal) => Promis
   }, []);
 
   const current = state.key === key ? state : initialState<T>(key);
-  return { data: current.data, error: current.error, loading: current.loading, reload };
+  const { data, error, loading, requestedAt } = current;
+  return { data, error, loading, requestedAt, reload };
 }
