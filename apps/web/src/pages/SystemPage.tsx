@@ -16,10 +16,9 @@ export function SystemPage() {
   const batches = useApiData("batches", (signal) => fetchBatches({ limit: BATCH_LIMIT }, signal));
 
   const [chosenId, setChosenId] = useState<string | null>(null);
-  // 清單由新到舊；未手動選取時跟著最新批次
-  const items = batches.data?.items ?? [];
-  const selected = items.find((batch) => batch.batch_id === chosenId) ?? items[0];
-  const batchId = selected?.batch_id ?? null;
+  // 清單由新到舊；只有未手動選取時才跟著最新批次。
+  // 指定的批次掉出清單也不可換成別批，否則分數會在使用者不知情下變成另一批的
+  const batchId = chosenId ?? batches.data?.items[0]?.batch_id ?? null;
 
   const evaluation = useApiData(batchId ?? "", async (signal) =>
     batchId === null ? null : loadEvaluation(batchId, signal),
@@ -52,6 +51,7 @@ export function SystemPage() {
         batches={batches}
         evaluation={evaluation}
         batchId={batchId}
+        manuallyChosen={chosenId !== null}
         onSelectBatch={setChosenId}
       />
     </section>

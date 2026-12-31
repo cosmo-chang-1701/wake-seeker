@@ -30,48 +30,55 @@ export function ModelSection({ models }: { models: ApiData<ItemList<ModelItem>> 
         <p className="my-2 text-sm text-ink-muted">目前沒有模型資訊。</p>
       )}
       {data !== null && data.items.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">模型</th>
-                <th scope="col">版本</th>
-                <th scope="col">特徵版本</th>
-                <th scope="col">使用狀態</th>
-                <th scope="col">推論次數</th>
-                {LABELS.map((label) => (
-                  <th key={label} scope="col">
-                    {MODEL_LABELS[label]}
-                  </th>
-                ))}
-                <th scope="col">平均耗時</th>
-                <th scope="col">最長耗時</th>
-                <th scope="col">最後推論時間</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((model) => (
-                <tr
-                  key={`${model.model_name}|${model.model_version}|${model.feature_version}`}
-                >
-                  <th scope="row">{model.model_name}</th>
-                  <td>{model.model_version}</td>
-                  <td>{model.feature_version}</td>
-                  <td>{model.is_active ? "使用中" : "未使用"}</td>
-                  <td>{model.inference_count}</td>
+        <>
+          <p className="my-2 text-sm text-ink-muted">
+            每次推論都會記錄，因此重跑管線會增加推論次數。偵測筆數為相異偵測數，各類別欄位只計每筆偵測的最新一次推論，加總等於偵測筆數。
+          </p>
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">模型</th>
+                  <th scope="col">版本</th>
+                  <th scope="col">特徵版本</th>
+                  <th scope="col">使用狀態</th>
+                  <th scope="col">推論次數</th>
+                  <th scope="col">偵測筆數</th>
                   {LABELS.map((label) => (
-                    <td key={label}>{model.label_counts[label]}</td>
+                    <th key={label} scope="col">
+                      {MODEL_LABELS[label]}
+                    </th>
                   ))}
-                  <td>{formatDuration(model.avg_duration_ms)}</td>
-                  <td>{formatDuration(model.max_duration_ms)}</td>
-                  <td>
-                    {model.last_inferred_at === null ? "無" : formatTime(model.last_inferred_at)}
-                  </td>
+                  <th scope="col">平均耗時</th>
+                  <th scope="col">最長耗時</th>
+                  <th scope="col">最後推論時間</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {data.items.map((model) => (
+                  <tr
+                    key={`${model.model_name}|${model.model_version}|${model.feature_version}`}
+                  >
+                    <th scope="row">{model.model_name}</th>
+                    <td>{model.model_version}</td>
+                    <td>{model.feature_version}</td>
+                    <td>{model.is_active ? "使用中" : "未使用"}</td>
+                    <td>{model.inference_count}</td>
+                    <td>{model.detection_count}</td>
+                    {LABELS.map((label) => (
+                      <td key={label}>{model.label_counts[label]}</td>
+                    ))}
+                    <td>{formatDuration(model.avg_duration_ms)}</td>
+                    <td>{formatDuration(model.max_duration_ms)}</td>
+                    <td>
+                      {model.last_inferred_at === null ? "無" : formatTime(model.last_inferred_at)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );
