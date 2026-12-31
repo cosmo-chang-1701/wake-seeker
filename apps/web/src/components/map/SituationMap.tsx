@@ -480,10 +480,10 @@ export function SituationMap({
           </button>
         )}
       </div>
-      {/* 寬螢幕扣掉的 17.75rem 是地圖上方介面的高度（含頁首資料時間與預留狀態列），為瀏覽器實測值 */}
+      {/* 寬螢幕扣掉的 16rem 涵蓋地圖上方的頁首（含資料時間）與狀態列，為 1440x1200 瀏覽器實測值 */}
       <div
         ref={containerRef}
-        className="situation-map h-[62vh] min-h-[24rem] lg:h-[calc(100vh-17.75rem)] lg:min-h-[30rem]"
+        className="situation-map h-[62vh] min-h-[24rem] lg:h-[calc(100vh-16rem)] lg:min-h-[30rem]"
         role="region"
         aria-label="海域態勢圖"
       />
