@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { EventSummary, TrackPoint } from "../../api/types";
 import { describeEvents } from "./eventLayers";
 import { formatLatitude, formatLongitude, gridPositions, gridStep } from "./grid";
-import { nextTileStatus } from "./tileStatus";
+import { INITIAL_TILE_STATE, nextTileState, type TileSignal } from "./tileStatus";
 import { trackSegments } from "./track";
 
 function point(lat: number, segmentBreak: boolean): TrackPoint {
@@ -123,13 +123,27 @@ describe("事件圖層描述", () => {
 });
 
 describe("圖磚降級判斷", () => {
-  it("成功前的錯誤或逾時降級，成功後忽略", () => {
-    expect(nextTileStatus("waiting", "error")).toBe("fallback");
-    expect(nextTileStatus("waiting", "timeout")).toBe("fallback");
-    expect(nextTileStatus("waiting", "load")).toBe("online");
-    expect(nextTileStatus("online", "error")).toBe("online");
-    expect(nextTileStatus("online", "timeout")).toBe("online");
-    expect(nextTileStatus("fallback", "load")).toBe("fallback");
+  const after = (...signals: TileSignal[]) =>
+    signals.reduce(nextTileState, INITIAL_TILE_STATE).status;
+
+  it("尚未成功時一、兩次錯誤仍繼續等待，第三次才降級", () => {
+    expect(after("error")).toBe("waiting");
+    expect(after("error", "error")).toBe("waiting");
+    expect(after("error", "error", "error")).toBe("fallback");
+  });
+
+  it("逾時即降級，不必累積錯誤", () => {
+    expect(after("timeout")).toBe("fallback");
+    expect(after("error", "error", "timeout")).toBe("fallback");
+  });
+
+  it("成功過之後的錯誤與逾時都忽略", () => {
+    expect(after("error", "error", "load")).toBe("online");
+    expect(after("load", "error", "error", "error", "timeout")).toBe("online");
+  });
+
+  it("降級後同一次嘗試不再改變", () => {
+    expect(after("timeout", "load")).toBe("fallback");
   });
 });
 
