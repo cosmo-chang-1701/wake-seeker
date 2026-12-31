@@ -422,6 +422,95 @@ describe("SituationMap", () => {
     expect(marker("evt-1").title).toContain("已確認");
   });
 
+  const neighbour: Vessel = { ...vessel, mmsi: "416000002", lat: 24.8 };
+
+  it("重新載入沿用船舶標記元素並保留焦點，更新位置、航向、標題與選取狀態", () => {
+    const view = { ...props, selectedMmsi: vessel.mmsi };
+    const { rerender } = render(<SituationMap {...view} />);
+    const element = marker(vessel.mmsi);
+    const before = element.style.top;
+    element.focus();
+    rerender(
+      <SituationMap
+        {...view}
+        vessels={[{ ...vessel, ship_type: "tanker", lat: 24.9, cog: 180 }]}
+      />,
+    );
+    expect(marker(vessel.mmsi)).toBe(element);
+    expect(document.activeElement).toBe(element);
+    expect(element.title).toContain("tanker");
+    expect(element.style.top).not.toBe(before);
+    expect(element.querySelector<HTMLElement>(".map-shape-vessel")?.style.transform).toBe(
+      "rotate(180deg)",
+    );
+    expect(element.classList.contains("is-selected")).toBe(true);
+    expect(element.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("取得焦點的船舶從資料消失時移除標記，焦點改到地圖", () => {
+    const view = render(<SituationMap {...props} vessels={[vessel, neighbour]} />);
+    marker(vessel.mmsi).focus();
+    view.rerender(<SituationMap {...props} vessels={[neighbour]} />);
+    expect(marker(vessel.mmsi)).toBeNull();
+    expect(count(".map-shape-vessel")).toBe(1);
+    expect(document.activeElement).toBe(view.getByRole("region", { name: "海域態勢圖" }));
+  });
+
+  it("新增的船舶出現在地圖上，原有標記不重建", () => {
+    const { rerender } = render(<SituationMap {...props} />);
+    const element = marker(vessel.mmsi);
+    rerender(<SituationMap {...props} vessels={[vessel, neighbour]} />);
+    expect(count(".map-shape-vessel")).toBe(2);
+    expect(marker(neighbour.mmsi)).not.toBeNull();
+    expect(marker(vessel.mmsi)).toBe(element);
+  });
+
+  it("重新載入後原船舶標記仍可用 Enter 選取", () => {
+    const onSelectVessel = vi.fn();
+    const view = { ...props, onSelectVessel };
+    const { rerender } = render(<SituationMap {...view} />);
+    const element = marker(vessel.mmsi);
+    rerender(<SituationMap {...view} vessels={[{ ...vessel, lat: 24.9 }]} />);
+    fireEvent.keyDown(element, { key: "Enter", keyCode: 13 });
+    expect(onSelectVessel.mock.calls).toEqual([[vessel.mmsi]]);
+  });
+
+  it("船舶圖層隱藏時更新與移除，重新開啟後呈現新內容並保留選取狀態", () => {
+    const view = { ...props, vessels: [vessel, neighbour], selectedMmsi: vessel.mmsi };
+    const hidden = { ...props.visibility, vessels: false };
+    const { rerender } = render(<SituationMap {...view} />);
+    rerender(<SituationMap {...view} visibility={hidden} />);
+    const reloaded: Vessel[] = [{ ...vessel, ship_type: "tanker", cog: 180 }];
+    rerender(<SituationMap {...view} visibility={hidden} vessels={reloaded} />);
+    rerender(<SituationMap {...view} vessels={reloaded} />);
+    const element = marker(vessel.mmsi);
+    expect(element.title).toContain("tanker");
+    expect(element.querySelector<HTMLElement>(".map-shape-vessel")?.style.transform).toBe(
+      "rotate(180deg)",
+    );
+    expect(element.classList.contains("is-selected")).toBe(true);
+    expect(marker(neighbour.mmsi)).toBeNull();
+    expect(count(".map-shape-vessel")).toBe(1);
+  });
+
+  it.each([
+    ["相鄰船舶", () => marker(neighbour.mmsi)],
+    ["地圖外的控制項", () => screen.getByRole("button", { name: "外部按鈕" })],
+  ])("其他船舶消失時，停在%s的焦點不移動", (_, target) => {
+    const tree = (vessels: Vessel[]) => (
+      <>
+        <button type="button">外部按鈕</button>
+        <SituationMap {...props} vessels={vessels} />
+      </>
+    );
+    const { rerender } = render(tree([vessel, neighbour]));
+    const element = target();
+    element.focus();
+    rerender(tree([neighbour]));
+    expect(marker(vessel.mmsi)).toBeNull();
+    expect(document.activeElement).toBe(element);
+  });
+
   function renderCapturingMap() {
     const create = vi.spyOn(L, "map");
     const view = render(<SituationMap {...props} />);
