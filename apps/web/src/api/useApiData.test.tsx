@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./client";
 import { useApiData } from "./useApiData";
@@ -30,6 +30,56 @@ function setup() {
 }
 
 describe("useApiData", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** 只偽造時鐘，Promise 與 waitFor 仍照常運作 */
+  function fakeClock() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_000);
+  }
+
+  it("requestedAt 是目前資料所屬請求的送出時間；載入中與失敗都不變", async () => {
+    fakeClock();
+    const { view, settle } = setup();
+    expect(view.result.current.requestedAt).toBeNull();
+
+    vi.setSystemTime(2_000);
+    await settle(0, (call) => call.resolve("原資料"));
+    expect(view.result.current.requestedAt).toBe(1_000);
+
+    vi.setSystemTime(3_000);
+    act(() => view.result.current.reload());
+    expect(view.result.current.requestedAt).toBe(1_000);
+    await settle(1, (call) => call.reject(new ApiError(500, "internal_error", "失敗")));
+    expect(view.result.current.requestedAt).toBe(1_000);
+
+    vi.setSystemTime(4_000);
+    act(() => view.result.current.reload());
+    vi.setSystemTime(5_000);
+    await settle(2, (call) => call.resolve("新資料"));
+    expect(view.result.current.requestedAt).toBe(4_000);
+  });
+
+  it("首次載入失敗時沒有 requestedAt", async () => {
+    const { view, settle } = setup();
+    await settle(0, (call) => call.reject(new ApiError(500, "internal_error", "失敗")));
+    expect(view.result.current.requestedAt).toBeNull();
+  });
+
+  it("key 改變時清除 requestedAt", async () => {
+    fakeClock();
+    const { view, settle } = setup();
+    await settle(0, (call) => call.resolve("a 的資料"));
+    expect(view.result.current.requestedAt).toBe(1_000);
+
+    view.rerender({ key: "b" });
+    expect(view.result.current.requestedAt).toBeNull();
+    view.rerender({ key: "a" });
+    expect(view.result.current.requestedAt).toBeNull();
+  });
+
   it("忽略 key 改變後才抵達的舊回應", async () => {
     const { calls, view, settle } = setup();
     view.rerender({ key: "b" });
