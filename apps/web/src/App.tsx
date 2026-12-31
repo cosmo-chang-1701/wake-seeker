@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import type { OperatorRole } from "./api/types";
+import type { EventStatus, OperatorRole } from "./api/types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import {
   DispositionNotices,
   DispositionProvider,
   useOpenEventRequest,
 } from "./dispositions";
-import { ROLE_LABELS } from "./labels";
+import { isEventStatus, ROLE_LABELS } from "./labels";
 import { EventsPage } from "./pages/EventsPage";
 import { MapPage } from "./pages/MapPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -31,25 +31,32 @@ const TITLE_SUFFIX = "Harbor Signal Platform（合成資料）";
 interface Route {
   page: Page;
   eventId?: string;
+  status?: EventStatus;
 }
 
 function parseHash(hash: string): Route {
-  if (hash === "#/events" || hash.startsWith("#/events/")) {
-    // 只接受事件編號格式，避免把網址中的任意字串帶進 API 路徑
-    return { page: "events", eventId: /^#\/events\/(evt-[0-9a-f]+)$/.exec(hash)?.[1] };
+  if (hash === "#/events" || hash.startsWith("#/events/") || hash.startsWith("#/events?")) {
+    // 只接受完整的事件編號與已知狀態，避免把網址中的任意字串帶進 API，
+    // 被截斷的連結也不會讓使用者看到後端的格式錯誤
+    const status = /^#\/events\?status=([a-z_]+)$/.exec(hash)?.[1] ?? "";
+    return {
+      page: "events",
+      eventId: /^#\/events\/(evt-[0-9a-f]{16})$/.exec(hash)?.[1],
+      status: isEventStatus(status) ? status : undefined,
+    };
   }
   const match = NAV_ITEMS.find((item) => hash === `#/${item.page}`);
   return { page: match?.page ?? "overview" };
 }
 
-function CurrentPage({ page, eventId }: Route) {
+function CurrentPage({ page, eventId, status }: Route) {
   switch (page) {
     case "overview":
       return <OverviewPage />;
     case "map":
       return <MapPage />;
     case "events":
-      return <EventsPage initialEventId={eventId} />;
+      return <EventsPage initialEventId={eventId} initialStatus={status} />;
     case "pipeline":
       return <PipelinePage />;
     case "system":
@@ -178,7 +185,7 @@ function Workbench() {
         >
           {/* 邊界只包住頁面，出錯時導覽、合成資料標示與處置通知仍可使用 */}
           <ErrorBoundary
-            resetKey={`${route.page}/${route.eventId ?? ""}/${openRequests}`}
+            resetKey={`${route.page}/${route.eventId ?? ""}/${route.status ?? ""}/${openRequests}`}
             fallbackRef={mainRef}
           >
             <CurrentPage {...route} />

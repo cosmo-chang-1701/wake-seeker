@@ -23,8 +23,8 @@ const summaryOf = (eventId: string, status: EventStatus = "pending"): EventSumma
   is_current: true,
 });
 
-const A = "evt-a";
-const B = "evt-b";
+const A = "evt-000000000000000a";
+const B = "evt-000000000000000b";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });

@@ -12,15 +12,15 @@ import type { EventQuery, EventStatus, EventSummary, EventType } from "../api/ty
 import { useApiData } from "../api/useApiData";
 import { EventDetailPanel } from "../components/events/EventDetailPanel";
 import { formatScore } from "../components/events/format";
+import { lastValidOffset, Pager } from "../components/Pager";
 import { useDispositionChanges, useDispositions, useOpenEventRequest } from "../dispositions";
-import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime } from "../labels";
+import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime, isEventStatus } from "../labels";
+
+/** 與 API 預設筆數相同（經驗值） */
+const PAGE_SIZE = 200;
 
 function isEventType(value: string): value is EventType {
   return Object.hasOwn(EVENT_TYPE_LABELS, value);
-}
-
-function isEventStatus(value: string): value is EventStatus {
-  return Object.hasOwn(EVENT_STATUS_LABELS, value);
 }
 
 interface EventTableProps {
@@ -89,12 +89,27 @@ function EventTable({ events, selectedId, onSelect, rowButtonRef }: EventTablePr
 interface EventsPageProps {
   /** 由網址指定、開啟頁面時即檢視的事件 */
   initialEventId?: string;
+  /** 由網址指定的狀態篩選 */
+  initialStatus?: EventStatus;
 }
 
-export function EventsPage({ initialEventId }: EventsPageProps) {
+export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
   const [type, setType] = useState<EventType | "">("");
-  const [status, setStatus] = useState<EventStatus | "">("");
+  const [status, setStatus] = useState<EventStatus | "">(initialStatus ?? "");
   const [includeSuperseded, setIncludeSuperseded] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [routedStatus, setRoutedStatus] = useState(initialStatus);
+  // 清單筆數須與總覽卡片的數字一致，故一併清掉其他篩選。
+  // 網址未指定狀態時不動篩選條件，從通知開啟事件才不會遺失
+  if (routedStatus !== initialStatus) {
+    setRoutedStatus(initialStatus);
+    if (initialStatus !== undefined) {
+      setStatus(initialStatus);
+      setType("");
+      setIncludeSuperseded(false);
+      setOffset(0);
+    }
+  }
   const [selectedId, setSelectedId] = useState<string | null>(initialEventId ?? null);
   const [routedId, setRoutedId] = useState(initialEventId);
   // 網址指定的事件改變時才覆寫選取；在 render 中調整而非重新掛載，篩選條件才不會遺失
@@ -107,11 +122,17 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
     type: type === "" ? undefined : type,
     status: status === "" ? undefined : status,
     include_superseded: includeSuperseded ? true : undefined,
+    limit: PAGE_SIZE,
+    offset,
   };
   const { data, error, loading, reload } = useApiData(JSON.stringify(query), (signal) =>
     fetchEvents(query, signal),
   );
   useDispositionChanges(reload);
+  // 處置或重跑後總數可能變少，停留在超出範圍的頁面會看似沒有資料
+  if (data !== null && offset > 0 && offset >= data.total) {
+    setOffset(lastValidOffset(data.total, PAGE_SIZE));
+  }
 
   const { takeOpenRequest } = useDispositions();
   const panelRef = useRef<HTMLElement | null>(null);
@@ -211,9 +232,10 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
           <select
             className="field-control font-medium text-ink"
             value={type}
-            onChange={(event) =>
-              setType(isEventType(event.target.value) ? event.target.value : "")
-            }
+            onChange={(event) => {
+              setType(isEventType(event.target.value) ? event.target.value : "");
+              setOffset(0);
+            }}
           >
             <option value="">全部</option>
             {Object.entries(EVENT_TYPE_LABELS).map(([value, label]) => (
@@ -228,9 +250,10 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
           <select
             className="field-control font-medium text-ink"
             value={status}
-            onChange={(event) =>
-              setStatus(isEventStatus(event.target.value) ? event.target.value : "")
-            }
+            onChange={(event) => {
+              setStatus(isEventStatus(event.target.value) ? event.target.value : "");
+              setOffset(0);
+            }}
           >
             <option value="">全部</option>
             {Object.entries(EVENT_STATUS_LABELS).map(([value, label]) => (
@@ -244,7 +267,10 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
           <input
             type="checkbox"
             checked={includeSuperseded}
-            onChange={(event) => setIncludeSuperseded(event.target.checked)}
+            onChange={(event) => {
+              setIncludeSuperseded(event.target.checked);
+              setOffset(0);
+            }}
           />
           顯示已失效事件
         </label>
@@ -262,9 +288,12 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
             {loading && "事件清單載入中…"}
             {!loading &&
               data !== null &&
-              (data.total > data.items.length
-                ? `顯示 ${data.items.length} 筆，共 ${data.total} 筆`
-                : `共 ${data.total} 筆`)}
+              (data.total > PAGE_SIZE
+                ? `第 ${offset + 1}–${offset + data.items.length} 筆，共 ${data.total} 筆`
+                : // 回應筆數與總數不一致時仍如實顯示兩者，避免誤以為清單完整
+                  data.total > data.items.length
+                  ? `顯示 ${data.items.length} 筆，共 ${data.total} 筆`
+                  : `共 ${data.total} 筆`)}
           </p>
           {error !== null && (
             <p role="alert">
@@ -283,6 +312,14 @@ export function EventsPage({ initialEventId }: EventsPageProps) {
               rowButtonRef={rowButtonRef}
             />
           )}
+          <Pager
+            label="事件清單分頁"
+            offset={offset}
+            pageSize={PAGE_SIZE}
+            total={data === null ? null : data.total}
+            loading={loading}
+            onChange={setOffset}
+          />
         </div>
         {selectedId !== null && (
           <EventDetailPanel

@@ -26,6 +26,11 @@ export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
   monitoring: "持續觀察",
 };
 
+/** 網址與下拉選單的值都是任意字串，收窄後才能當成查詢條件 */
+export function isEventStatus(value: string): value is EventStatus {
+  return Object.hasOwn(EVENT_STATUS_LABELS, value);
+}
+
 export const ROLE_LABELS: Record<OperatorRole, string> = {
   duty_operator: "值班操作員",
   data_engineer: "資料工程師",

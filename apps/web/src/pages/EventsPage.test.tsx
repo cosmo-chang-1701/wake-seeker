@@ -10,6 +10,7 @@ import type {
   EventSummary,
   RecordTrace,
 } from "../api/types";
+import { App } from "../App";
 import { DispositionProvider } from "../dispositions";
 import { RoleProvider, useRole } from "../role";
 import { EventsPage } from "./EventsPage";
@@ -229,7 +230,7 @@ describe("事件清單", () => {
     const server = startServer();
     render(<EventsPage />, { wrapper: Providers });
     await screen.findByText("共 1 筆");
-    expect(server.listUrls).toEqual(["/api/events"]);
+    expect(server.listUrls).toEqual(["/api/events?limit=200&offset=0"]);
 
     fireEvent.change(screen.getByRole("combobox", { name: "事件類型" }), {
       target: { value: "ais_gap" },
@@ -241,7 +242,7 @@ describe("事件清單", () => {
 
     await waitFor(() =>
       expect(server.listUrls.at(-1)).toBe(
-        "/api/events?type=ais_gap&status=monitoring&include_superseded=true",
+        "/api/events?type=ais_gap&status=monitoring&include_superseded=true&limit=200&offset=0",
       ),
     );
   });
@@ -397,7 +398,7 @@ describe("事件清單", () => {
   it("切換事件不沿用上一筆的明細與備註", async () => {
     const other = { ...summary, event_id: "evt-2" };
     vi.stubGlobal("fetch", async (url: string) => {
-      if (url === "/api/events") {
+      if (url.startsWith("/api/events?")) {
         return json({ items: [summary, other], total: 2 });
       }
       return json(url.endsWith("evt-2") ? { ...darkTarget, ...other } : darkTarget);
@@ -1422,5 +1423,294 @@ describe("重新載入失敗", () => {
 
     await screen.findByText(/無法載入事件明細/);
     expect(screen.queryByText(STALE)).toBeNull();
+  });
+});
+
+describe("分頁", () => {
+  const rows = (first: number, count: number): EventSummary[] =>
+    Array.from({ length: count }, (_, index) => ({ ...summary, event_id: `evt-${first + index}` }));
+
+  /** 依 offset 回應對應頁面；total 可在測試中途調整 */
+  function startPagedServer() {
+    const server = {
+      total: 450,
+      listUrls: [] as string[],
+      /** 設定後清單請求要等它完成才回應 */
+      gate: null as Promise<void> | null,
+      broken: false,
+    };
+    let status: EventSummary["status"] = "pending";
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST") {
+        status = (JSON.parse(String(init.body)) as DispositionRequest).status;
+        return json({}, 201);
+      }
+      if (url.startsWith("/api/events/")) {
+        return json({ ...darkTarget, status, event_id: url.slice("/api/events/".length) });
+      }
+      server.listUrls.push(url);
+      await server.gate;
+      if (server.broken) {
+        return json({ error: { code: "x", message: "服務忙碌" } }, 503);
+      }
+      const offset = Number(new URL(url, "http://localhost").searchParams.get("offset"));
+      const count = Math.max(0, Math.min(200, server.total - offset));
+      return json({ items: rows(offset + 1, count), total: server.total });
+    });
+    return server;
+  }
+
+  const next = () => screen.getByRole("button", { name: "下一頁" });
+  const row = (index: number) =>
+    screen.findByRole("button", { name: new RegExp(`evt-${index}$`) });
+  const lastUrl = (server: ReturnType<typeof startPagedServer>) => server.listUrls.at(-1);
+
+  async function openSecondPage() {
+    const server = startPagedServer();
+    render(<EventsPage />, { wrapper: Providers });
+    await screen.findByText("第 1–200 筆，共 450 筆");
+    fireEvent.click(next());
+    await screen.findByText("第 201–400 筆，共 450 筆");
+    return server;
+  }
+
+  it("下一頁帶位移查詢；載入中焦點留在按鈕上，連點不重送", async () => {
+    const server = startPagedServer();
+    render(<EventsPage />, { wrapper: Providers });
+    await screen.findByText("第 1–200 筆，共 450 筆");
+    let release: () => void = () => undefined;
+    server.gate = new Promise<void>((resolve) => (release = resolve));
+    const button = next();
+    button.focus();
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(server.listUrls).toEqual([
+      "/api/events?limit=200&offset=0",
+      "/api/events?limit=200&offset=200",
+    ]);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
+    await act(async () => release());
+    expect(await screen.findByText("第 201–400 筆，共 450 筆")).toBeDefined();
+    expect(document.activeElement).toBe(button);
+  });
+
+  const choose = (name: string, value: string) =>
+    fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
+
+  it.each([
+    ["事件類型", () => choose("事件類型", "ais_gap")],
+    ["事件狀態", () => choose("事件狀態", "pending")],
+    [
+      "顯示已失效事件",
+      () => fireEvent.click(screen.getByRole("checkbox", { name: "顯示已失效事件" })),
+    ],
+  ])("第 2 頁變更「%s」時回到第一頁", async (_name, change) => {
+    const server = await openSecondPage();
+    const count = server.listUrls.length;
+
+    change();
+
+    await screen.findByText("第 1–200 筆，共 450 筆");
+    expect(server.listUrls).toHaveLength(count + 1);
+    expect(lastUrl(server)).toContain("limit=200&offset=0");
+  });
+
+  it("總數變少時移到最後一個有效頁", async () => {
+    const server = await openSecondPage();
+    fireEvent.click(next());
+    await screen.findByText("第 401–450 筆，共 450 筆");
+    server.total = 250;
+
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    expect(await screen.findByText("第 201–250 筆，共 250 筆")).toBeDefined();
+    expect(lastUrl(server)).toBe("/api/events?limit=200&offset=200");
+  });
+
+  it("第 2 頁處置後重新載入第 2 頁", async () => {
+    const server = await openSecondPage();
+    fireEvent.click(await row(201));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+    await within(panel).findByText("人工處置");
+    const count = server.listUrls.length;
+
+    fillForm("已確認", "");
+    fireEvent.click(submitButton());
+
+    await waitFor(() => expect(server.listUrls).toHaveLength(count + 1));
+    expect(lastUrl(server)).toBe("/api/events?limit=200&offset=200");
+    expect(await screen.findByText("第 201–400 筆，共 450 筆")).toBeDefined();
+  });
+
+  it("第 2 頁時改到狀態連結，從第一頁查詢", async () => {
+    const server = startPagedServer();
+    window.location.hash = "#/events";
+    render(<App />, { wrapper: StrictMode });
+    await screen.findByText("第 1–200 筆，共 450 筆");
+    fireEvent.click(next());
+    await screen.findByText("第 201–400 筆，共 450 筆");
+
+    window.location.hash = "#/events?status=pending";
+
+    await waitFor(() =>
+      expect(lastUrl(server)).toBe("/api/events?status=pending&limit=200&offset=0"),
+    );
+    expect(await screen.findByText("第 1–200 筆，共 450 筆")).toBeDefined();
+    expect(lastUrl(server)).toBe("/api/events?status=pending&limit=200&offset=0");
+  });
+
+  it.each([
+    ["上一頁", "第 1–200 筆，共 450 筆"],
+    ["重新載入", "第 201–400 筆，共 450 筆"],
+  ])("第 2 頁首次載入失敗：不宣稱有舊資料，可用「%s」恢復", async (name, range) => {
+    const server = startPagedServer();
+    render(<EventsPage />, { wrapper: Providers });
+    await screen.findByText("第 1–200 筆，共 450 筆");
+    server.broken = true;
+
+    fireEvent.click(next());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("服務忙碌");
+    expect(alert.textContent).not.toContain("上次成功載入");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("group", { name: "事件清單分頁" }).textContent).toContain("第 2 頁");
+
+    server.broken = false;
+    fireEvent.click(screen.getByRole("button", { name }));
+
+    expect(await screen.findByText(range)).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("第 2 頁重新載入失敗時保留資料列並註明", async () => {
+    const server = await openSecondPage();
+    server.broken = true;
+
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("以下為上次成功載入的資料。");
+    expect(await row(201)).toBeDefined();
+    expect(screen.getByRole("group", { name: "事件清單分頁" }).textContent).toContain("第 2 頁");
+  });
+
+  it("換頁後明細保持開啟，該列不在本頁時關閉後焦點移到清單", async () => {
+    startPagedServer();
+    render(<EventsPage />, { wrapper: Providers });
+    fireEvent.click(await row(1));
+    const panel = await screen.findByRole("region", { name: "事件明細" });
+
+    fireEvent.click(next());
+    await screen.findByText("第 201–400 筆，共 450 筆");
+    expect(screen.getByRole("region", { name: "事件明細" })).toBe(panel);
+    fireEvent.click(within(panel).getByRole("button", { name: "關閉明細" }));
+
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "事件列表" }));
+  });
+});
+
+describe("網址指定狀態", () => {
+  const eventId = "evt-000000000000000a";
+
+  function startRouteServer() {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      if (url.startsWith("/api/events/")) {
+        return json({ ...darkTarget, event_id: url.slice("/api/events/".length) });
+      }
+      return json({ items: [summary], total: 1 });
+    });
+    return urls;
+  }
+
+  function renderAt(hash: string) {
+    window.location.hash = hash;
+    render(<App />, { wrapper: StrictMode });
+  }
+
+  const select = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
+  const superseded = () =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name: "顯示已失效事件" });
+
+  it("待確認連結只帶狀態條件查詢", async () => {
+    const urls = startRouteServer();
+    renderAt("#/events?status=pending");
+    await screen.findByText("共 1 筆");
+
+    expect(select("事件狀態").value).toBe("pending");
+    expect(new Set(urls)).toEqual(new Set(["/api/events?status=pending&limit=200&offset=0"]));
+  });
+
+  it("停留在事件頁時改到狀態連結，清掉其他篩選", async () => {
+    const urls = startRouteServer();
+    renderAt("#/events");
+    await screen.findByText("共 1 筆");
+    fireEvent.change(select("事件類型"), { target: { value: "ais_gap" } });
+    fireEvent.click(superseded());
+
+    window.location.hash = "#/events?status=pending";
+
+    await waitFor(() => expect(select("事件狀態").value).toBe("pending"));
+    expect(select("事件類型").value).toBe("");
+    expect(superseded().checked).toBe(false);
+    await waitFor(() => expect(urls.at(-1)).toBe("/api/events?status=pending&limit=200&offset=0"));
+  });
+
+  it("在狀態連結上改類型後開啟事件連結，狀態與類型都保留", async () => {
+    const urls = startRouteServer();
+    renderAt("#/events?status=pending");
+    await screen.findByText("共 1 筆");
+    fireEvent.change(select("事件類型"), { target: { value: "ais_gap" } });
+
+    window.location.hash = `#/events/${eventId}`;
+
+    await screen.findByRole("region", { name: "事件明細" });
+    expect(select("事件狀態").value).toBe("pending");
+    expect(select("事件類型").value).toBe("ais_gap");
+    expect(urls.filter((url) => url.startsWith("/api/events?")).at(-1)).toBe(
+      "/api/events?type=ais_gap&status=pending&limit=200&offset=0",
+    );
+  });
+
+  it("手動改篩選不改寫網址，之後開啟事件連結仍保留篩選", async () => {
+    startRouteServer();
+    renderAt("#/events?status=bogus");
+    await screen.findByText("共 1 筆");
+    expect(select("事件狀態").value).toBe("");
+    fireEvent.change(select("事件狀態"), { target: { value: "monitoring" } });
+    fireEvent.click(superseded());
+    expect(window.location.hash).toBe("#/events?status=bogus");
+
+    window.location.hash = `#/events/${eventId}`;
+
+    await screen.findByRole("region", { name: "事件明細" });
+    expect(select("事件狀態").value).toBe("monitoring");
+    expect(superseded().checked).toBe(true);
+  });
+
+  it.each([
+    "evt-000000000000000",
+    "evt-0000000000000000a",
+    "evt-000000000000000A",
+  ])("格式不符的事件連結（%s）不送出明細請求", async (bad) => {
+    const urls = startRouteServer();
+    renderAt(`#/events/${bad}`);
+    await screen.findByText("共 1 筆");
+
+    expect(screen.queryByRole("region", { name: "事件明細" })).toBeNull();
+    expect(urls.filter((url) => url.startsWith("/api/events/"))).toEqual([]);
+  });
+
+  it("16 位十六進位的事件連結開啟明細", async () => {
+    const urls = startRouteServer();
+    renderAt(`#/events/${eventId}`);
+    await screen.findByRole("region", { name: "事件明細" });
+
+    expect(urls).toContain(`/api/events/${eventId}`);
   });
 });
