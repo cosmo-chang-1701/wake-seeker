@@ -167,9 +167,16 @@ export function MapPage() {
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
         <div className="min-w-0 flex-[1_1_14rem]">
-          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
-            態勢地圖
-          </h2>
+          {/* 載入訊息併入標題列：該列高度由標題決定，訊息出現與否都不推動版面、不蓋住控制項，
+              閒置時也不留空白；元素常駐，螢幕閱讀器才會朗讀內容變化 */}
+          <div className="flex items-baseline gap-x-2">
+            <h2 className="m-0 shrink-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
+              態勢地圖
+            </h2>
+            <p role="status" className="m-0 text-sm whitespace-nowrap text-ink-muted">
+              {loading && "地圖資料載入中…"}
+            </p>
+          </div>
           {/* 不設為 live region：每次重新載入都朗讀時間會干擾操作 */}
           {loadedAt !== null && (
             <p className="mt-1 mb-0 text-sm text-ink-muted tabular-nums">
@@ -223,10 +230,6 @@ export function MapPage() {
           tabIndex={-1}
         >
           <div className="mb-2.5 flex flex-col gap-1.5">
-            {/* 預留一行高度，重新載入時地圖才不會上下跳動 */}
-            <p role="status" className="m-0 min-h-[1.3125rem]">
-              {loading && "地圖資料載入中…"}
-            </p>
             <SourceError label="船舶" source={vessels} stale={hasItems(vessels.data)} />
             <SourceError label="RF 偵測" source={detections} stale={hasItems(detections.data)} />
             <SourceError label="事件" source={events} stale={hasItems(events.data)} />

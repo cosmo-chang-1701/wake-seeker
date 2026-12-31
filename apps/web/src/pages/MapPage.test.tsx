@@ -508,12 +508,18 @@ describe("態勢地圖頁", () => {
     server.urls.length = 0;
     moved = true;
 
+    // 載入訊息的 live region 須常駐，只替換內容，螢幕閱讀器才會朗讀
+    const heading = screen.getByRole("heading", { name: "態勢地圖" });
+    const status = heading.parentElement?.querySelector('[role="status"]');
+    expect(status?.textContent).toBe("");
+
     fireEvent.click(button);
 
-    expect(screen.getByText("地圖資料載入中…")).toBeDefined();
+    expect(screen.getByText("地圖資料載入中…")).toBe(status);
     expect(button.disabled).toBe(false);
     expect(document.activeElement).toBe(button);
     await waitFor(() => expect(screen.queryByText("地圖資料載入中…")).toBeNull());
+    expect(status?.isConnected).toBe(true);
     expect([...server.urls].sort()).toEqual(
       [
         `/api/detections?limit=${DETECTION_LIMIT}`,
