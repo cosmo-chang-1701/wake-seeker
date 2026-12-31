@@ -19,7 +19,10 @@
 - `data_version` 不分批次，執行無關批次的管線也會要求重新載入事件明細。單一證據快照收錄全部關聯，大小仍隨關聯筆數成長。
 - 從開啟明細到送出處置之間若管線重跑，系統不會偵測。送出時只檢查事件仍為現行且狀態等於 `expected_status`，快照保存的是寫入當下的證據，未必是操作員看到的內容。
 - 證據快照不保存同時刻跳變的距離門檻（`same_time_tolerance_m`），只有門檻改變時不會顯示「處置後證據已變更」。此門檻在 `enrich_correlate` 用於判定、由 `serve` 記錄，調整設定後兩個階段都須重跑。
-- 推論紀錄以（偵測、模型名稱與版本、特徵版本、特徵內容雜湊）去重：特徵未改變的重跑不新增紀錄，耗時與時間保留第一次的值。[規格](spec/05-correlation-events-ml.md)寫的是每次推論都寫入紀錄，本實作與此有差異。
+- 推論紀錄和 `pipeline_runs` 一樣是執行紀錄：每次成功的 `serve` 依[規格](spec/05-correlation-events-ml.md)為每次推論（本批次持有的每筆 RF 偵測各一次）新增一筆，事件與其他資料重跑仍不產生重複。
+  - 紀錄不會清除，筆數隨每次重跑增加。
+  - `serve` 失敗時，該次的推論紀錄一併回滾。
+  - 升級前特徵未改變的重跑沒有留下紀錄，升級後也不回填。
 
 ### 資料與時間
 
@@ -54,6 +57,9 @@
 
 - 地圖只載入最新的 500 筆 RF 偵測與最新的 1000 筆事件。
 - 船舶依 MMSI 排序至多顯示 5000 艘，單一軌跡至多最新 5000 點，超出時畫面會註明。
+- 系統狀態頁的評估批次選單只載入最新的 200 個批次；更舊批次的評估以 `GET /api/evaluation/report?batch_id=<批次代號>` 查詢。
+- 資料管線頁的執行紀錄只列每個批次最新的 10 次執行，其餘以 `GET /api/pipeline/runs` 查詢。
+- 態勢總覽的待處理事件至多列 10 筆，完整清單見事件清單頁。
 
 ## 持續整合
 
@@ -85,8 +91,8 @@ Docker 基底映像以「版本標籤加 digest」固定，GitHub Actions 固定
 
 | 項目 | 授權或條款 |
 |---|---|
-| OpenStreetMap 地圖資料（工作台底圖與上方畫面） | [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/)；標示方式見 [OpenStreetMap 版權頁](https://www.openstreetmap.org/copyright) |
-| OpenStreetMap 圖磚服務 | 另有[圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)（須標示來源、不得大量下載、不保證可用性） |
+| OpenStreetMap 地圖資料（工作台預設底圖與 README 的畫面） | [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/)；標示方式見 [OpenStreetMap 版權頁](https://www.openstreetmap.org/copyright) |
+| OpenStreetMap 圖磚服務（預設底圖來源） | 另有[圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)（須標示來源、不得大量下載、不保證可用性）；[改用其他來源](installation-and-operations.md#更換地圖底圖)時依該提供者的條款 |
 | `psycopg`、`psycopg-binary` | [LGPL-3.0-only](https://spdx.org/licenses/LGPL-3.0-only.html)（[psycopg](https://pypi.org/project/psycopg/)、[psycopg-binary](https://pypi.org/project/psycopg-binary/)） |
 | Leaflet | [BSD-2-Clause](https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE) |
 | Tailwind CSS | [MIT](https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE) |

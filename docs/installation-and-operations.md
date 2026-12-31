@@ -32,6 +32,42 @@ WEB_BIND=0.0.0.0 EXTRA_ALLOWED_HOSTS=192.168.1.10 docker compose up --build
 
 經 `web` 的請求中，只有 `POST /api/ingest/batch` 可接受至多 50 MiB 的內容；其他 `/api` 請求上限為 64 KiB，超過回 413 `payload_too_large`。
 
+## 更換地圖底圖
+
+態勢地圖的底圖預設使用 OpenStreetMap。要改用其他圖磚服務，在 `.env`（或 shell 環境變數）**同時**設定下列兩個變數；兩者都留空即使用預設，只設一個會讓建置失敗：
+
+- `VITE_TILE_URL`：圖磚網址範本。
+- `VITE_TILE_ATTRIBUTION`：來源標示，視為可信任的 HTML 原樣呈現。
+
+改動後須重新建置 `web` 映像：
+
+```bash
+docker compose up --build
+```
+
+`web` 的 Content-Security-Policy 會在建置時自動放行該圖磚來源，不需另改 nginx 設定。
+
+建置時檢查下列格式，不符即建置失敗（範例見 [.env.example](../.env.example)）：
+
+- 網址須為 `http://` 或 `https://` 開頭的完整網址，不可含帳號密碼。
+- 主機名稱只能包含英數字、`.` 與 `-`：不支援 IPv6 位址，非英文網域請用 punycode。
+- 變數只能使用 `{z}`、`{x}`、`{y}`、`{s}`、`{r}`，其中前三個必填。
+- `{s}` 只能單獨作為主機名稱的第一段，其後至少還有兩段，且不可用於 IP 位址。
+
+建置不會檢查下列事項，須自行確認：
+
+- `{s}` 之後的網域是提供者自己控制的：CSP 會放行其下所有子網域，建置步驟無法辨識 `co.uk` 這類公共後綴。
+- `{s}` 只會代入 `a`、`b`、`c`，提供者須有這三個子網域。
+- 圖磚來源提供 256 px 的 XYZ 圖磚，且支援到縮放層級 19。
+
+注意事項：
+
+- 兩個值都會寫進公開的前端檔案，**網址裡不可放需要保密的金鑰**。
+- 須遵守圖磚提供者的使用條款，來源標示依其要求填寫。
+- 改用其他圖磚服務後，底圖資料若衍生自 OpenStreetMap，仍須標示 OpenStreetMap（見[第三方授權](limitations-and-ci.md#第三方授權)）。
+
+前端開發伺服器（`npm --prefix apps/web run dev`）不讀專案根目錄的 `.env`，請把這兩個變數放在 `apps/web/.env.local` 或啟動它的 shell。開發伺服器不執行上述建置檢查：只設其中一個或網址含不支援的變數時，改用 OpenStreetMap。
+
 ## 容器限制
 
 `docker-compose.yml` 為各容器設定資源上限：
@@ -113,7 +149,7 @@ docker compose down -v
 
 ## 升級既有資料庫
 
-本節適用於由舊版建立的資料庫（以下皆為合成資料）。凡是舊版建立的資料庫，都依下述步驟重跑即可：重跑不會產生重複紀錄，事件處置狀態與稽核紀錄保留。對帳檔 `data/ground_truth/seed-<種子>.json` 中 `injections.dark_target` 的項目沒有 `placement` 欄位（舊版產生的種子 42 原始批次，SHA-256 也與[量測結果](pipeline-and-evaluation.md#量測結果合成資料)所列不同），代表批次由舊版模擬器產生；但**有這個欄位不代表不需要重跑**。
+本節適用於由舊版建立的資料庫（以下皆為合成資料）。凡是舊版建立的資料庫，都依下述步驟重跑即可：重跑不會產生重複的事件與資料（執行紀錄與[推論紀錄](limitations-and-ci.md#管線與執行)逐次新增），事件處置狀態與稽核紀錄保留。對帳檔 `data/ground_truth/seed-<種子>.json` 中 `injections.dark_target` 的項目沒有 `placement` 欄位（舊版產生的種子 42 原始批次，SHA-256 也與[量測結果](pipeline-and-evaluation.md#量測結果合成資料)所列不同），代表批次由舊版模擬器產生；但**有這個欄位不代表不需要重跑**。
 
 目前版本改變了時間檢核、RF-AIS 關聯、跳變與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](pipeline-and-evaluation.md#時間檢核與時鐘校正)、[RF-AIS 關聯規則](pipeline-and-evaluation.md#rf-ais-關聯規則)、[`implausible_jump` 判定規則](pipeline-and-evaluation.md#implausible_jump-判定規則)、[`ais_gap` 的 RF 佐證](pipeline-and-evaluation.md#ais_gap-的-rf-佐證)），特徵版本也改為 `rf-features-2`，只重新啟動服務不會改變既有批次的結果。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
 
@@ -128,13 +164,15 @@ docker compose up --build
 
 ### 保留既有資料：重跑管線
 
-1. 重新建置並啟動。啟動時的 `db-setup` 服務自動更新資料表結構（含新增處置證據快照欄位的 migration `0008`），並建立執行期角色與測試資料庫（見[資料庫帳號](#資料庫帳號)），事件處置狀態與稽核紀錄保留。`api` 沒有啟動時查看 `docker compose logs db-setup`。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
+1. 重新建置並啟動。啟動時的 `db-setup` 服務自動更新資料表結構（含新增處置證據快照欄位的 migration `0008`，以及讓每次推論各留一筆紀錄的 migration `0009`），並建立執行期角色與測試資料庫（見[資料庫帳號](#資料庫帳號)），事件處置狀態與稽核紀錄保留。`api` 沒有啟動時查看 `docker compose logs db-setup`。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
 
    ```bash
    docker compose up --build -d
    ```
 
-2. **對每一個批次**執行完整管線（依序重跑 `normalize`、`dedupe_validate`、`enrich_correlate`、`serve`），由最早匯入的批次開始。資料管線頁與 `GET /api/batches` 的清單都是新者在前，所以要由下往上做。在工作台的資料管線頁選取批次後按「執行完整管線」，或呼叫 API 且不帶 `stage`。資料管線頁只列最新的 20 個批次；批次更多時，請以 `GET /api/batches?limit=200` 查詢代號，並用 API 重跑：
+   `0009` 保留既有推論紀錄並依推論時間編號，單就這項改變不需要重跑。例外是特徵曾改變後又改回（例如改過 `[correlation]` 設定又改回，兩次都重跑過）：`GET /api/models` 的各類別偵測數可能過時。下面的步驟 2 即可更新；沒有其他重跑理由時，只需對受影響的批次重跑 `serve`。
+
+2. **對每一個批次**執行完整管線（依序重跑 `normalize`、`dedupe_validate`、`enrich_correlate`、`serve`），由最早匯入的批次開始。資料管線頁與 `GET /api/batches` 的清單都是新者在前，所以要由下往上做。在工作台的資料管線頁選取批次後按「執行完整管線」，或呼叫 API 且不帶 `stage`。資料管線頁的批次清單每頁 20 個，以「上一頁」「下一頁」翻頁，因此從最後一頁開始。使用 API 重跑的範例：
 
    ```bash
    curl -H 'Content-Type: application/json' -d '{"batch_id":"<批次代號>"}' \
