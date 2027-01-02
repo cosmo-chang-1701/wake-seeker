@@ -417,9 +417,9 @@ export function TrackWorkbenchSection({
         </div>
       )}
       {actionSuccess !== null && (
-        <div role="status" className="feedback-banner feedback-success">
+        <output className="feedback-banner feedback-success block">
           {actionSuccess}
-        </div>
+        </output>
       )}
 
       {/* 航跡清單 */}

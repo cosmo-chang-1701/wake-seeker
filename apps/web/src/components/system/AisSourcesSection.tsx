@@ -341,12 +341,9 @@ export function AisSourcesSection({
             )}
 
             {status.unavailable_notice !== null && status.unavailable_notice.trim() !== "" && (
-              <div
-                role="status"
-                className="rounded-[var(--radius-control)] border border-l-4 border-warning-border bg-warning-bg px-3.5 py-2.5 text-sm text-warning-ink"
-              >
+              <output className="block rounded-[var(--radius-control)] border border-l-4 border-warning-border bg-warning-bg px-3.5 py-2.5 text-sm text-warning-ink">
                 {status.unavailable_notice}
-              </div>
+              </output>
             )}
 
             <div className="space-y-1.5">

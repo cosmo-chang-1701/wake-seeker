@@ -22,6 +22,7 @@ from api.ais_sources.regions import NAMED_REGIONS, get_region
 from api.ais_sources.router import AisSourceRouter, RouterConfig
 from api.ais_sources.synthetic import SyntheticAdapter
 from api.db import Database
+from api.pipeline.events import EventType
 from api.pipeline.messages import is_storable_text
 from api.pipeline.timeutil import now_text
 from api.workflow.rbac import parse_actor_role, sanitize_role_label
@@ -34,12 +35,12 @@ MAX_ACTOR_LEN = 128
 MAX_REASON_LEN = 500
 
 # 真實 AIS-only 模式缺少 RF 偵測與站台心跳來源，此三類事件暫不可評估
-UNAVAILABLE_LIVE_EVENT_TYPES: tuple[str, ...] = (
+UNAVAILABLE_LIVE_EVENT_TYPES: tuple[EventType, ...] = (
     "dark_target",
     "ais_gap",
     "station_degraded",
 )
-AVAILABLE_LIVE_EVENT_TYPES: tuple[str, ...] = ("implausible_jump",)
+AVAILABLE_LIVE_EVENT_TYPES: tuple[EventType, ...] = ("implausible_jump",)
 LIVE_UNAVAILABLE_NOTICE = (
     "真實 AIS 模式不含 RF 偵測與站台心跳來源，dark_target、ais_gap、station_degraded 暫不可用。"
 )

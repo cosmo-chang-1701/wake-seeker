@@ -129,7 +129,14 @@ for service in $services; do
         [ -n "$network" ] || continue
         internal="$(docker network inspect --format '{{.Internal}}' "$network")" ||
           fail "無法查詢網路 ${network} 的設定"
-        [ "$internal" = true ] || fail "${service} 不應連上非 internal 網路：${network}"
+        # api 允許連上顯式定義的 egress 網路（供前端切至真實 AIS 模式時連線外部 API）；
+        # 其餘服務與網路仍必須維持 internal: true。
+        if [ "$internal" != true ]; then
+          if [ "$service" = api ] && [[ "$network" == *_egress ]]; then
+            continue
+          fi
+          fail "${service} 不應連上非 internal 網路：${network}"
+        fi
       done < <(container_networks "$container")
     fi
     ports="$(docker port "$container")" || fail "無法查詢 ${service} 發布的埠"

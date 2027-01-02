@@ -656,12 +656,9 @@ export function WorkflowWorkbenchSection({
         </div>
       )}
       {actionSuccess !== null && (
-        <div
-          role="status"
-          className="rounded-[var(--radius-frame)] border border-success-border bg-success-bg px-4 py-3 text-sm font-medium text-success-ink"
-        >
+        <output className="block rounded-[var(--radius-frame)] border border-success-border bg-success-bg px-4 py-3 text-sm font-medium text-success-ink">
           {actionSuccess}
-        </div>
+        </output>
       )}
 
       {/* 頂部 KPI 與 SLA 升級工具列 */}
@@ -841,122 +838,128 @@ export function WorkflowWorkbenchSection({
             目前沒有具備座標資訊的工作流案件可供繪製。
           </p>
         ) : (
-          <svg
-            viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
-            role="img"
-            aria-label="工作流案件空間位置分布圖"
-            className="block h-auto w-full max-w-[760px] rounded-[var(--radius-control)] border border-rule bg-[#f7fafc]"
-          >
-            {/* 背景經緯網格線 */}
-            {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-              const gx = MAP_PAD_X + frac * (MAP_WIDTH - MAP_PAD_X * 2);
-              const gy = MAP_PAD_Y + frac * (MAP_HEIGHT - MAP_PAD_Y * 2);
-              return (
-                <g key={frac}>
-                  <line
-                    x1={gx}
-                    y1={MAP_PAD_Y}
-                    x2={gx}
-                    y2={MAP_HEIGHT - MAP_PAD_Y}
-                    stroke="#dce6ed"
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1={MAP_PAD_X}
-                    y1={gy}
-                    x2={MAP_WIDTH - MAP_PAD_X}
-                    y2={gy}
-                    stroke="#dce6ed"
-                    strokeWidth="1"
-                  />
-                </g>
-              );
-            })}
-            <rect
-              x={MAP_PAD_X}
-              y={MAP_PAD_Y}
-              width={MAP_WIDTH - MAP_PAD_X * 2}
-              height={MAP_HEIGHT - MAP_PAD_Y * 2}
-              fill="none"
-              stroke="#9db0bd"
-              strokeWidth="1"
-            />
-            <text x={MAP_PAD_X} y={16} fontSize="10" fill="#4c6070">
-              {formatLatLabel(bounds.maxLat)}
-            </text>
-            <text x={MAP_PAD_X} y={MAP_HEIGHT - 8} fontSize="10" fill="#4c6070">
-              {formatLatLabel(bounds.minLat)}
-            </text>
-            <text x={MAP_PAD_X + 64} y={MAP_HEIGHT - 8} fontSize="10" fill="#4c6070">
-              {formatLonLabel(bounds.minLon)}
-            </text>
-            <text
-              x={MAP_WIDTH - MAP_PAD_X}
-              y={MAP_HEIGHT - 8}
-              textAnchor="end"
-              fontSize="10"
-              fill="#4c6070"
+          <div className="relative w-full max-w-[760px]">
+            <svg
+              viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+              role="img"
+              aria-label="工作流案件空間位置分布圖"
+              className="block h-auto w-full rounded-[var(--radius-control)] border border-rule bg-[#f7fafc]"
             >
-              {formatLonLabel(bounds.maxLon)}
-            </text>
+              {/* 背景經緯網格線 */}
+              {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+                const gx = MAP_PAD_X + frac * (MAP_WIDTH - MAP_PAD_X * 2);
+                const gy = MAP_PAD_Y + frac * (MAP_HEIGHT - MAP_PAD_Y * 2);
+                return (
+                  <g key={frac}>
+                    <line
+                      x1={gx}
+                      y1={MAP_PAD_Y}
+                      x2={gx}
+                      y2={MAP_HEIGHT - MAP_PAD_Y}
+                      stroke="#dce6ed"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1={MAP_PAD_X}
+                      y1={gy}
+                      x2={MAP_WIDTH - MAP_PAD_X}
+                      y2={gy}
+                      stroke="#dce6ed"
+                      strokeWidth="1"
+                    />
+                  </g>
+                );
+              })}
+              <rect
+                x={MAP_PAD_X}
+                y={MAP_PAD_Y}
+                width={MAP_WIDTH - MAP_PAD_X * 2}
+                height={MAP_HEIGHT - MAP_PAD_Y * 2}
+                fill="none"
+                stroke="#9db0bd"
+                strokeWidth="1"
+              />
+              <text x={MAP_PAD_X} y={16} fontSize="10" fill="#4c6070">
+                {formatLatLabel(bounds.maxLat)}
+              </text>
+              <text x={MAP_PAD_X} y={MAP_HEIGHT - 8} fontSize="10" fill="#4c6070">
+                {formatLatLabel(bounds.minLat)}
+              </text>
+              <text x={MAP_PAD_X + 64} y={MAP_HEIGHT - 8} fontSize="10" fill="#4c6070">
+                {formatLonLabel(bounds.minLon)}
+              </text>
+              <text
+                x={MAP_WIDTH - MAP_PAD_X}
+                y={MAP_HEIGHT - 8}
+                textAnchor="end"
+                fontSize="10"
+                fill="#4c6070"
+              >
+                {formatLonLabel(bounds.maxLon)}
+              </text>
 
+              {plotted.map(({ item, lat, lon, x, y }) => {
+                const isSelected = item.case_id === selectedCaseId;
+                const isUrgent = item.sla_overdue || item.escalated;
+                return (
+                  <g key={item.case_id} aria-hidden="true">
+                    {isUrgent && (
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={isSelected ? 14 : 11}
+                        fill="none"
+                        stroke="#b3261e"
+                        strokeWidth="1.75"
+                        strokeDasharray="3 2"
+                      />
+                    )}
+                    {isSelected && (
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={10}
+                        fill="#0c5e8c"
+                        fillOpacity="0.2"
+                        stroke="#0c5e8c"
+                        strokeWidth="2"
+                      />
+                    )}
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={isSelected ? 6.5 : 5}
+                      fill={SEVERITY_PIN_COLORS[item.severity]}
+                      stroke="#ffffff"
+                      strokeWidth="1.5"
+                    />
+                    <title>
+                      {`${item.case_id} ${item.title} (${lat.toFixed(3)}, ${lon.toFixed(3)})`}
+                    </title>
+                  </g>
+                );
+              })}
+            </svg>
             {plotted.map(({ item, lat, lon, x, y }) => {
               const isSelected = item.case_id === selectedCaseId;
-              const isUrgent = item.sla_overdue || item.escalated;
               return (
-                <g
+                <button
                   key={item.case_id}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   data-map-pin={item.case_id}
                   aria-label={`選取案件 ${item.case_id}：${item.title}（${lat.toFixed(3)}, ${lon.toFixed(3)}）`}
                   aria-pressed={isSelected}
                   onClick={() => handleSelectCase(item.case_id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      handleSelectCase(item.case_id);
-                    }
+                  style={{
+                    left: `${(x / MAP_WIDTH) * 100}%`,
+                    top: `${(y / MAP_HEIGHT) * 100}%`,
                   }}
-                  className="cursor-pointer focus:outline-none"
-                >
-                  {isUrgent && (
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={isSelected ? 14 : 11}
-                      fill="none"
-                      stroke="#b3261e"
-                      strokeWidth="1.75"
-                      strokeDasharray="3 2"
-                    />
-                  )}
-                  {isSelected && (
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={10}
-                      fill="#0c5e8c"
-                      fillOpacity="0.2"
-                      stroke="#0c5e8c"
-                      strokeWidth="2"
-                    />
-                  )}
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={isSelected ? 6.5 : 5}
-                    fill={SEVERITY_PIN_COLORS[item.severity]}
-                    stroke="#ffffff"
-                    strokeWidth="1.5"
-                  />
-                  <title>
-                    {`${item.case_id} ${item.title} (${lat.toFixed(3)}, ${lon.toFixed(3)})`}
-                  </title>
-                </g>
+                  className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full border-0 bg-transparent p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0c5e8c]"
+                  title={`${item.case_id} ${item.title} (${lat.toFixed(3)}, ${lon.toFixed(3)})`}
+                />
               );
             })}
-          </svg>
+          </div>
         )}
       </section>
 

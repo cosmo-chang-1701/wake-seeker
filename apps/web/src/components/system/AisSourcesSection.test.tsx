@@ -192,7 +192,7 @@ describe("AisSourcesSection", () => {
     expect(within(section).getByText("合併模式")).toBeTruthy();
     expect(within(section).getByText("不可用")).toBeTruthy();
     const notice = within(section).getByText(liveStatus.unavailable_notice ?? "");
-    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.tagName).toBe("OUTPUT");
 
     for (const label of [
       "無 AIS 目標（dark_target）",
