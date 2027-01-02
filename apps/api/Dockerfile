@@ -22,6 +22,7 @@ COPY apps/api ./apps/api
 COPY apps/simulator ./apps/simulator
 COPY eval ./eval
 COPY data ./data
+COPY scripts ./scripts
 
 RUN useradd --system --no-create-home --uid 10001 app
 USER app

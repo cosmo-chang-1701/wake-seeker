@@ -5,8 +5,9 @@
 services:
   api:
     environment:
-      AIS_REGION: ${AIS_REGION:-gulf_of_finland}
+      AIS_REGION: ${AIS_REGION:-taiwan_strait}
       AIS_MERGE_MODE: ${AIS_MERGE_MODE:-false}
+      AIS_GRID_STEP_DEG: ${AIS_GRID_STEP_DEG:-10.0}
       DIGITRAFFIC_USER: ${DIGITRAFFIC_USER:-HarborSignalPlatform/1.0}
       OPEN_WATERS_USER_AGENT: ${OPEN_WATERS_USER_AGENT:-HarborSignalPlatform/1.0}
       BARENTSWATCH_CLIENT_ID: ${BARENTSWATCH_CLIENT_ID:-}

@@ -108,6 +108,7 @@ services:
       # 非模式 AIS 設定（模式本身已改由前端按鈕與 DB 持久化控制，預設為離線 synthetic）
       AIS_REGION: ${AIS_REGION:-taiwan_strait}
       AIS_MERGE_MODE: ${AIS_MERGE_MODE:-false}
+      AIS_GRID_STEP_DEG: ${AIS_GRID_STEP_DEG:-10.0}
       DIGITRAFFIC_USER: ${DIGITRAFFIC_USER:-HarborSignalPlatform/1.0}
       OPEN_WATERS_USER_AGENT: ${OPEN_WATERS_USER_AGENT:-HarborSignalPlatform/1.0}
       BARENTSWATCH_CLIENT_ID: ${BARENTSWATCH_CLIENT_ID:-}
