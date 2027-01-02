@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "generate:api": "node scripts/generate-api-types.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "test": "vitest run",
