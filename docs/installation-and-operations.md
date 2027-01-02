@@ -264,7 +264,7 @@ API 的互動式文件在 <http://127.0.0.1:8000/docs>（介面資源由外部 C
 
 ## 不使用 Docker 執行測試
 
-需要 [uv](https://docs.astral.sh/uv/)（Python 3.12）與 Node.js（`^20.19.0`、`^22.13.0` 或 `>=24`；容器與 CI 使用 24）。
+需要 [uv](https://docs.astral.sh/uv/)（Python 3.12）與 Node.js（`^22.22.2`、`^24.15.0` 或 `>=26.0.0`；容器與 CI 使用 24）。
 
 ```bash
 # 後端測試（未設定 TEST_DATABASE_URL 時，PostgreSQL 案例會略過）
