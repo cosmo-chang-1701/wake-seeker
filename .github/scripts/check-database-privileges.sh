@@ -64,8 +64,20 @@ import sys
 import psycopg
 
 from api.db import connect, database_url_from_env
+from api.db_roles import _PROTECTED_TABLES
 
-TABLES = ("raw_messages", "event_dispositions")
+# 各受保護資料表用於驗證 UPDATE 權限被拒的欄位，須與 _PROTECTED_TABLES 保持一致
+UPDATE_COLUMNS: dict[str, str] = {
+    "raw_messages": "payload",
+    "event_dispositions": "note",
+    "track_lineage_events": "reason",
+    "fusion_inference_records": "model_name",
+    "workflow_audit_log": "reason",
+    "ais_mode_audit_log": "reason",
+}
+if set(UPDATE_COLUMNS) != set(_PROTECTED_TABLES):
+    diff = sorted(set(UPDATE_COLUMNS) ^ set(_PROTECTED_TABLES))
+    sys.exit(f"UPDATE_COLUMNS 與 _PROTECTED_TABLES 不一致：{', '.join(diff)}")
 # 被拒絕的原因必須是權限不足；被 trigger 或外鍵擋下代表角色其實持有權限
 INSUFFICIENT_PRIVILEGE = "42501"
 
@@ -85,15 +97,14 @@ attributes = database.fetch_all(
 excessive = [name for name, enabled in attributes.items() if enabled]
 if excessive:
     sys.exit(f"執行期角色具有不應有的屬性或成員資格：{'、'.join(excessive)}")
-for table in TABLES:
+for table in _PROTECTED_TABLES:
     database.fetch_all(f"SELECT COUNT(*) AS total FROM {table}")
 
 statements = [
-    "UPDATE raw_messages SET payload = payload",
-    "UPDATE event_dispositions SET note = note",
-    *(f"DELETE FROM {table}" for table in TABLES),
-    *(f"TRUNCATE {table}" for table in TABLES),
-    *(f"ALTER TABLE {table} DISABLE TRIGGER ALL" for table in TABLES),
+    *(f"UPDATE {table} SET {UPDATE_COLUMNS[table]} = {UPDATE_COLUMNS[table]}" for table in _PROTECTED_TABLES),
+    *(f"DELETE FROM {table}" for table in _PROTECTED_TABLES),
+    *(f"TRUNCATE {table}" for table in _PROTECTED_TABLES),
+    *(f"ALTER TABLE {table} DISABLE TRIGGER ALL" for table in _PROTECTED_TABLES),
     "SET session_replication_role = 'replica'",
     f"SET ROLE {admin}",
     "CREATE TABLE privilege_probe (id INTEGER)",

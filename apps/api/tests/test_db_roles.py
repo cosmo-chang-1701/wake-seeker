@@ -6,11 +6,11 @@
 
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 from urllib.parse import quote, urlencode
 
 import psycopg
@@ -20,7 +20,12 @@ from psycopg.conninfo import conninfo_to_dict
 
 from api import db_setup
 from api.db import Database, apply_migrations, connect
-from api.db_roles import RUNTIME_PRIVILEGES, configure_runtime_role, ensure_test_database
+from api.db_roles import (
+    _PROTECTED_TABLES,
+    RUNTIME_PRIVILEGES,
+    configure_runtime_role,
+    ensure_test_database,
+)
 from api.dependencies import get_database
 from api.main import create_app
 from api.pipeline.config import PipelineConfig, load_pipeline_config
@@ -37,7 +42,15 @@ from api.tests.factories import (
 )
 
 CONFIG = load_pipeline_config()
-_PROTECTED = ("raw_messages", "event_dispositions")
+# 各受保護資料表用於驗證 UPDATE 權限被拒的欄位，須與 _PROTECTED_TABLES 保持一致
+_PROTECTED_UPDATE_COLUMNS: Final[Mapping[str, str]] = {
+    "raw_messages": "payload",
+    "event_dispositions": "note",
+    "track_lineage_events": "reason",
+    "fusion_inference_records": "model_name",
+    "workflow_audit_log": "reason",
+    "ais_mode_audit_log": "reason",
+}
 # 含網址與 SQL 的特殊字元，確認密碼不需要任何人工跳脫
 _PASSWORD = "first p@ss %?&#'\\"
 _CHANGED_PASSWORD = "second:/p@ss +="
@@ -116,9 +129,22 @@ def test_every_table_has_runtime_privileges(tmp_path: Path) -> None:
     assert set(RUNTIME_PRIVILEGES) == {row["name"] for row in rows}
 
 
-@pytest.mark.parametrize("table", _PROTECTED)
+@pytest.mark.parametrize("table", _PROTECTED_TABLES)
 def test_protected_tables_are_append_only(table: str) -> None:
     assert set(RUNTIME_PRIVILEGES[table]) == {"SELECT", "INSERT"}
+
+
+def test_protected_update_columns_match_schema(tmp_path: Path) -> None:
+    # 防止新增受保護資料表或欄位改名時，執行期權限測試漏測或因語法錯誤而誤報
+    assert set(_PROTECTED_UPDATE_COLUMNS) == set(_PROTECTED_TABLES)
+    database = connect(f"sqlite:///{tmp_path / 'protected_columns.db'}")
+    try:
+        apply_migrations(database)
+        for table, column in _PROTECTED_UPDATE_COLUMNS.items():
+            columns = {row["name"] for row in database.fetch_all(f"PRAGMA table_info({table})")}
+            assert column in columns, f"{table}.{column} 不存在於 migration 後的 schema"
+    finally:
+        database.close()
 
 
 def test_roles_require_postgresql(tmp_path: Path) -> None:
@@ -385,11 +411,14 @@ def test_runtime_role_runs_the_application_but_cannot_rewrite_history(
 
         before = _rows(sandbox.admin)
         statements = [
-            "UPDATE raw_messages SET payload = payload",
-            "UPDATE event_dispositions SET note = note",
-            *(f"DELETE FROM {table}" for table in _PROTECTED),
-            *(f"TRUNCATE {table}" for table in _PROTECTED),
-            *(f"ALTER TABLE {table} DISABLE TRIGGER ALL" for table in _PROTECTED),
+            *(
+                f"UPDATE {table} SET {_PROTECTED_UPDATE_COLUMNS[table]}"
+                f" = {_PROTECTED_UPDATE_COLUMNS[table]}"
+                for table in _PROTECTED_TABLES
+            ),
+            *(f"DELETE FROM {table}" for table in _PROTECTED_TABLES),
+            *(f"TRUNCATE {table}" for table in _PROTECTED_TABLES),
+            *(f"ALTER TABLE {table} DISABLE TRIGGER ALL" for table in _PROTECTED_TABLES),
             "SET session_replication_role = 'replica'",
             f'SET ROLE "{admin_name}"',
             "CREATE TABLE privilege_probe (id INTEGER)",
