@@ -23,7 +23,7 @@ from api.routes import (
     vessels,
 )
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 _API_MODULES = (
     ingest,
