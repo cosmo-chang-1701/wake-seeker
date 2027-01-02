@@ -8,8 +8,8 @@
 
 ### 安全與部署
 
-- 沒有帳號、登入與權限控管；示範角色只記錄在稽核紀錄中。開放到本機以外前請先閱讀[網路開放範圍](installation-and-operations.md#網路開放範圍)的警告。
-- 資料庫帳號分離只阻止改寫既有的原始資料與稽核紀錄，不阻止偽造的新增，且防不了知道管理密碼的人（見[資料庫帳號](installation-and-operations.md#資料庫帳號)）。
+- 系統仍沒有帳號與登入驗證；但 AIS 模式切換、M7 工作流與統一稽核遮罩已由 `X-Actor-Role` 標頭執行輕量 RBAC 檢查（缺漏、無效或越權回 403 `permission_denied`；統一稽核查詢省略標頭時 fail-closed 預設為最嚴格遮罩 `viewer`）。由於標頭由呼叫端自帶，並非真正的身分驗證，仍不可對外公開服務。事件處置的示範角色（`operator_role`）則獨立於此機制，只記錄在稽核紀錄中。開放到本機以外前請先閱讀[網路開放範圍](installation-and-operations.md#網路開放範圍)的警告。
+- 資料庫帳號分離只阻止改寫既有的 6 張受保護 append-only 資料表（`raw_messages`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`、`workflow_audit_log`、`ais_mode_audit_log`），不阻止偽造的新增，且防不了知道管理密碼的人（見[資料庫帳號](installation-and-operations.md#資料庫帳號)）。
 - 主機 CPU 超過約 150 個時，`web` 的 nginx 依 CPU 數啟動的 worker 行程與暫存檔仍可能逼近 512 MiB 記憶體上限（推估值，未實測；該上限同時涵蓋 `tmpfs` 上傳緩衝空間）。
 
 ### 管線與執行
@@ -39,7 +39,7 @@
 
 - 沒有指紋的偵測，距離門檻內有多艘船時只能依距離與時間判定，可能關聯到錯誤的船。
 - 指紋歷史以本次計算範圍內同指紋的其他所有偵測投票，包含時間較晚者。先前偵測的關聯、信心值與事件佐證因此會受之後的資料影響；這是對整批資料的事後分析，不能代表即時處理的表現。
-- 分類器是規則式基線（`rule-baseline`），沒有訓練模型；類別與機率僅供參考。`dark_target` 是否成立由規則決定，分類器只提供信心值。
+- M1–M4 管線分類器仍是規則式基線（`rule-baseline`），沒有訓練模型；類別與機率僅供參考。`dark_target` 是否成立由規則決定，分類器只提供信心值。另 M6 融合評估模組（`apps/api/fusion/models.py`、`POST /api/fusion/evaluate`）提供可訓練之 L2 邏輯迴歸基準 `logistic_baseline`，僅供合成資料無洩漏基準對照。
 - `station_degraded` 只依心跳回報的狀態判定。站台停止回報時，只有靜默前的異常心跳不足門檻筆數（含完全沒有異常心跳）才不會產生事件；已達門檻時仍會提出事件，但事件止於最後一筆異常心跳，不含之後的靜默時間。
 - 站台異常期間以單一批次的內容計算（含與其他批次重複、由其他批次持有的心跳）。內容不重疊的批次檔彼此不合併，任一批次內不足門檻筆數時該批次不提出事件。內容重疊的後到批次會讀到重疊部分，但先前批次的事件不更新，同一次中斷可能在每個批次各有一個事件。
 - 上述情況會讓內容重疊批次的評估報告低估 precision 或 recall：對帳檔只有一次中斷，評分卻可能計入兩個事件，多出者算誤報；若兩個事件各自的時間重疊都不足，還會算漏報。
@@ -59,7 +59,9 @@
 - 地圖只載入最新的 500 筆 RF 偵測與最新的 1000 筆事件。
 - 船舶依 MMSI 排序至多顯示 5000 艘，單一軌跡至多最新 5000 點，超出時畫面會註明。
 - 系統狀態頁的評估批次選單只載入最新的 200 個批次；更舊批次的評估以 `GET /api/evaluation/report?batch_id=<批次代號>` 查詢。
-- 資料管線頁的執行紀錄只列每個批次最新的 10 次執行，其餘以 `GET /api/pipeline/runs` 查詢。
+- 資料管線頁的執行紀錄只列每個批次最新的 10 次執行，其餘以 `GET /api/pipeline/runs` 查詢；隔離區資料檢視採分頁顯示，每頁 50 筆（`QuarantineSection.tsx`）。
+- 航跡本體頁（`#/tracks`）載入的航跡與關聯清單 API（`GET /api/ontology/tracks`、`GET /api/ontology/associations`）預設上限為 200 筆（單頁最高 1000 筆）；本體輻射源與資產清單 API（`GET /api/ontology/emitters`、`GET /api/ontology/assets`）同為預設 200 筆、單頁最高 1000 筆。單一航跡明細（`GET /api/ontology/tracks/{track_id}`）回傳該航跡之完整偵測、關聯事件、關聯建議與系譜紀錄（無筆數上限）；`GET /api/detections` 預設上限則為 500 筆（最高 5000 筆）。
+- 工作流與方案頁（`#/workflow`）的案件與稽核清單 API 預設上限為 100 筆（單頁最高 1000 筆）。
 - 態勢總覽的待處理事件至多列 10 筆，完整清單見事件清單頁。
 
 ## 持續整合
@@ -75,8 +77,8 @@
 - `pins`：執行 [check-pinned-versions.sh](../.github/scripts/check-pinned-versions.sh)，檢查映像 `@sha256` digest、action 40 碼 SHA 與版本註解、`postgres` 引用、`uv==` 版本與 Node／Python 版本在各處一致，工作上限 2 分鐘。
 - `images`：啟動完整系統後依序檢查，工作上限 17 分鐘；失敗時印出 Compose 日誌。
   1. `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件與 `serve` 成功紀錄出現，確認該批次對帳結果為 `matched`、評估報告在 PostgreSQL 上 `status == "available"` 且四類事件全部通過且 `untraceable_events == 0`，以及首頁含 `id="root"`，`demo-data` 以非零代碼結束時立即失敗（步驟上限 3 分鐘，含建置）。
-  2. [check-network-boundary.sh](../.github/scripts/check-network-boundary.sh)（上限 2 分鐘）：只有 `web` 發布埠且僅在 `127.0.0.1`、後端服務僅連 `internal: true` 網路、`web` 與 `db` 不共用網路且 `web` 無法解析 `db`、所有容器啟用 `read_only: true` 且設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`；`/healthz` 回 200、`/readyz`／`/docs`／缺少的靜態檔回 404、`bad_request`／`uri_too_long` 回統一 JSON；`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限、`web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`，並在處理請求時解析 `api`（含 `ndots:1`）。
-  3. [check-database-privileges.sh](../.github/scripts/check-database-privileges.sh)（上限 2 分鐘）：`api` 與 `demo-data` 未持有管理帳號的帳密，且從 `api` 容器實際嘗試改寫受保護資料表、停用 trigger、切換角色、建立資料表等操作，全部須以權限不足被拒絕。
+  2. [check-network-boundary.sh](../.github/scripts/check-network-boundary.sh)（上限 2 分鐘）：只有 `web` 發布埠且僅在 `127.0.0.1`、`api` 允許連上顯式定義的 `*_egress` 網路（供前端切至真實 AIS 模式時連線外部 API），其餘後端服務與網路維持 `internal: true`、`web` 與 `db` 不共用網路且 `web` 無法解析 `db`、所有容器啟用 `read_only: true` 且設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`；驗證 nginx 4 處代理 location（含 `/api/ws/events` WebSocket 代理之 HTTP/1.1 與 `Upgrade`／`Connection`／`Host` 標頭設定）、`/healthz` 回 200、`/readyz`／`/docs`／缺少的靜態檔回 404、`bad_request`／`uri_too_long` 回統一 JSON；`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限、`web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`，並在處理請求時解析 `api`（含 `ndots:1`）。
+  3. [check-database-privileges.sh](../.github/scripts/check-database-privileges.sh)（上限 2 分鐘）：`api` 與 `demo-data` 未持有管理帳號的帳密，且從 `api` 容器實際嘗試改寫全部 6 張受保護 append-only 資料表（`raw_messages`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`、`workflow_audit_log`、`ais_mode_audit_log`）、停用 trigger、切換角色、建立資料表等操作，全部須以權限不足（`SQLSTATE 42501`）被拒絕。
   4. 在容器內以執行期角色對測試資料庫執行 `test_db.py` 與 `test_api_dispositions.py`（上限 2 分鐘）。
   5. 在容器內產生種子 `7` 的合成資料並確認檔案存在，另執行 `python -m eval.run --seeds 505`（上限 3 分鐘）。
   6. `docker compose build`（上限 3 分鐘）。
