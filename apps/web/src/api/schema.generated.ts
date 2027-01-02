@@ -1401,7 +1401,7 @@ export interface ApiOperations {
     query: {
       limit?: number;
       offset?: number;
-      table_filter?: "all" | "workflow_audit_log" | "event_dispositions" | "track_lineage_events" | "fusion_inference_records";
+      table_filter?: "all" | "workflow_audit_log" | "event_dispositions" | "track_lineage_events" | "fusion_inference_records" | "ais_mode_audit_log";
     };
     body: never;
     response: ApiSchemas["UnifiedAuditListResponse"];

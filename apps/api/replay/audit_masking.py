@@ -17,6 +17,7 @@ AuditTableFilter = Literal[
     "event_dispositions",
     "track_lineage_events",
     "fusion_inference_records",
+    "ais_mode_audit_log",
 ]
 
 MASKED_NOTE_PLACEHOLDER: Final = "[已依權限遮罩]"
@@ -33,7 +34,7 @@ _ROLE_MASKING_LEVEL: Final[dict[RbacRole, MaskingLevel]] = {
 
 @dataclass(frozen=True)
 class UnifiedAuditEvent:
-    """跨四張不可變／稽核資料表整合並已套用 RBAC 遮罩之稽核列。"""
+    """跨五張不可變／稽核資料表整合並已套用 RBAC 遮罩之稽核列。"""
 
     audit_key: str
     table_name: str
@@ -219,6 +220,33 @@ def _load_fusion_inferences(database: Database) -> list[_RawAuditEntry]:
     return entries
 
 
+def _load_ais_mode_audit(database: Database) -> list[_RawAuditEntry]:
+    rows = database.fetch_all(
+        "SELECT audit_id, action, actor, actor_role, previous_mode, new_mode, reason, created_at "
+        "FROM ais_mode_audit_log"
+    )
+    entries: list[_RawAuditEntry] = []
+    for row in rows:
+        record_id = str(row["audit_id"])
+        transition = f"{row['previous_mode'] or 'none'}->{row['new_mode']}"
+        ts = str(row["created_at"])
+        entries.append(
+            _RawAuditEntry(
+                audit_key=f"ais_mode_audit_log:{record_id}",
+                table_name="ais_mode_audit_log",
+                record_id=record_id,
+                action=f"{row['action']}:{transition}",
+                actor=str(row["actor"]),
+                actor_role=str(row["actor_role"]),
+                note_or_reason=str(row["reason"]),
+                reference_id=transition,
+                timestamp=ts,
+                timestamp_ms=_ts_ms(ts),
+            )
+        )
+    return entries
+
+
 def query_unified_audit_events(
     database: Database,
     *,
@@ -227,7 +255,7 @@ def query_unified_audit_events(
     offset: int = 0,
     table_filter: AuditTableFilter = "all",
 ) -> tuple[tuple[UnifiedAuditEvent, ...], int]:
-    """整合四張稽核表並依時間倒序排列後，套用指定角色之欄位遮罩。"""
+    """整合五張稽核表並依時間倒序排列後，套用指定角色之欄位遮罩。"""
     raw_entries: list[_RawAuditEntry] = []
     if table_filter in ("all", "workflow_audit_log"):
         raw_entries.extend(_load_workflow_audit(database))
@@ -237,6 +265,8 @@ def query_unified_audit_events(
         raw_entries.extend(_load_track_lineage(database))
     if table_filter in ("all", "fusion_inference_records"):
         raw_entries.extend(_load_fusion_inferences(database))
+    if table_filter in ("all", "ais_mode_audit_log"):
+        raw_entries.extend(_load_ais_mode_audit(database))
 
     raw_entries.sort(key=lambda item: (item.timestamp_ms, item.audit_key), reverse=True)
     total = len(raw_entries)
