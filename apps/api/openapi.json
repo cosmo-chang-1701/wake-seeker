@@ -1,6 +1,173 @@
 {
   "components": {
     "schemas": {
+      "ActionPlanResponse": {
+        "properties": {
+          "action_type": {
+            "enum": [
+              "increase_sampling",
+              "dispatch_uav",
+              "notify_patrol_vessel",
+              "contact_port",
+              "continue_monitoring"
+            ],
+            "title": "Action Type",
+            "type": "string"
+          },
+          "approval_level": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Approval Level",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "coverage_gain": {
+            "title": "Coverage Gain",
+            "type": "number"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided Role"
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Reason"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/PlanFactorResponse"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "is_synthetic": {
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "proposed_at": {
+            "title": "Proposed At",
+            "type": "string"
+          },
+          "proposed_by": {
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "risk_score": {
+            "title": "Risk Score",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "synthetic_cost": {
+            "title": "Synthetic Cost",
+            "type": "number"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "time_to_effect_min": {
+            "title": "Time To Effect Min",
+            "type": "number"
+          },
+          "total_score": {
+            "title": "Total Score",
+            "type": "number"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/CoaWeightsResponse"
+          }
+        },
+        "required": [
+          "plan_id",
+          "case_id",
+          "action_type",
+          "label",
+          "time_to_effect_min",
+          "coverage_gain",
+          "synthetic_cost",
+          "risk_score",
+          "total_score",
+          "approval_level",
+          "status",
+          "weights",
+          "factors",
+          "is_synthetic",
+          "proposed_by",
+          "proposed_at",
+          "decided_by",
+          "decided_role",
+          "decided_at",
+          "decision_reason",
+          "task_id"
+        ],
+        "title": "ActionPlanResponse",
+        "type": "object"
+      },
       "AisAuditResponse": {
         "properties": {
           "items": {
@@ -319,6 +486,57 @@
           "position_at"
         ],
         "title": "AnalyzeRiskRequest",
+        "type": "object"
+      },
+      "ApprovePlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "reason"
+        ],
+        "title": "ApprovePlanRequest",
+        "type": "object"
+      },
+      "ApprovePlanResponse": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/ActionPlanResponse"
+          },
+          "task": {
+            "$ref": "#/components/schemas/WorkflowTaskResponse"
+          }
+        },
+        "required": [
+          "plan",
+          "task"
+        ],
+        "title": "ApprovePlanResponse",
         "type": "object"
       },
       "AssetResponse": {
@@ -841,6 +1059,69 @@
         "title": "BatchStage",
         "type": "object"
       },
+      "CoaWeightsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_weight": {
+            "default": 0.2,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Cost Weight",
+            "type": "number"
+          },
+          "coverage_weight": {
+            "default": 0.35,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Coverage Weight",
+            "type": "number"
+          },
+          "risk_weight": {
+            "default": 0.2,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Risk Weight",
+            "type": "number"
+          },
+          "speed_weight": {
+            "default": 0.25,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Speed Weight",
+            "type": "number"
+          }
+        },
+        "title": "CoaWeightsInput",
+        "type": "object"
+      },
+      "CoaWeightsResponse": {
+        "properties": {
+          "cost_weight": {
+            "title": "Cost Weight",
+            "type": "number"
+          },
+          "coverage_weight": {
+            "title": "Coverage Weight",
+            "type": "number"
+          },
+          "risk_weight": {
+            "title": "Risk Weight",
+            "type": "number"
+          },
+          "speed_weight": {
+            "title": "Speed Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "coverage_weight",
+          "speed_weight",
+          "cost_weight",
+          "risk_weight"
+        ],
+        "title": "CoaWeightsResponse",
+        "type": "object"
+      },
       "CoastingAssessmentResponse": {
         "properties": {
           "coasting_threshold_s": {
@@ -1323,6 +1604,156 @@
           "candidate_sources"
         ],
         "title": "CoverageCellItem",
+        "type": "object"
+      },
+      "CreateWorkflowCaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "position_at": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position At"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "sla_due_at": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Due At"
+          },
+          "source": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "required": [
+          "title",
+          "severity",
+          "source",
+          "actor"
+        ],
+        "title": "CreateWorkflowCaseRequest",
         "type": "object"
       },
       "DarkTargetDetails": {
@@ -1972,6 +2403,62 @@
           "message"
         ],
         "title": "ErrorDetail",
+        "type": "object"
+      },
+      "EscalateSlaRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          },
+          "reason": {
+            "default": "高嚴重度案件超過 SLA 時限，執行升級通知",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "EscalateSlaRequest",
+        "type": "object"
+      },
+      "EscalateSlaResponse": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowCaseResponse"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "escalated_count": {
+            "title": "Escalated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "escalated_count",
+          "cases"
+        ],
+        "title": "EscalateSlaResponse",
         "type": "object"
       },
       "EvaluateRequest": {
@@ -3438,6 +3925,48 @@
         "title": "ItemList[Vessel]",
         "type": "object"
       },
+      "ItemList_WorkflowAuditEntryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowAuditEntryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[WorkflowAuditEntryResponse]",
+        "type": "object"
+      },
+      "ItemList_WorkflowCaseResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowCaseResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[WorkflowCaseResponse]",
+        "type": "object"
+      },
       "LabelCounts": {
         "properties": {
           "known_vessel": {
@@ -4153,6 +4682,44 @@
         "title": "PipelineRunResponse",
         "type": "object"
       },
+      "PlanFactorResponse": {
+        "properties": {
+          "contribution": {
+            "title": "Contribution",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "normalized_value": {
+            "title": "Normalized Value",
+            "type": "number"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "raw_value": {
+            "title": "Raw Value",
+            "type": "number"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "raw_value",
+          "normalized_value",
+          "weight",
+          "contribution",
+          "note"
+        ],
+        "title": "PlanFactorResponse",
+        "type": "object"
+      },
       "PredictTrackRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4644,6 +5211,85 @@
         "title": "QuarantineReason",
         "type": "object"
       },
+      "RbacMatrixResponse": {
+        "properties": {
+          "all_permissions": {
+            "items": {
+              "enum": [
+                "workflow:read",
+                "workflow:triage",
+                "workflow:assign",
+                "workflow:monitor",
+                "workflow:resolve",
+                "workflow:dismiss",
+                "workflow:escalate",
+                "coa:propose",
+                "coa:approve_low",
+                "coa:approve_medium",
+                "coa:approve_high",
+                "task:execute",
+                "audit:read"
+              ],
+              "type": "string"
+            },
+            "title": "All Permissions",
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RolePermissionsResponse"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles",
+          "all_permissions"
+        ],
+        "title": "RbacMatrixResponse",
+        "type": "object"
+      },
+      "RecommendPlansRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/CoaWeightsInput"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "RecommendPlansRequest",
+        "type": "object"
+      },
+      "RecommendPlansResponse": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ActionPlanResponse"
+            },
+            "title": "Plans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_id",
+          "plans"
+        ],
+        "title": "RecommendPlansResponse",
+        "type": "object"
+      },
       "Reconciliation": {
         "properties": {
           "events": {
@@ -4974,6 +5620,29 @@
         "title": "RegionItem",
         "type": "object"
       },
+      "RejectPlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "reason"
+        ],
+        "title": "RejectPlanRequest",
+        "type": "object"
+      },
       "RiskAssessmentResponse": {
         "properties": {
           "age_s": {
@@ -5129,6 +5798,48 @@
           "feature_record_id"
         ],
         "title": "RiskAssessmentResponse",
+        "type": "object"
+      },
+      "RolePermissionsResponse": {
+        "properties": {
+          "permissions": {
+            "items": {
+              "enum": [
+                "workflow:read",
+                "workflow:triage",
+                "workflow:assign",
+                "workflow:monitor",
+                "workflow:resolve",
+                "workflow:dismiss",
+                "workflow:escalate",
+                "coa:propose",
+                "coa:approve_low",
+                "coa:approve_medium",
+                "coa:approve_high",
+                "task:execute",
+                "audit:read"
+              ],
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "operator",
+              "approver",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "permissions"
+        ],
+        "title": "RolePermissionsResponse",
         "type": "object"
       },
       "RunRecord": {
@@ -5730,6 +6441,100 @@
           "failure_reasons"
         ],
         "title": "SwitchAuditItem",
+        "type": "object"
+      },
+      "TaskApprovalRecordResponse": {
+        "properties": {
+          "action_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Type"
+          },
+          "approval_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Level"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided Role"
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Reason"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          }
+        },
+        "title": "TaskApprovalRecordResponse",
         "type": "object"
       },
       "TimelineEntryDetailsResponse": {
@@ -6596,6 +7401,90 @@
         "title": "TrackTimelineResponse",
         "type": "object"
       },
+      "TransitionCaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "dismissal_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "false_alarm",
+                  "known_traffic",
+                  "sensor_artifact",
+                  "duplicate_event",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissal Reason Code"
+          },
+          "expected_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "triaged",
+                  "assigned",
+                  "monitoring",
+                  "resolved",
+                  "dismissed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Status"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_status": {
+            "enum": [
+              "triaged",
+              "assigned",
+              "monitoring",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Target Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_status",
+          "actor",
+          "reason"
+        ],
+        "title": "TransitionCaseRequest",
+        "type": "object"
+      },
       "TrendBucket": {
         "properties": {
           "bucket_start": {
@@ -6658,6 +7547,53 @@
           "bearing_deg"
         ],
         "title": "UncertaintyEllipseResponse",
+        "type": "object"
+      },
+      "UpdateTaskExecutionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "result_summary": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Result Summary",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "approved",
+              "in_progress",
+              "completed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "actor",
+          "result_summary"
+        ],
+        "title": "UpdateTaskExecutionRequest",
         "type": "object"
       },
       "VersionedItemList_CorrelationEvidence_": {
@@ -6789,6 +7725,598 @@
           "total"
         ],
         "title": "VesselTrack",
+        "type": "object"
+      },
+      "WorkflowAuditDetailsResponse": {
+        "description": "具名工作流稽核細節模型，確保 OpenAPI 零 additionalProperties: true。",
+        "properties": {
+          "action_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Type"
+          },
+          "approval_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Level"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "dismissal_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissal Reason Code"
+          },
+          "execution_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Status"
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation"
+          },
+          "raw_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Role"
+          },
+          "required_permission": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Permission"
+          },
+          "result_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Summary"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "sla_due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Due At"
+          },
+          "total_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Score"
+          }
+        },
+        "title": "WorkflowAuditDetailsResponse",
+        "type": "object"
+      },
+      "WorkflowAuditEntryResponse": {
+        "properties": {
+          "action": {
+            "enum": [
+              "case_created",
+              "status_transition",
+              "sla_escalated",
+              "plan_proposed",
+              "plan_approved",
+              "plan_rejected",
+              "task_execution_updated",
+              "permission_denied"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "actor_role": {
+            "title": "Actor Role",
+            "type": "string"
+          },
+          "audit_id": {
+            "title": "Audit Id",
+            "type": "string"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/WorkflowAuditDetailsResponse"
+          },
+          "new_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Status"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "previous_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Status"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "audit_id",
+          "case_id",
+          "plan_id",
+          "task_id",
+          "action",
+          "actor",
+          "actor_role",
+          "previous_status",
+          "new_status",
+          "reason",
+          "details",
+          "created_at"
+        ],
+        "title": "WorkflowAuditEntryResponse",
+        "type": "object"
+      },
+      "WorkflowCaseDetailResponse": {
+        "properties": {
+          "audit": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowAuditEntryResponse"
+            },
+            "title": "Audit",
+            "type": "array"
+          },
+          "case": {
+            "$ref": "#/components/schemas/WorkflowCaseResponse"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ActionPlanResponse"
+            },
+            "title": "Plans",
+            "type": "array"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTaskResponse"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case",
+          "plans",
+          "tasks",
+          "audit"
+        ],
+        "title": "WorkflowCaseDetailResponse",
+        "type": "object"
+      },
+      "WorkflowCaseResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "dismissal_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "false_alarm",
+                  "known_traffic",
+                  "sensor_artifact",
+                  "duplicate_event",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissal Reason Code"
+          },
+          "escalated": {
+            "title": "Escalated",
+            "type": "boolean"
+          },
+          "escalated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalated At"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "position_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position At"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "sla_due_at": {
+            "title": "Sla Due At",
+            "type": "string"
+          },
+          "sla_due_at_ms": {
+            "title": "Sla Due At Ms",
+            "type": "integer"
+          },
+          "sla_overdue": {
+            "title": "Sla Overdue",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "triaged",
+              "assigned",
+              "monitoring",
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "event_id",
+          "track_id",
+          "title",
+          "severity",
+          "status",
+          "assignee",
+          "dismissal_reason_code",
+          "lat",
+          "lon",
+          "source",
+          "station",
+          "position_at",
+          "age_s",
+          "sla_due_at",
+          "sla_due_at_ms",
+          "sla_overdue",
+          "escalated",
+          "escalated_at",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WorkflowCaseResponse",
+        "type": "object"
+      },
+      "WorkflowTaskResponse": {
+        "properties": {
+          "approval_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskApprovalRecordResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "approved",
+              "in_progress",
+              "completed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "event_id",
+          "asset_id",
+          "assignee",
+          "status",
+          "approval_record",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "reason",
+          "schema_version"
+        ],
+        "title": "WorkflowTaskResponse",
         "type": "object"
       }
     }
@@ -12203,6 +13731,1856 @@
           }
         },
         "summary": "Get Vessel Track"
+      }
+    },
+    "/api/workflow/audit": {
+      "get": {
+        "operationId": "list_workflow_audit_api_workflow_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^cas-[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Case Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "case_created",
+                    "status_transition",
+                    "sla_escalated",
+                    "plan_proposed",
+                    "plan_approved",
+                    "plan_rejected",
+                    "task_execution_updated",
+                    "permission_denied"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_WorkflowAuditEntryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Workflow Audit"
+      }
+    },
+    "/api/workflow/cases": {
+      "get": {
+        "operationId": "list_workflow_cases_api_workflow_cases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "triaged",
+                    "assigned",
+                    "monitoring",
+                    "resolved",
+                    "dismissed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "escalated_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Escalated Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_WorkflowCaseResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Workflow Cases"
+      },
+      "post": {
+        "operationId": "create_workflow_case_api_workflow_cases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkflowCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "event_not_found": {
+                    "summary": "找不到指定的事件",
+                    "value": {
+                      "error": {
+                        "code": "event_not_found",
+                        "message": "找不到指定的事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的事件"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Create Workflow Case"
+      }
+    },
+    "/api/workflow/cases/escalate-sla": {
+      "post": {
+        "operationId": "escalate_sla_overdue_api_workflow_cases_escalate_sla_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EscalateSlaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscalateSlaResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Escalate Sla Overdue"
+      }
+    },
+    "/api/workflow/cases/{case_id}": {
+      "get": {
+        "operationId": "get_workflow_case_api_workflow_cases__case_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "pattern": "^cas-[0-9a-f]{16}$",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowCaseDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_not_found": {
+                    "summary": "找不到指定的工作流案件、計畫或任務",
+                    "value": {
+                      "error": {
+                        "code": "workflow_not_found",
+                        "message": "找不到指定的工作流案件、計畫或任務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的工作流案件、計畫或任務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Workflow Case"
+      }
+    },
+    "/api/workflow/cases/{case_id}/plans/recommend": {
+      "post": {
+        "operationId": "recommend_case_plans_api_workflow_cases__case_id__plans_recommend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "pattern": "^cas-[0-9a-f]{16}$",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendPlansRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendPlansResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_not_found": {
+                    "summary": "找不到指定的工作流案件、計畫或任務",
+                    "value": {
+                      "error": {
+                        "code": "workflow_not_found",
+                        "message": "找不到指定的工作流案件、計畫或任務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的工作流案件、計畫或任務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Recommend Case Plans"
+      }
+    },
+    "/api/workflow/cases/{case_id}/transition": {
+      "post": {
+        "operationId": "transition_workflow_case_api_workflow_cases__case_id__transition_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "pattern": "^cas-[0-9a-f]{16}$",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_not_found": {
+                    "summary": "找不到指定的工作流案件、計畫或任務",
+                    "value": {
+                      "error": {
+                        "code": "workflow_not_found",
+                        "message": "找不到指定的工作流案件、計畫或任務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的工作流案件、計畫或任務"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_workflow_transition": {
+                    "summary": "不允許的工作流狀態轉移",
+                    "value": {
+                      "error": {
+                        "code": "invalid_workflow_transition",
+                        "message": "不允許的工作流狀態轉移"
+                      }
+                    }
+                  },
+                  "workflow_conflict": {
+                    "summary": "工作流狀態或決策已被更新，請重新整理後再試",
+                    "value": {
+                      "error": {
+                        "code": "workflow_conflict",
+                        "message": "工作流狀態或決策已被更新，請重新整理後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "工作流狀態或決策已被更新，請重新整理後再試；不允許的工作流狀態轉移"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Transition Workflow Case"
+      }
+    },
+    "/api/workflow/plans/{plan_id}/approve": {
+      "post": {
+        "operationId": "approve_action_plan_api_workflow_plans__plan_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "pattern": "^pln-[0-9a-f]{16}$",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovePlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_not_found": {
+                    "summary": "找不到指定的工作流案件、計畫或任務",
+                    "value": {
+                      "error": {
+                        "code": "workflow_not_found",
+                        "message": "找不到指定的工作流案件、計畫或任務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的工作流案件、計畫或任務"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_conflict": {
+                    "summary": "工作流狀態或決策已被更新，請重新整理後再試",
+                    "value": {
+                      "error": {
+                        "code": "workflow_conflict",
+                        "message": "工作流狀態或決策已被更新，請重新整理後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "工作流狀態或決策已被更新，請重新整理後再試"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Approve Action Plan"
+      }
+    },
+    "/api/workflow/plans/{plan_id}/reject": {
+      "post": {
+        "operationId": "reject_action_plan_api_workflow_plans__plan_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "pattern": "^pln-[0-9a-f]{16}$",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_not_found": {
+                    "summary": "找不到指定的工作流案件、計畫或任務",
+                    "value": {
+                      "error": {
+                        "code": "workflow_not_found",
+                        "message": "找不到指定的工作流案件、計畫或任務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的工作流案件、計畫或任務"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_conflict": {
+                    "summary": "工作流狀態或決策已被更新，請重新整理後再試",
+                    "value": {
+                      "error": {
+                        "code": "workflow_conflict",
+                        "message": "工作流狀態或決策已被更新，請重新整理後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "工作流狀態或決策已被更新，請重新整理後再試"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Reject Action Plan"
+      }
+    },
+    "/api/workflow/rbac/matrix": {
+      "get": {
+        "operationId": "get_rbac_matrix_api_workflow_rbac_matrix_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RbacMatrixResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Get Rbac Matrix"
+      }
+    },
+    "/api/workflow/tasks/{task_id}/execution": {
+      "post": {
+        "operationId": "update_workflow_task_execution_api_workflow_tasks__task_id__execution_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "pattern": "^tsk-[0-9a-f]{16}$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaskExecutionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowTaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "workflow_not_found": {
+                    "summary": "找不到指定的工作流案件、計畫或任務",
+                    "value": {
+                      "error": {
+                        "code": "workflow_not_found",
+                        "message": "找不到指定的工作流案件、計畫或任務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的工作流案件、計畫或任務"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_workflow_transition": {
+                    "summary": "不允許的工作流狀態轉移",
+                    "value": {
+                      "error": {
+                        "code": "invalid_workflow_transition",
+                        "message": "不允許的工作流狀態轉移"
+                      }
+                    }
+                  },
+                  "workflow_conflict": {
+                    "summary": "工作流狀態或決策已被更新，請重新整理後再試",
+                    "value": {
+                      "error": {
+                        "code": "workflow_conflict",
+                        "message": "工作流狀態或決策已被更新，請重新整理後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "工作流狀態或決策已被更新，請重新整理後再試；不允許的工作流狀態轉移"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Update Workflow Task Execution"
       }
     },
     "/healthz": {

@@ -13,6 +13,7 @@
 | C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
 | C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
 | C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | Stage 1 實作完成（待 Gate 確認） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK） |
+| C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | Stage 1 實作完成（待 Gate 確認） | 雙重方言 migration（`0014` + `0015` append-only）、4 角色 RBAC 與獨立提交 `permission_denied` 稽核、硬核准規則、CAS 併發防護、10 路徑／11 端點 `/api/workflow/*` 嚴格 OpenAPI（Docker `--network none` `35 passed, 26 skipped`、`generateApiTypes` OK） |
 
 ## C0 既有基線驗證結果
 
@@ -196,6 +197,26 @@
   - `pytest apps/api/tests/test_fusion_ml.py apps/api/tests/test_db_roles.py apps/api/tests/test_openapi.py -v -s`：`35 passed, 21 skipped in 5.02s`（exit 0；skipped 為需 PostgreSQL 之測試案例）。
   - `node:24.24.0-alpine3.25` `generateApiTypes(openapi.json)`：`generateApiTypes OK, chars=36221, lines=1308`（exit 0）。
 
+## C7 Stage 1（M7 Backend）實作摘要
+
+- **雙重方言 Migration 與不可變稽核表**：
+  - `apps/api/migrations/0014_workflow_coa.sql`：新增 `workflow_cases`、`action_plans`、`workflow_audit_log` 三表與查詢索引（SQLite + PostgreSQL 共用），維持既有 M1–M4 `events.status` 與 C5 `tasks` 欄位完全相容。
+  - `apps/api/migrations/0015_workflow_audit_append_only.{postgresql,sqlite}.sql`：為 `workflow_audit_log` 設立不可變 trigger（阻擋 UPDATE／DELETE，PostgreSQL 另阻擋 TRUNCATE）。
+  - `apps/api/db_roles.py`：將 `workflow_audit_log` 註冊為 `_APPEND` 並納入 `_PROTECTED_TABLES`，`workflow_cases` 與 `action_plans` 註冊為 `_UPSERT`。
+- **輕量 RBAC、狀態機與民用行動方案核心（`apps/api/workflow/`）**：
+  - `rbac.py`：實作 `viewer`／`operator`／`approver`／`admin` 四角色權限矩陣與 `X-Actor-Role` 嚴格解析（缺漏或非法回傳 `403 permission_denied`）；落實職責分離（`operator` 僅可核准 `low` 等級並執行任務，`approver` 可核准 `low`／`medium`／`high` 並執行 SLA 升級，但不直接回填任務執行結果）。
+  - `state_machine.py`：實作 `new → triaged → assigned → monitoring → resolved / dismissed` 狀態機（`dismissed` 強制提供合法 `dismissal_reason_code` 且與 `resolved` 皆為終態）、`DEFAULT_SLA_MINUTES`（`high=15`、`medium=60`、`low=240`）與 `is_sla_overdue`。
+  - `coa.py`：實作 5 種純民用海事行動方案（`increase_sampling`、`dispatch_uav`、`notify_patrol_vessel`、`contact_port`、`continue_monitoring`），提供可調整並自動正規化的 `CoaWeights`、時間效益／覆蓋增益／合成成本／風險因子明細與依嚴重度調整的 `approval_level`；零武器／交戰／軍事詞彙。
+  - `repository.py` & `service.py`：全參數化 `?` 查詢、CAS `rowcount == 1` 防護（狀態轉移、SLA 升級、方案核准／駁回與任務執行更新）；**硬核准規則**：未授權核准於獨立已提交交易寫入 `permission_denied` 稽核紀錄並回傳 HTTP `403`，且絕不建立 `tasks` 資料列；僅在授權核准時原子建立 C5 `tasks` 資料列並綁定 `action_plans.task_id`（若 CAS 失敗則整筆回滾不留孤兒任務）；任務執行結果回填至不可變 `workflow_audit_log` 時間軸。
+- **嚴格 REST API、錯誤目錄與 OpenAPI 契約**：
+  - `apps/api/errors.py`：於 `ERROR_CATALOG` 新增 `permission_denied`（403）、`workflow_not_found`（404）、`workflow_conflict`（409）、`invalid_workflow_transition`（409）。
+  - `apps/api/schemas/workflow.py` & `apps/api/routes/workflow.py`：暴露 10 條路徑／11 個操作（`/api/workflow/rbac/matrix`、`/cases`、`/cases/escalate-sla`、`/cases/{case_id}`、`/cases/{case_id}/transition`、`/cases/{case_id}/plans/recommend`、`/plans/{plan_id}/approve`、`/plans/{plan_id}/reject`、`/tasks/{task_id}/execution`、`/audit`），改自 FastAPI `Request` 讀取 `X-Actor-Role` 以避免 OpenAPI 產生 `in: "header"` 參數，全程零 `additionalProperties: true` 且未使用 `exclusiveMinimum`/`exclusiveMaximum`。
+  - 註冊於 `apps/api/main.py`、更新 `apps/api/tests/test_openapi.py` 並於 Docker 內重新匯出 `apps/api/openapi.json`。
+- **驗證結果（Docker `--network none`）**：
+  - `pytest apps/api/tests/test_workflow_coa.py apps/api/tests/test_db_roles.py apps/api/tests/test_openapi.py -v`：`35 passed, 26 skipped in 6.59s`（exit 0；skipped 為需 PostgreSQL 之測試案例）。
+  - `node:24.24.0-alpine3.25` `generateApiTypes(openapi.json)`：`generateApiTypes OK, chars=44993, lines=1573`（exit 0）。
+  - 安全與民用詞彙掃描（本機路徑／機密／敏感詞）：`security_and_civilian_scan_hits=0`。
+
 ## 待辦與後續邊界
 
-- 另行檢查 C6 Stage 1 Gate 與 Stage 2 前端串接工作。
+- 另行檢查 C6／C7 Stage 1 Gate 與對應 Stage 2 前端串接工作。

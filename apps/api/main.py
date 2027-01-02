@@ -24,6 +24,7 @@ from api.routes import (
     quarantine,
     stations,
     vessels,
+    workflow,
 )
 
 APP_VERSION = "1.0.1"
@@ -43,6 +44,7 @@ _API_MODULES = (
     ais_sources,
     ontology,
     fusion,
+    workflow,
 )
 
 
