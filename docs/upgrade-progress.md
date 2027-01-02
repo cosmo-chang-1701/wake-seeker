@@ -8,13 +8,13 @@
 | --- | --- | --- | --- |
 | C0 | 既有系統唯讀基線盤點 | 完成 | 已於 Docker 容器完成後端與評估基線驗證 |
 | C1 | AIS 資料來源介面、`SyntheticAdapter`、時效與冷凍快照閘門（A-1） | 完成 | 通過 Gate 與 Reviewer 三項微調修訂 |
-| C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 待 Gate 確認；已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
-| C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
-| C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
-| C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
-| C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | Stage 1 實作完成（待 Gate 確認） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK） |
-| C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0014` + `0015` append-only、Round-2 `67 passed` SQLite+Postgres／`38 passed, 29 skipped` 離線）；Stage 2 嚴格 OpenAPI 型別同步（含 C6 5 端點 + C7 11 端點）、RBAC 切換器、三視圖同步連動 `WorkflowWorkbenchSection`、`WorkflowPage`（`#/workflow`）與測試通過 |
-| C8 | M8 情境重播、分層評估、A/B 比較、WebSocket、RBAC 遮罩、備份腳本與文件收斂 | Stage 1 + Stage 2 實作完成（C0–C8 全部完成） | Stage 1 後端（Docker `--network none` `70 passed, 45 skipped`、`mypy --strict` 0 errors）；Stage 2 契約同步、`wsClient.ts` + 測試、SVG 座標半球標籤修正、`README.md` 民用定位與已知限制（Docker `--network none` `generate-api-types --check` OK、`tsc --noEmit` OK、Vitest **`24 passed (524 tests)`**、全庫安全掃描 `TOTAL_SCAN_HITS=0`） |
+| C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
+| C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 完成 | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過 |
+| C4 | 管線整合與介面串接 | 完成（後續變更見文末） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過）；原 `AIS_MODE`／4 唯讀端點／`docker-compose.live.yml` 分離設定已由文末「後續變更」取代 |
+| C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | 完成（導覽頁後續擴充） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過（導覽頁後續於 C7 Stage 2 擴充為 7 頁） |
+| C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | 完成（專屬頁面為後續可選） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK）；API 契約已於 C7 Stage 2 同步前端，專屬視覺化頁面列為後續可選 |
+| C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | 完成 | Stage 1 後端（雙重方言 migration、`0014` + `0015` append-only、Round-2 `67 passed` SQLite+Postgres／`38 passed, 29 skipped` 離線）；Stage 2 嚴格 OpenAPI 型別同步（含 C6 5 端點 + C7 11 端點）、RBAC 切換器、三視圖同步連動 `WorkflowWorkbenchSection`、`WorkflowPage`（`#/workflow`）與測試通過 |
+| C8 | M8 情境重播、分層評估、A/B 比較、WebSocket、RBAC 遮罩、備份腳本與文件收斂 | 完成（C0–C8 全部完成；部分紀錄由後續變更更新） | Stage 1 後端（Docker `--network none` `70 passed, 45 skipped`、`mypy --strict` 0 errors）；Stage 2 契約同步、`wsClient.ts` + 測試、SVG 座標半球標籤修正、`README.md` 民用定位與已知限制（Docker `--network none` `generate-api-types --check` OK、`tsc --noEmit` OK、Vitest **`24 passed (524 tests)`**，後續變更後為 `528 tests`；全庫安全掃描 `TOTAL_SCAN_HITS=0`） |
 
 ## C0 既有基線驗證結果
 
@@ -113,10 +113,10 @@
 - **跨國際換日線重複拆分修正**：於 `OpenWatersAdapter` 與 `BarentsWatchAdapter` 宣告 `handles_antimeridian = True`（並為 `BarentsWatchAdapter.from_env` 支援可選 `env` 參數），`AisSourceRouter._fetch_adapter_batch` 改為直接呼叫 `adapter.fetch(...)` 一次，消除 `OpenWatersAdapter` 60 秒節流防護自我觸發 `429` 問題。
 - **多來源合併去重（`apps/api/ais_sources/merge.py`）**：實作 `merge_batches(batches, registry)`，依 `(mmsi, position_at)` 去重，平手依 `received_at` 較新 > `COVERAGE_PRIORITY[coverage_type]` > `(source, station)` 穩定決勝；聯集 `truncated`、依 `http_status_severity` 取最嚴重狀態碼、取最大 `retry_after_sec` 並保留所有來源歸屬聲明。
 - **管線橋接（`apps/api/ais_sources/bridge.py`）**：實作 `BridgeResult` 與 `ais_batch_to_raw_batch`，嚴格維持 `raw_messages.source = "ais"` 列舉契約，保留 `ais_source`／`station`／`position_at`／`age_s`／`staleness_level`／`vessel_name` 來源欄位；缺失 `sog`/`cog` 保留 `None`（由 `dedupe_validate` 誠實隔離為 `missing_value`）；冷凍快照整批阻擋並標記 `frozen_snapshot=True`。
-- **執行期設定與嚴格開關（`apps/api/ais_sources/runtime.py`）**：支援 `AIS_MODE`（預設 `synthetic`）、`AIS_REGION`（預設 `taiwan_strait`）、`AIS_MERGE_MODE`（預設 `false`）、`DIGITRAFFIC_USER`、`OPEN_WATERS_USER_AGENT`、`AIS_GRID_STEP_DEG`，嚴格驗證無效輸入；提供 `build_runtime_router`、`build_runtime_context`、`build_status_snapshot`、`build_coverage_cells` 與 `get_runtime_context`。
-- **唯讀 API 與 OpenAPI**：新增 `apps/api/schemas/ais_sources.py` 與 `apps/api/routes/ais_sources.py`，暴露 `/api/ais-sources/status`、`/api/ais-sources/coverage`、`/api/ais-sources/regions`、`/api/ais-sources/audit`（啟動與 GET 皆零外部網路呼叫），註冊於 `apps/api/main.py`、同步 `apps/api/tests/test_openapi.py` 並重新產生 `apps/api/openapi.json`。
+- **執行期設定與嚴格開關（`apps/api/ais_sources/runtime.py`）**：支援 `AIS_MODE`（預設 `synthetic`）、`AIS_REGION`（預設 `taiwan_strait`）、`AIS_MERGE_MODE`（預設 `false`）、`DIGITRAFFIC_USER`、`OPEN_WATERS_USER_AGENT`、`AIS_GRID_STEP_DEG`，嚴格驗證無效輸入；提供 `build_runtime_router`、`build_runtime_context`、`build_status_snapshot`、`build_coverage_cells` 與 `get_runtime_context`。（**註**：`AIS_MODE` 環境變數已移除，改由前端即時切換按鈕與資料庫持久化控制，見文末「後續變更」章節。）
+- **唯讀 API 與 OpenAPI**：新增 `apps/api/schemas/ais_sources.py` 與 `apps/api/routes/ais_sources.py`，暴露 `/api/ais-sources/status`、`/api/ais-sources/coverage`、`/api/ais-sources/regions`、`/api/ais-sources/audit`（啟動與 GET 皆零外部網路呼叫），註冊於 `apps/api/main.py`、同步 `apps/api/tests/test_openapi.py` 並重新產生 `apps/api/openapi.json`。（**註**：原 4 個唯讀端點紀錄已由後續變更擴充，另新增 `POST /api/ais-sources/mode`，見文末「後續變更」章節。）
 - **品質報告優雅降級（`apps/api/pipeline/quality.py`、`apps/api/schemas/quality.py`）**：向後相容新增 `data_mode`、`rf_available`、`unavailable_event_types`、`stale_count`、`expired_count`（並依 `data_mode` 動態設定 `synthetic`）；真實 AIS-only 批次不反向匯入 `simulator`，也不偽造 RF 資料。
-- **離線預設與選用連線覆寫**：維持 `docker-compose.yml` 完全離線不變，新增不含未釘選 `image:` 的 `docker-compose.live.yml`（提供 `egress` 網路與 AIS 環境變數），並於 `.env.example` 補充佔位設定與升級路徑說明。
+- **離線預設與選用連線覆寫**：維持 `docker-compose.yml` 完全離線不變，新增不含未釘選 `image:` 的 `docker-compose.live.yml`（提供 `egress` 網路與 AIS 環境變數），並於 `.env.example` 補充佔位設定與升級路徑說明。（**註**：`docker-compose.yml` 離線預設與 `docker-compose.live.yml` `egress` 設定已由後續變更取代——`egress` 網路與選用非模式 AIS 設定已併入預設 `docker-compose.yml`，`docker-compose.live.yml` 僅作向後相容保留，見文末「後續變更」章節。）
 - **A 階段總驗收與驗證結果（`apps/api/tests/test_ais_pipeline_integration.py`）**：
   - **Docker `--network none` pytest（DoD 全組 8 檔）**：`104 passed, 44 skipped in 14.23s`（skipped 為需 PostgreSQL 之測試案例）。
   - **`bash .github/scripts/check-pinned-versions.sh`**：`版本固定檢查通過`。
@@ -158,6 +158,23 @@
   - 前端 `generate-api-types.mjs --check`：`exit 0`；`tsc --noEmit`：`exit 0`；`vitest run`（3 檔：`AisSourcesSection.test.tsx` 5、`SystemPage.test.tsx` 27、`PipelinePage.test.tsx` 43）：**`3 passed (75 tests)`**。
   - `oxlint`：未執行（既有 `node_modules/.bin` 未安裝 `oxlint`，且工作樹未安裝 `node_modules`）。
 
+## C5 Stage 1（M5 Backend）實作摘要
+
+- **雙重方言 Migration 與不可變稽核表**：
+  - `apps/api/migrations/0010_ontology_tracks.sql`：向後相容擴充 `vessels`（`imo`、`name`、`flag`、`length_m`、`beam_m`、`schema_version`）與 `events`（`track_id`），並新增 `emitters`、`ontology_stations`、`detections`、`tracks`、`track_lineage_events`、`track_associations`、`assets`、`tasks` 八張雙重方言共用表與查詢索引（SQLite + PostgreSQL）。
+  - `apps/api/migrations/0011_track_lineage_append_only.{postgresql,sqlite}.sql`：為 `track_lineage_events` 設立不可變 trigger（阻擋 `UPDATE`／`DELETE`，PostgreSQL 另以敘述層級 trigger 阻擋 `TRUNCATE`）。
+  - `apps/api/db_roles.py`：將 `track_lineage_events` 註冊為 `_APPEND` 並納入 `_PROTECTED_TABLES`，其餘七張新表（`emitters`、`ontology_stations`、`detections`、`tracks`、`track_associations`、`assets`、`tasks`）註冊為 `_UPSERT`。
+- **本體層模組與航跡狀態機（`apps/api/ontology/`）**：
+  - `models.py`：定義 `ALLOWED_TRACK_TRANSITIONS`（`tentative`／`confirmed`／`coasting`／`closed`，`closed` 為終態僅能透過 `revert` 還原）、`LineageEventKind`、`AssociationStatus`、`StationHealth`、`AssetType`、`AssetAvailability`、`TaskStatus` 與不確定性橢圓計算（`compute_uncertainty_ellipse`）。
+  - `builder.py`、`repository.py`、`service.py`：提供批次本體同步（`sync_batch_ontology`）、航跡明細與時間軸查詢、狀態轉移、合併、拆分、可逆系譜復原（`revert_lineage_event`）與 AIS↔RF 關聯決策（`decide_association`）。
+- **REST API（`apps/api/routes/ontology.py`，共 12 個 `/api/ontology/*` 端點）**：
+  - `POST /api/ontology/sync`
+  - `GET /api/ontology/tracks`、`GET /api/ontology/tracks/{track_id}`、`GET /api/ontology/tracks/{track_id}/timeline`
+  - `POST /api/ontology/tracks/merge`、`POST /api/ontology/tracks/{track_id}/status`、`POST /api/ontology/tracks/{track_id}/split`
+  - `POST /api/ontology/lineage/{lineage_id}/revert`
+  - `GET /api/ontology/associations`、`POST /api/ontology/associations/{association_id}/decision`
+  - `GET /api/ontology/emitters`、`GET /api/ontology/assets`
+
 ## C5 Stage 2（M5 Frontend）實作摘要
 
 - **嚴格 OpenAPI 契約修復與型別產生器同步**：
@@ -168,7 +185,7 @@
   - 補齊 12 個 `/api/ontology/*` 端點的嚴格 TypeScript 型別（零 `any`）、客戶端函式（`syncOntology`、`fetchOntologyTracks`、`fetchOntologyTrackDetail`、`fetchOntologyTrackTimeline`、`transitionOntologyTrackStatus`、`mergeOntologyTracks`、`splitOntologyTrack`、`revertOntologyLineage`、`fetchOntologyAssociations`、`decideOntologyAssociation`、`fetchOntologyEmitters`、`fetchOntologyAssets`），並全數登錄於 `contract.ts` `ClientOperationContracts`。
 - **不確定橢圓幾何與航跡本體工作台（`ellipse.ts`、`TrackWorkbenchSection.tsx`、`TracksPage.tsx`）**：
   - 新增純函式 `ellipseSvgPoints` 與 `ellipseGeoPoints`（正北為 0° 順時針方位角，供 SVG 預覽與未來 Leaflet 複用）。
-  - 新增 `TrackWorkbenchSection` 與 `TracksPage` 掛載於 `#/tracks`（`航跡本體`），並同步更新 `App.tsx` 與 `App.test.tsx`（6 個導覽頁，不更動既有 M1–M4 頁面）。
+  - 新增 `TrackWorkbenchSection` 與 `TracksPage` 掛載於 `#/tracks`（`航跡本體`），並同步更新 `App.tsx` 與 `App.test.tsx`（6 個導覽頁，不更動既有 M1–M4 頁面；**註**：後續已於 C7 Stage 2 擴充為 7 個導覽頁，新增 `#/workflow`）。
   - 航跡清單與證據時間軸明確呈現 A 階段來源欄位（`source`、`station`、`position_at`、`age_s`），明細區顯示 SVG 不確定橢圓與不可變 `original_track_id` 徽章；所有狀態轉移、合併、拆分、復原與 AIS↔RF 關聯決策皆強制填入 `actor` 與 `reason`，並以 `role="alert"` 原樣呈現 `409 ontology_conflict` 等後端錯誤。
 - **驗證結果（Docker `--network none`）**：
   - 後端 pytest（`test_ontology_tracks.py`、`test_openapi.py`）：`32 passed, 11 skipped in 10.68s`。
@@ -270,11 +287,11 @@
 - **C7 SVG 座標軸半球標籤修正（`apps/web/src/components/workflow/WorkflowWorkbenchSection.tsx`）**：
   - 新增 `formatLatLabel`／`formatLonLabel` 動態判斷 `°N`/`°S` 與 `°E`/`°W`（並將四捨五入後之 `0.00` 正規化為 `°N`/`°E`），取代原本寫死之 `°N`/`°E`。
 - **專案文件更新（`README.md`、`docs/upgrade-progress.md`）**：
-  - `README.md` 新增繁體中文（台灣）：民用定位與排除、資料邊界與誠實聲明、外部資料來源目錄與 Attribution（Digitraffic CC BY 4.0、Open Waters ODbL 1.0 / CC0、BarentsWatch NLOD 及僅文件佔位來源）、已知限制（台灣海峽無免費即時源、荷莫茲僅單站、快照可能凍結、官方源僅覆蓋本國水域、公海免費源不存在）、七頁面導覽（含 `#/tracks` 與 `#/workflow`）、可選 `docker-compose.live.yml` 啟用說明，以及 `scripts/db_backup.sh`／`scripts/db_restore.sh` 指令。
+  - `README.md` 新增繁體中文（台灣）：民用定位與排除、資料邊界與誠實聲明、外部資料來源目錄與 Attribution（Digitraffic CC BY 4.0、Open Waters ODbL 1.0 / CC0、BarentsWatch NLOD 及僅文件佔位來源）、已知限制（台灣海峽無免費即時源、荷莫茲僅單站、快照可能凍結、官方源僅覆蓋本國水域、公海免費源不存在）、七頁面導覽（含 `#/tracks` 與 `#/workflow`）、可選 `docker-compose.live.yml` 啟用說明，以及 `scripts/db_backup.sh`／`scripts/db_restore.sh` 指令。（**註**：`README.md` 之 `docker-compose.live.yml` 與 Open Waters `ODbL 1.0 / CC0` 敘述已由後續修訂取代／移除，現行文件改為註明 `docker-compose.live.yml` 僅作向後相容保留，且 Open Waters 條款依程式碼標示為 `Aggregated upstream terms (verbatim attribution)`。）
 - **驗證結果（Docker `node:24.24.0-alpine3.25`、`--network none`）**：
   - `node scripts/generate-api-types.mjs --check`：**`GEN_CHECK_OK`（exit 0）**。
   - `./node_modules/.bin/tsc --noEmit`：**`TSC_OK`（exit 0，零錯誤）**。
-  - `./node_modules/.bin/vitest run`：**`Test Files 24 passed (24)`、`Tests 524 passed (524)`（exit 0）**，含新增 `src/api/wsClient.test.ts`（13 tests）。
+  - `./node_modules/.bin/vitest run`：**`Test Files 24 passed (24)`、`Tests 524 passed (524)`（exit 0）**，含新增 `src/api/wsClient.test.ts`（13 tests）。（**註**：此為 C8 當時紀錄，後續移除 `AIS_MODE` 變更已更新並擴充至 `528 tests`，見文末「後續變更」章節。）
   - `bash .github/scripts/check-pinned-versions.sh`：**`版本固定檢查通過`（exit 0）**。
   - **全庫安全掃描（本機路徑／機密／敏感詞／`apps/web/src` 排除產生檔之 `any`/`@ts-*`/`dangerouslySetInnerHTML`）**：**`TOTAL_SCAN_HITS=0`**。
 
