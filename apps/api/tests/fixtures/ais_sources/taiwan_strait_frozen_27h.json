@@ -1,0 +1,142 @@
+{
+  "bbox": [21.0, 118.0, 26.0, 123.0],
+  "reference_now": "2027-01-02T03:00:00Z",
+  "metadata": {
+    "truncated": false,
+    "http_status": 200,
+    "retry_after_sec": null,
+    "attribution": "De-identified test fixture reproducing frozen snapshot (not live data; no real vessels or credentials)"
+  },
+  "records": [
+    {
+      "mmsi": "999100001",
+      "position_at": "2026-12-31T23:52:05Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 22.15,
+      "lon": 120.12,
+      "sog": 0.0,
+      "cog": 180.0,
+      "ship_type": "cargo",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100002",
+      "position_at": "2026-12-31T23:52:28Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 22.62,
+      "lon": 120.18,
+      "sog": 8.2,
+      "cog": 350.0,
+      "ship_type": "cargo",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100003",
+      "position_at": "2026-12-31T23:52:47Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 22.98,
+      "lon": 119.95,
+      "sog": 0.0,
+      "cog": 90.0,
+      "ship_type": "tanker",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100004",
+      "position_at": "2026-12-31T23:53:04Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 23.35,
+      "lon": 119.58,
+      "sog": 0.0,
+      "cog": 45.0,
+      "ship_type": "fishing",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100005",
+      "position_at": "2026-12-31T23:53:22Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 23.74,
+      "lon": 119.84,
+      "sog": 0.0,
+      "cog": 210.0,
+      "ship_type": "tug",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100006",
+      "position_at": "2026-12-31T23:53:41Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 24.12,
+      "lon": 120.36,
+      "sog": 11.5,
+      "cog": 25.0,
+      "ship_type": "passenger",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100007",
+      "position_at": "2026-12-31T23:54:03Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 24.48,
+      "lon": 120.72,
+      "sog": 0.0,
+      "cog": 300.0,
+      "ship_type": "cargo",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100008",
+      "position_at": "2026-12-31T23:54:21Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 24.89,
+      "lon": 121.05,
+      "sog": 0.0,
+      "cog": 15.0,
+      "ship_type": "fishing",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100009",
+      "position_at": "2026-12-31T23:54:39Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 25.16,
+      "lon": 121.48,
+      "sog": 0.0,
+      "cog": 270.0,
+      "ship_type": "tanker",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    },
+    {
+      "mmsi": "999100010",
+      "position_at": "2026-12-31T23:54:55Z",
+      "received_at": "2027-01-02T03:00:00Z",
+      "lat": 25.42,
+      "lon": 121.74,
+      "sog": 0.0,
+      "cog": 135.0,
+      "ship_type": "cargo",
+      "name": null,
+      "source": "open_waters",
+      "station": "AISHub-fixture"
+    }
+  ]
+}
