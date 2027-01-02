@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -293,5 +293,60 @@ describe("AisSourcesSection", () => {
       "initial_selection",
       "3",
     ]);
+  });
+
+  it("顯示模式切換按鈕、角色選單、拒絕錯誤訊息與持久化模式稽核紀錄", () => {
+    const onSwitchMode = vi.fn();
+    const onActorRoleChange = vi.fn();
+    const auditWithMode: AisAuditResponse = {
+      ...emptyAudit,
+      mode_audit: [
+        {
+          audit_id: "amd-1",
+          action: "permission_denied",
+          actor: "web-user",
+          actor_role: "viewer",
+          previous_mode: "synthetic",
+          new_mode: "live",
+          reason: "無權切換",
+          created_at: "2027-01-02T01:00:00Z",
+        },
+        {
+          audit_id: "amd-2",
+          action: "mode_changed",
+          actor: "web-user",
+          actor_role: "operator",
+          previous_mode: "synthetic",
+          new_mode: "live",
+          reason: "切換至真實模式",
+          created_at: "2027-01-02T01:05:00Z",
+        },
+      ],
+    };
+
+    render(
+      <AisSourcesSection
+        aisStatus={loaded(syntheticStatus)}
+        aisCoverage={loaded(coverage)}
+        aisAudit={loaded(auditWithMode)}
+        actorRole="operator"
+        onActorRoleChange={onActorRoleChange}
+        switchModeError="角色 viewer 無權切換"
+        onSwitchMode={onSwitchMode}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "切換至真實模式" }));
+    expect(onSwitchMode).toHaveBeenCalledWith("live");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "AIS 模式切換權限角色" }), {
+      target: { value: "viewer" },
+    });
+    expect(onActorRoleChange).toHaveBeenCalledWith("viewer");
+
+    expect(screen.getByRole("alert").textContent).toContain("角色 viewer 無權切換");
+    expect(screen.getByText("權限拒絕")).toBeTruthy();
+    expect(screen.getByText("模式切換")).toBeTruthy();
+    expect(screen.getAllByText("合成資料 → 真實模式")).toHaveLength(2);
   });
 });

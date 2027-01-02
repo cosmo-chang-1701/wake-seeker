@@ -105,6 +105,13 @@ services:
       <<: *runtime-environment
       # 允許的 Host 名稱須與 web 一致，否則經 nginx 轉來的請求會被 API 拒絕
       EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
+      # 非模式 AIS 設定（模式本身已改由前端按鈕與 DB 持久化控制，預設為離線 synthetic）
+      AIS_REGION: ${AIS_REGION:-taiwan_strait}
+      AIS_MERGE_MODE: ${AIS_MERGE_MODE:-false}
+      DIGITRAFFIC_USER: ${DIGITRAFFIC_USER:-HarborSignalPlatform/1.0}
+      OPEN_WATERS_USER_AGENT: ${OPEN_WATERS_USER_AGENT:-HarborSignalPlatform/1.0}
+      BARENTSWATCH_CLIENT_ID: ${BARENTSWATCH_CLIENT_ID:-}
+      BARENTSWATCH_CLIENT_SECRET: ${BARENTSWATCH_CLIENT_SECRET:-}
     depends_on:
       db:
         condition: service_healthy
@@ -113,6 +120,7 @@ services:
     networks:
       - backend
       - data
+      - egress
     healthcheck:
       # slim 映像沒有 curl，改用 Python 標準函式庫。
       # /readyz 單次探測上限約 7 秒（連線 5 秒 + 查詢 2 秒）且以單一連線序列化，
@@ -191,6 +199,8 @@ networks:
   # 資料庫存取限定於此網路，web 無法直接連到 db 或解析其名稱；不連外
   data:
     internal: true
+  # 供 api 在使用者從前端切換至真實模式時連線外部 AIS API；預設 synthetic 模式不會發出外部請求
+  egress:
 
 volumes:
   db-data:

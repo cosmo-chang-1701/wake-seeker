@@ -27,6 +27,7 @@ RUNTIME_PRIVILEGES: Final[Mapping[str, tuple[str, ...]]] = {
     "fusion_inference_records": _APPEND,
     "track_lineage_events": _APPEND,
     "workflow_audit_log": _APPEND,
+    "ais_mode_audit_log": _APPEND,
     "normalized_messages": _UPSERT,
     "deduped_messages": _UPSERT,
     "correlations": _UPSERT,
@@ -43,6 +44,7 @@ RUNTIME_PRIVILEGES: Final[Mapping[str, tuple[str, ...]]] = {
     "fusion_anomalies": _UPSERT,
     "workflow_cases": _UPSERT,
     "action_plans": _UPSERT,
+    "ais_runtime_settings": _UPSERT,
     "quarantine": _REPLACE,
     "quarantine_reasons": _REPLACE,
     "ais_enrichments": _REPLACE,
@@ -61,6 +63,7 @@ _PROTECTED_TABLES: Final = (
     "track_lineage_events",
     "fusion_inference_records",
     "workflow_audit_log",
+    "ais_mode_audit_log",
 )
 # PostgreSQL 識別字上限（位元組）；超過者會被默默截斷，可能指向另一個角色或資料庫
 _MAX_IDENTIFIER_BYTES: Final = 63

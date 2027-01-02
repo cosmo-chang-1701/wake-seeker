@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { AisModeProvider, useAisMode } from "./aisMode";
 import type { EventStatus, OperatorRole } from "./api/types";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import {
@@ -15,6 +16,7 @@ import { PipelinePage } from "./pages/PipelinePage";
 import { SystemPage } from "./pages/SystemPage";
 import { TracksPage } from "./pages/TracksPage";
 import { WorkflowPage } from "./pages/WorkflowPage";
+import { RbacRoleProvider } from "./rbacRole";
 import { RoleProvider, useRole } from "./role";
 
 type Page = "overview" | "map" | "tracks" | "events" | "pipeline" | "system" | "workflow";
@@ -30,7 +32,47 @@ const NAV_ITEMS: { page: Page; label: string }[] = [
   { page: "workflow", label: "工作流與方案" },
 ];
 
-const TITLE_SUFFIX = "Harbor Signal Platform（合成資料）";
+function titleSuffixForMode(isSynthetic: boolean): string {
+  return isSynthetic
+    ? "Harbor Signal Platform（合成資料）"
+    : "Harbor Signal Platform（真實模式・無對帳）";
+}
+
+function AisModeControl() {
+  const { mode, isSynthetic, switching, switchError, switchMode } = useAisMode();
+  const nextMode = mode === "synthetic" ? "live" : "synthetic";
+
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {/* 規格要求清楚標示資料來源，避免被誤認為真實海事資訊 */}
+      <strong
+        className={
+          isSynthetic
+            ? "inline-flex items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-synthetic-border bg-synthetic-bg px-2 py-0.5 text-xs leading-snug font-bold text-synthetic-ink"
+            : "inline-flex items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-[#5fb3e4] bg-[#0c5e8c] px-2 py-0.5 text-xs leading-snug font-bold text-white"
+        }
+      >
+        {isSynthetic ? "合成資料" : "真實模式"}
+      </strong>
+      <button
+        type="button"
+        aria-pressed={!isSynthetic}
+        disabled={switching}
+        onClick={() => {
+          void switchMode(nextMode);
+        }}
+        className="cursor-pointer whitespace-nowrap rounded-[var(--radius-control)] border border-[#32546e] bg-beacon px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:border-[#62b5e5] focus-visible:outline-[#7cc6f2] disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {switching ? "切換中…" : isSynthetic ? "切至真實模式" : "切至合成模式"}
+      </button>
+      {switchError !== null && (
+        <p role="alert" className="m-0 max-w-[190px] text-[11px] leading-snug text-[#ffd2cc]">
+          {switchError}
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface Route {
   page: Page;
@@ -133,10 +175,11 @@ function Workbench() {
   const countOpenRequest = useCallback(() => setOpenRequests((previous) => previous + 1), []);
   useOpenEventRequest(countOpenRequest);
 
+  const { isSynthetic } = useAisMode();
   const pageLabel = NAV_ITEMS.find((item) => item.page === route.page)?.label ?? "";
   useEffect(() => {
-    document.title = `${pageLabel}｜${TITLE_SUFFIX}`;
-  }, [pageLabel]);
+    document.title = `${pageLabel}｜${titleSuffixForMode(isSynthetic)}`;
+  }, [pageLabel, isSynthetic]);
 
   return (
     <div className="flex min-h-screen flex-col bg-tidewater lg:flex-row">
@@ -150,10 +193,7 @@ function Workbench() {
                 Harbor Signal Platform
               </h1>
             </div>
-            {/* 規格要求清楚標示資料來源，避免被誤認為真實海事資訊 */}
-            <strong className="inline-flex items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-synthetic-border bg-synthetic-bg px-2 py-0.5 text-xs leading-snug font-bold text-synthetic-ink">
-              合成資料
-            </strong>
+            <AisModeControl />
           </div>
 
           <nav
@@ -208,9 +248,13 @@ function Workbench() {
 export function App() {
   return (
     <RoleProvider>
-      <DispositionProvider>
-        <Workbench />
-      </DispositionProvider>
+      <RbacRoleProvider>
+        <AisModeProvider>
+          <DispositionProvider>
+            <Workbench />
+          </DispositionProvider>
+        </AisModeProvider>
+      </RbacRoleProvider>
     </RoleProvider>
   );
 }

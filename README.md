@@ -12,11 +12,11 @@
 
 ## 資料邊界與誠實聲明
 
-- **合成／真實總開關隔離**：透過 `AIS_MODE`（預設 `synthetic`）明確切換。合成模式絕不呼叫外部 AIS API；真實模式（`live`）絕不退回或混入合成資料，若該海域無可用真實來源則回傳空批次與明確提示。
+- **合成／真實總開關隔離**：已移除 `AIS_MODE` 環境變數，改由左側指揮軌與「系統狀態」頁的即時切換按鈕控制並持久化至資料庫（預設 `synthetic`），且受 `X-Actor-Role` RBAC 權限檢查與不可變稽核保護（`ais_mode_audit_log`）。合成模式絕不呼叫外部 AIS API；真實模式（`live`）絕不退回或混入合成資料，若該海域無可用真實來源則回傳空批次與明確提示。
 - **真實模式不宣稱偵測效能**：缺乏獨立 ground truth 時，品質報告、風險評估與分層重播一律標記 `performance_claim_allowed = false`，不宣稱 precision／recall／F1。
 - **無 RF 資料優雅降級**：真實模式僅提供 AIS 來源時，RF 相關特徵維持 `null`，並明確列出無法偵測的事件型別（例如 `dark_target` 與依賴心跳的 `station_degraded`），不偽造缺席感測器訊號。
 - **時效僅採定位時間**：資料新鮮度與冷凍快照閘門僅以 `position_at` 計算年齡，避免舊快取因 `received_at` 較新而被誤判為即時資料。
-- **人工確認與不可變稽核**：關鍵資料表（`raw_messages`、`event_dispositions`、`fusion_inference_records`、`workflow_audit_log`、`track_lineage_events`）以 append-only 限制防止覆寫與刪除；跨表統一稽核 API 依角色執行欄位遮罩。
+- **人工確認與不可變稽核**：關鍵資料表（`raw_messages`、`event_dispositions`、`fusion_inference_records`、`workflow_audit_log`、`track_lineage_events`、`ais_mode_audit_log`）以 append-only 限制防止覆寫與刪除；跨表統一稽核 API 依角色執行欄位遮罩。
 
 <table>
   <tr>
@@ -55,7 +55,7 @@
 
 ## 外部資料來源目錄與 Attribution
 
-預設執行完全離線且不呼叫任何外部來源。啟用 `AIS_MODE=live` 時，系統僅使用以下已實作之真實來源（詳見 [apps/api/ais_sources/catalog.py](apps/api/ais_sources/catalog.py)）：
+預設啟動後為離線 `synthetic` 模式且不會發出任何外部請求。透過前端切換按鈕（或 `POST /api/ais-sources/mode`，僅限 `operator`／`approver`／`admin`）切換至 `live` 模式時，系統僅使用以下已實作之真實來源（詳見 [apps/api/ais_sources/catalog.py](apps/api/ais_sources/catalog.py)）：
 
 | 來源 | 類型 | 授權條款與 Attribution 要求 | 憑證 | 說明與限制 |
 | --- | --- | --- | --- | --- |
@@ -93,15 +93,15 @@ docker compose run --rm api python -m eval.run             # 執行評估報告
 
 啟動後開啟 <http://localhost:8080>（首頁為態勢總覽）。空資料庫啟動時會自動載入種子 `42` 的示範用合成資料；預設僅綁定本機連線，工作流 RBAC 標頭為輕量示範機制（非完整帳號登入系統）。
 
-### 可選啟用真實 AIS 來源（`docker-compose.live.yml`）
+### 切換真實 AIS 來源（選用設定）
 
-預設 `docker-compose.yml` 維持完全離線不變；若要顯式啟用對外連線抓取真實 AIS 來源，請疊加 `docker-compose.live.yml`：
+預設 `docker-compose.yml` 已包含 `api` 的 `egress` 網路（`AIS_MODE` 環境變數已移除），啟動後可直接從左側指揮軌或「系統狀態」頁切換合成／真實模式（切換僅更新持久化狀態與路由器開關，不會在背景自動抓取外部 API）。
 
 ```bash
 cp .env.example .env
-# 視需要調整 AIS_REGION（預設 gulf_of_finland）、AIS_MERGE_MODE、DIGITRAFFIC_USER 等；
+# 視需要調整 AIS_REGION（預設 taiwan_strait）、AIS_MERGE_MODE、DIGITRAFFIC_USER 等；
 # 若需啟用 BarentsWatch，請自行於 .env 填入 BARENTSWATCH_CLIENT_ID 與 BARENTSWATCH_CLIENT_SECRET。
-docker compose -f docker-compose.yml -f docker-compose.live.yml up --build
+docker compose up --build
 ```
 
 ### 資料庫備份與還原

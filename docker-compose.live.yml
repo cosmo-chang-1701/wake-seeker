@@ -1,21 +1,14 @@
-# 選用的真實 AIS 來源覆寫設定（預設 docker-compose.yml 維持 100% 離線）
-# 啟用方式：docker compose -f docker-compose.yml -f docker-compose.live.yml up --build
+# 相容性保留檔：egress 網路與選用非模式 AIS 設定已併入預設 docker-compose.yml，
+# 且 AIS_MODE 環境變數已移除（改由前端切換按鈕與資料庫持久化控制）。
+# 一般情況直接使用 `docker compose up --build` 即可。
 
 services:
   api:
     environment:
-      AIS_MODE: ${AIS_MODE:-live}
       AIS_REGION: ${AIS_REGION:-gulf_of_finland}
       AIS_MERGE_MODE: ${AIS_MERGE_MODE:-false}
       DIGITRAFFIC_USER: ${DIGITRAFFIC_USER:-HarborSignalPlatform/1.0}
       OPEN_WATERS_USER_AGENT: ${OPEN_WATERS_USER_AGENT:-HarborSignalPlatform/1.0}
       BARENTSWATCH_CLIENT_ID: ${BARENTSWATCH_CLIENT_ID:-}
       BARENTSWATCH_CLIENT_SECRET: ${BARENTSWATCH_CLIENT_SECRET:-}
-    networks:
-      - backend
-      - data
-      - egress
 
-networks:
-  # 僅在明確掛載此覆寫檔時提供 api 對外連線外部 AIS API 之能力
-  egress:

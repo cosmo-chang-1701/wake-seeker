@@ -360,6 +360,13 @@
             "title": "Items",
             "type": "array"
           },
+          "mode_audit": {
+            "items": {
+              "$ref": "#/components/schemas/AisModeAuditItem"
+            },
+            "title": "Mode Audit",
+            "type": "array"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -443,6 +450,207 @@
           "evidence_total"
         ],
         "title": "AisGapDetails",
+        "type": "object"
+      },
+      "AisModeAuditItem": {
+        "properties": {
+          "action": {
+            "enum": [
+              "mode_changed",
+              "permission_denied"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "actor_role": {
+            "title": "Actor Role",
+            "type": "string"
+          },
+          "audit_id": {
+            "title": "Audit Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "new_mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "New Mode",
+            "type": "string"
+          },
+          "previous_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "synthetic",
+                  "live"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Mode"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_id",
+          "action",
+          "actor",
+          "actor_role",
+          "previous_mode",
+          "new_mode",
+          "reason",
+          "created_at"
+        ],
+        "title": "AisModeAuditItem",
+        "type": "object"
+      },
+      "AisModeUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "default": "web-user",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "AisModeUpdateRequest",
+        "type": "object"
+      },
+      "AisModeUpdateResponse": {
+        "properties": {
+          "available_event_types": {
+            "items": {
+              "enum": [
+                "dark_target",
+                "ais_gap",
+                "implausible_jump",
+                "station_degraded"
+              ],
+              "type": "string"
+            },
+            "title": "Available Event Types",
+            "type": "array"
+          },
+          "is_synthetic": {
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "previous_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "synthetic",
+                  "live"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Mode"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "rf_available": {
+            "title": "Rf Available",
+            "type": "boolean"
+          },
+          "unavailable_event_types": {
+            "items": {
+              "enum": [
+                "dark_target",
+                "ais_gap",
+                "implausible_jump",
+                "station_degraded"
+              ],
+              "type": "string"
+            },
+            "title": "Unavailable Event Types",
+            "type": "array"
+          },
+          "unavailable_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Notice"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          },
+          "updated_role": {
+            "title": "Updated Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "is_synthetic",
+          "previous_mode",
+          "updated_by",
+          "updated_role",
+          "reason",
+          "updated_at",
+          "rf_available",
+          "available_event_types",
+          "unavailable_event_types",
+          "unavailable_notice"
+        ],
+        "title": "AisModeUpdateResponse",
         "type": "object"
       },
       "AisRegionsResponse": {
@@ -9084,6 +9292,27 @@
               }
             },
             "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
           }
         },
         "summary": "Ais Sources Audit"
@@ -9147,6 +9376,139 @@
           }
         },
         "summary": "Ais Sources Coverage"
+      }
+    },
+    "/api/ais-sources/mode": {
+      "post": {
+        "operationId": "update_ais_sources_mode_api_ais_sources_mode_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AisModeUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AisModeUpdateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Update Ais Sources Mode"
       }
     },
     "/api/ais-sources/regions": {
@@ -9264,6 +9626,27 @@
               }
             },
             "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
           }
         },
         "summary": "Ais Sources Status"

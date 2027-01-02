@@ -463,6 +463,9 @@ describe("指定事件開啟", () => {
   it("指定事件改變時切換選取，並保留篩選條件", async () => {
     const urls: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/ais-sources/status") {
+        return json({ mode: "synthetic" });
+      }
       urls.push(url);
       if (url.startsWith("/api/events/")) {
         return json({ ...darkTarget, event_id: url.slice("/api/events/".length) });
@@ -1622,6 +1625,9 @@ describe("網址指定狀態", () => {
   function startRouteServer() {
     const urls: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/ais-sources/status") {
+        return json({ mode: "synthetic" });
+      }
       urls.push(url);
       if (url.startsWith("/api/events/")) {
         return json({ ...darkTarget, event_id: url.slice("/api/events/".length) });

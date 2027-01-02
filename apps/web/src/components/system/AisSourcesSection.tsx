@@ -2,12 +2,39 @@ import type {
   AisAuditResponse,
   AisCoverageResponse,
   AisCoverageType,
+  AisMode,
   AisSourceCatalogItem,
   AisSourcesStatusResponse,
+  RbacRole,
 } from "../../api/types";
 import type { ApiData } from "../../api/useApiData";
 import { EVENT_TYPE_LABELS, formatTime } from "../../labels";
 import { SourceStatus } from "./SourceStatus";
+
+const MODE_AUDIT_ACTION_LABELS: Record<"mode_changed" | "permission_denied", string> = {
+  mode_changed: "模式切換",
+  permission_denied: "權限拒絕",
+};
+
+const RBAC_ROLE_LABELS: Record<RbacRole, string> = {
+  viewer: "檢視者（viewer）",
+  operator: "操作員（operator）",
+  approver: "核准員（approver）",
+  admin: "管理員（admin）",
+};
+
+const RBAC_ROLE_VALUES: readonly RbacRole[] = ["viewer", "operator", "approver", "admin"];
+
+function isRbacRoleValue(value: string): value is RbacRole {
+  return RBAC_ROLE_VALUES.includes(value as RbacRole);
+}
+
+function modeLabel(mode: AisMode | null): string {
+  if (mode === null) {
+    return "無";
+  }
+  return mode === "synthetic" ? "合成資料" : "真實模式";
+}
 
 const CC_BY_4_URL = "https://creativecommons.org/licenses/by/4.0/";
 const CELL_SIZE_PX = 14;
@@ -191,16 +218,27 @@ interface AisSourcesSectionProps {
   aisStatus: ApiData<AisSourcesStatusResponse>;
   aisCoverage: ApiData<AisCoverageResponse>;
   aisAudit: ApiData<AisAuditResponse>;
+  actorRole?: RbacRole;
+  onActorRoleChange?: (role: RbacRole) => void;
+  switchingMode?: boolean;
+  switchModeError?: string | null;
+  onSwitchMode?: (nextMode: AisMode) => void;
 }
 
 export function AisSourcesSection({
   aisStatus,
   aisCoverage,
   aisAudit,
+  actorRole,
+  onActorRoleChange,
+  switchingMode = false,
+  switchModeError = null,
+  onSwitchMode,
 }: AisSourcesSectionProps) {
   const status = aisStatus.data;
   const coverage = aisCoverage.data;
   const audit = aisAudit.data;
+  const modeAudit = audit?.mode_audit ?? [];
 
   return (
     <section className="surface-panel space-y-4 px-5 py-4" aria-labelledby="system-ais-sources">
@@ -214,7 +252,7 @@ export function AisSourcesSection({
           <>
             <dl className="dossier-facts">
               <dt>資料模式</dt>
-              <dd>
+              <dd className="flex flex-wrap items-center gap-2">
                 <span
                   className={
                     status.mode === "synthetic"
@@ -226,6 +264,44 @@ export function AisSourcesSection({
                     ? "合成資料（不代表真實船舶）"
                     : "真實模式（無 ground truth 對帳）"}
                 </span>
+                {onSwitchMode !== undefined && (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-pressed={status.mode === "live"}
+                    disabled={switchingMode}
+                    onClick={() =>
+                      onSwitchMode(status.mode === "synthetic" ? "live" : "synthetic")
+                    }
+                  >
+                    {switchingMode
+                      ? "切換中…"
+                      : status.mode === "synthetic"
+                        ? "切換至真實模式"
+                        : "切換至合成模式"}
+                  </button>
+                )}
+                {actorRole !== undefined && onActorRoleChange !== undefined && (
+                  <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                    <span>切換權限角色</span>
+                    <select
+                      aria-label="AIS 模式切換權限角色"
+                      className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                      value={actorRole}
+                      onChange={(event) => {
+                        if (isRbacRoleValue(event.target.value)) {
+                          onActorRoleChange(event.target.value);
+                        }
+                      }}
+                    >
+                      {RBAC_ROLE_VALUES.map((value) => (
+                        <option key={value} value={value}>
+                          {RBAC_ROLE_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </dd>
               <dt>關注海域</dt>
               <dd>
@@ -254,6 +330,15 @@ export function AisSourcesSection({
                 </>
               )}
             </dl>
+
+            {switchModeError !== null && switchModeError.trim() !== "" && (
+              <div
+                role="alert"
+                className="rounded-[var(--radius-control)] border border-l-4 border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-ink"
+              >
+                無法切換資料模式：{switchModeError}
+              </div>
+            )}
 
             {status.unavailable_notice !== null && status.unavailable_notice.trim() !== "" && (
               <div
@@ -339,6 +424,51 @@ export function AisSourcesSection({
                     </td>
                     <td>{item.reason}</td>
                     <td>{item.consecutive_recovery_hits}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <h4 className="m-0 pt-2 text-sm font-bold text-ink">資料模式切換稽核紀錄</h4>
+        {audit !== null && modeAudit.length === 0 && (
+          <p className="m-0 text-sm text-ink-muted">目前尚無資料模式切換紀錄。</p>
+        )}
+        {modeAudit.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">時間</th>
+                  <th scope="col">動作</th>
+                  <th scope="col">模式變更</th>
+                  <th scope="col">操作者 / 角色</th>
+                  <th scope="col">原因</th>
+                </tr>
+              </thead>
+              <tbody>
+                {modeAudit.map((entry) => (
+                  <tr key={entry.audit_id}>
+                    <td>{formatTime(entry.created_at)}</td>
+                    <td>
+                      <span
+                        className={
+                          entry.action === "permission_denied"
+                            ? "status-badge border-danger-border bg-danger-bg text-danger-ink"
+                            : "status-badge status-confirmed"
+                        }
+                      >
+                        {MODE_AUDIT_ACTION_LABELS[entry.action]}
+                      </span>
+                    </td>
+                    <td>
+                      {modeLabel(entry.previous_mode)} → {modeLabel(entry.new_mode)}
+                    </td>
+                    <td>
+                      {entry.actor}（{entry.actor_role}）
+                    </td>
+                    <td>{entry.reason}</td>
                   </tr>
                 ))}
               </tbody>

@@ -176,6 +176,69 @@ describe("工作台外框", () => {
 
     expect(screen.getByText("假地圖頁 data_engineer")).toBeDefined();
   });
+
+  it("左側指揮軌即時按鈕可切換合成與真實模式，並同步更新徽章與標題", async () => {
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === "/api/ais-sources/status") {
+        return new Response(JSON.stringify({ mode: "synthetic" }), { status: 200 });
+      }
+      if (input === "/api/ais-sources/mode") {
+        const parsed = JSON.parse(String(init?.body ?? "{}")) as { mode: "synthetic" | "live" };
+        expect(init?.headers).toMatchObject({ "X-Actor-Role": "operator" });
+        return new Response(
+          JSON.stringify({
+            mode: parsed.mode,
+            is_synthetic: parsed.mode === "synthetic",
+            previous_mode: parsed.mode === "live" ? "synthetic" : "live",
+            updated_by: "web-user",
+            updated_role: "operator",
+            reason: "test",
+            updated_at: "2027-01-02T00:00:00Z",
+            rf_available: parsed.mode === "synthetic",
+            available_event_types: ["implausible_jump"],
+            unavailable_event_types: [],
+            unavailable_notice: null,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderAt("#/overview");
+      fireEvent.click(screen.getByRole("button", { name: "切至真實模式" }));
+      expect(await screen.findByText("真實模式")).toBeDefined();
+      expect(screen.getByRole("button", { name: "切至合成模式" })).toBeDefined();
+      expect(document.title).toBe("態勢總覽｜Harbor Signal Platform（真實模式・無對帳）");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("切換模式遭 403 拒絕時顯示錯誤訊息並維持合成資料狀態", async () => {
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input === "/api/ais-sources/status") {
+        return new Response(JSON.stringify({ mode: "synthetic" }), { status: 200 });
+      }
+      if (input === "/api/ais-sources/mode") {
+        return new Response(
+          JSON.stringify({ error: { code: "permission_denied", message: "角色 viewer 無權切換" } }),
+          { status: 403 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderAt("#/overview");
+      fireEvent.click(screen.getByRole("button", { name: "切至真實模式" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("角色 viewer 無權切換");
+      expect(screen.getByText("合成資料")).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("頁面發生例外", () => {

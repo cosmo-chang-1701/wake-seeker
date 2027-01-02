@@ -565,10 +565,46 @@ export interface SwitchAuditItem {
   failure_reasons: string[];
 }
 
+export type AisModeAuditAction = "mode_changed" | "permission_denied";
+
+export interface AisModeAuditItem {
+  audit_id: string;
+  action: AisModeAuditAction;
+  actor: string;
+  actor_role: string;
+  previous_mode: AisMode | null;
+  new_mode: AisMode;
+  reason: string;
+  created_at: string;
+}
+
 /** GET /api/ais-sources/audit */
 export interface AisAuditResponse {
   items: SwitchAuditItem[];
   total: number;
+  mode_audit?: AisModeAuditItem[];
+}
+
+/** POST /api/ais-sources/mode 的請求 */
+export interface AisModeUpdateRequest {
+  mode: AisMode;
+  actor?: string;
+  reason?: string;
+}
+
+/** POST /api/ais-sources/mode 的回應 */
+export interface AisModeUpdateResponse {
+  mode: AisMode;
+  is_synthetic: boolean;
+  previous_mode: AisMode | null;
+  updated_by: string;
+  updated_role: string;
+  reason: string;
+  updated_at: string;
+  rf_available: boolean;
+  available_event_types: EventType[];
+  unavailable_event_types: EventType[];
+  unavailable_notice: string | null;
 }
 
 /** GET /api/quality/report */

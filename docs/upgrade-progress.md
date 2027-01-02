@@ -282,3 +282,20 @@
 
 - **C0–C8 全部完成**：既有基線、AIS 來源架構與真實轉接器、航跡本體與可逆系譜、融合特徵與基準評估、輕量 RBAC 與民用工作流、確定性重播／A/B 比較／WebSocket 客戶端／統一稽核遮罩／備份腳本與公開文件皆已實作並通過上述驗證。
 - 後續可選增強（非 C0–C8 阻塞項）：補齊 M6 融合評估／預測專用視覺化頁面、M8 重播與 A/B 比較專用操作頁面，以及針對各階段工作樹執行最終 Gate 審查與合併。
+
+## 後續變更：移除 `AIS_MODE` 環境變數，改為前端即時切換按鈕＋資料庫持久化
+
+- **資料庫與權限（`apps/api/migrations/0016_ais_runtime_mode.sql`、`0017_ais_mode_audit_append_only.{postgresql,sqlite}.sql`、`apps/api/db_roles.py`）**：
+  - 新增 `ais_runtime_settings`（單列 `settings_id='default'`，預設離線 `synthetic`）與不可變稽核表 `ais_mode_audit_log`（`mode_changed`／`permission_denied`，PostgreSQL 阻擋 `UPDATE/DELETE/TRUNCATE`，SQLite 阻擋 `UPDATE/DELETE`）。
+  - 同步登記至 `RUNTIME_PRIVILEGES` 與 `_PROTECTED_TABLES`。
+- **後端與 Docker**：
+  - `apps/api/ais_sources/runtime.py` 移除 `AIS_MODE` 環境變數讀取，改提供 `get_persisted_ais_mode`、`set_persisted_ais_mode`、`list_ais_mode_audit` 與 thread-safe `set_runtime_mode`。
+  - `apps/api/routes/ais_sources.py` 新增 `POST /api/ais-sources/mode`（自 `Request.headers` 讀取 `X-Actor-Role`：允許 `operator`/`approver`/`admin`，`viewer`／缺漏／無效回傳 `403 permission_denied` 並寫入稽核）；`coverage`/`regions` 維持靜態回應不含 `503`；`status`/`audit` 讀取 DB 持久化狀態與模式稽核。
+  - `docker-compose.yml` 併入 `egress` 網路與選用非模式 AIS 環境變數；`.env.example`、`docker-compose.live.yml`、`README.md` 移除 `AIS_MODE`。
+- **前端與契約同步**：
+  - 重新匯出 `apps/api/openapi.json` 與 `apps/web/src/api/schema.generated.ts`，更新 `types.ts`、`client.ts`（`setAisMode`）、`contract.ts`。
+  - 新增 `apps/web/src/rbacRole.tsx`（`RbacRoleProvider` 共用 `X-Actor-Role`）與 `apps/web/src/aisMode.tsx`（`AisModeProvider` 全域狀態同步）。
+  - 左側指揮軌（`App.tsx`）與「系統狀態 → AIS 資料來源與覆蓋」（`AisSourcesSection.tsx`、`SystemPage.tsx`）同步提供即時切換按鈕、動態徽章／頁面標題、RBAC 拒絕錯誤提示與模式切換稽核表；`WorkflowPage.tsx` 透過 `useOptionalRbacRole()` 共用角色狀態。
+- **驗證結果（Docker）**：
+  - 後端 6 檔 SQLite + PostgreSQL 17 整合測試：`107 passed`（唯 `test_openapi.py` 補齊 `_EXPECTED_ERROR_STATUSES` 與靜態回應後單檔重跑 **`20 passed in 5.28s`**，exit 0）。
+  - 前端 `node:24.24.0-alpine3.25`（`--network none`）：`generate-api-types.mjs --check` exit 0、`tsc --noEmit` exit 0、`vitest run` **`24 passed / 528 tests`**（exit 0）。

@@ -163,10 +163,11 @@ interface Handlers {
   aisStatus?: () => Response;
   aisCoverage?: () => Response;
   aisAudit?: () => Response;
+  aisMode?: (init?: RequestInit) => Response;
 }
 
 function stubApi(handlers: Handlers = {}) {
-  const fetchMock = vi.fn(async (input: string) => {
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://localhost");
     switch (url.pathname) {
       case "/api/stations":
@@ -179,6 +180,8 @@ function stubApi(handlers: Handlers = {}) {
         return handlers.aisCoverage?.() ?? json(aisCoverage);
       case "/api/ais-sources/audit":
         return handlers.aisAudit?.() ?? json(aisAudit);
+      case "/api/ais-sources/mode":
+        return handlers.aisMode?.(init) ?? failure(403, "permission_denied", "無權切換");
       case "/api/batches":
         return handlers.batches?.() ?? json({ items: [batch("batch-2")], total: 1 });
       case "/api/evaluation/report": {
@@ -588,5 +591,37 @@ describe("SystemPage", () => {
     for (const name of rows) {
       expect(await screen.findByRole("row", { name })).toBeTruthy();
     }
+  });
+
+  it("在系統狀態頁切換 AIS 模式時會帶入角色標頭並重新載入狀態與稽核", async () => {
+    let currentMode: "synthetic" | "live" = "synthetic";
+    let sentRole = "";
+    stubApi({
+      aisStatus: () => json({ ...aisStatus, mode: currentMode, is_synthetic: currentMode === "synthetic" }),
+      aisMode: (init) => {
+        const headers = init?.headers as Record<string, string> | undefined;
+        sentRole = headers?.["X-Actor-Role"] ?? "";
+        currentMode = "live";
+        return json({
+          mode: "live",
+          is_synthetic: false,
+          previous_mode: "synthetic",
+          updated_by: "web-user",
+          updated_role: sentRole,
+          reason: "test",
+          updated_at: "2027-01-02T00:00:00Z",
+          rf_available: false,
+          available_event_types: ["implausible_jump"],
+          unavailable_event_types: ["dark_target", "ais_gap", "station_degraded"],
+          unavailable_notice: "無 RF",
+        });
+      },
+    });
+
+    render(<SystemPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "切換至真實模式" }));
+
+    expect(await screen.findByText("真實模式（無 ground truth 對帳）")).toBeTruthy();
+    expect(sentRole).toBe("operator");
   });
 });

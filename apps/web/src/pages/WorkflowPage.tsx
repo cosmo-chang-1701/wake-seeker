@@ -26,6 +26,7 @@ import type {
 } from "../api/types";
 import { type ApiData, useApiData } from "../api/useApiData";
 import { WorkflowWorkbenchSection } from "../components/workflow/WorkflowWorkbenchSection";
+import { useOptionalRbacRole } from "../rbacRole";
 
 interface SelectedWorkflowWorkbenchProps {
   actorRole: RbacRole;
@@ -109,7 +110,10 @@ function SelectedWorkflowWorkbench({
 }
 
 export function WorkflowPage() {
-  const [actorRole, setActorRole] = useState<RbacRole>("operator");
+  const rbacRoleContext = useOptionalRbacRole();
+  const [localActorRole, setLocalActorRole] = useState<RbacRole>("operator");
+  const actorRole = rbacRoleContext?.actorRole ?? localActorRole;
+  const setActorRole = rbacRoleContext?.setActorRole ?? setLocalActorRole;
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
   const rbacMatrix = useApiData(`workflow:rbac:${actorRole}`, (signal) =>

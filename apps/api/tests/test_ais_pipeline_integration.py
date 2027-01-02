@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -392,19 +393,21 @@ def test_runtime_settings_and_strict_mode_switch() -> None:
     assert default_settings.region_id == "taiwan_strait"
     assert default_settings.merge_mode is False
 
-    live_settings = load_runtime_settings(
+    # AIS_MODE 環境變數已移除，即使傳入也不得影響載入結果（模式改由 DB 與前端按鈕控制）
+    env_settings = load_runtime_settings(
         {"AIS_MODE": "live", "AIS_REGION": "gulf_of_finland", "AIS_MERGE_MODE": "true"}
     )
-    assert live_settings.mode == "live"
-    assert live_settings.region_id == "gulf_of_finland"
-    assert live_settings.merge_mode is True
+    assert env_settings.mode == "synthetic"
+    assert env_settings.region_id == "gulf_of_finland"
+    assert env_settings.merge_mode is True
 
-    with pytest.raises(ValueError, match="AIS_MODE"):
-        load_runtime_settings({"AIS_MODE": "hybrid"})
     with pytest.raises(ValueError, match="AIS_REGION"):
         load_runtime_settings({"AIS_REGION": "unknown_ocean"})
     with pytest.raises(ValueError, match="AIS_MERGE_MODE"):
         load_runtime_settings({"AIS_MERGE_MODE": "maybe"})
+
+    live_settings = replace(env_settings, mode="live")
+    assert live_settings.mode == "live"
 
     # 合成模式絕不呼叫外部 HTTP 傳輸層
     synth_transport = _StubTransport(
@@ -455,7 +458,9 @@ def test_ais_sources_read_only_api_endpoints(client: TestClient) -> None:
         region_key="taiwan_strait",
     )
     context = AisRuntimeContext(
-        settings=load_runtime_settings({"AIS_MODE": "live", "AIS_REGION": "gulf_of_finland"}),
+        settings=replace(
+            load_runtime_settings({"AIS_REGION": "gulf_of_finland"}), mode="live"
+        ),
         registry=regional_registry,
         grid=GlobalGrid(10.0),
         router=router,
@@ -509,3 +514,91 @@ def test_ais_sources_read_only_api_endpoints(client: TestClient) -> None:
     assert audit["items"][0]["region_key"] == "taiwan_strait"
     assert audit["items"][0]["new_source"] is None
     assert audit["items"][0]["reason"] == "no_live_source"
+    assert audit["mode_audit"] == []
+
+
+def test_ais_mode_toggle_persistence_rbac_and_append_only_audit(
+    client: TestClient, database: Database
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    app.dependency_overrides[get_runtime_context] = lambda: AisRuntimeContext(
+        settings=load_runtime_settings({}),
+        registry=build_default_registry(),
+        grid=GlobalGrid(10.0),
+        router=AisSourceRouter(
+            {"synthetic": SyntheticAdapter()},
+            build_default_registry(),
+            config=RouterConfig(use_synthetic=True),
+        ),
+        configured_sources={"digitraffic": True, "open_waters": True},
+    )
+
+    # 尚未寫入 DB 前預設為 synthetic，稽核為空
+    initial = client.get("/api/ais-sources/status")
+    assert initial.status_code == 200
+    assert initial.json()["mode"] == "synthetic"
+    assert initial.json()["is_synthetic"] is True
+
+    # 缺漏、無效與 viewer 角色皆須拒絕（403）並寫入不可變 permission_denied 稽核紀錄
+    for headers in ({}, {"X-Actor-Role": "superadmin"}, {"X-Actor-Role": "viewer"}):
+        denied = client.post(
+            "/api/ais-sources/mode",
+            json={"mode": "live", "actor": "tester", "reason": "attempt"},
+            headers=headers,
+        )
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "permission_denied"
+
+    assert client.get("/api/ais-sources/status").json()["mode"] == "synthetic"
+
+    # operator 可切換至 live，且狀態寫入 DB 後即使重查仍維持 live
+    to_live = client.post(
+        "/api/ais-sources/mode",
+        json={"mode": "live", "actor": "op-1", "reason": "切到真實模式"},
+        headers={"X-Actor-Role": "operator"},
+    )
+    assert to_live.status_code == 200
+    body = to_live.json()
+    assert body["mode"] == "live"
+    assert body["is_synthetic"] is False
+    assert body["previous_mode"] == "synthetic"
+    assert body["rf_available"] is False
+    assert body["unavailable_notice"]
+
+    after_live = client.get("/api/ais-sources/status").json()
+    assert after_live["mode"] == "live"
+    assert after_live["is_synthetic"] is False
+    assert after_live["rf_available"] is False
+
+    # approver 可切回 synthetic
+    to_synth = client.post(
+        "/api/ais-sources/mode",
+        json={"mode": "synthetic", "actor": "ap-1", "reason": "切回合成模式"},
+        headers={"X-Actor-Role": "approver"},
+    )
+    assert to_synth.status_code == 200
+    assert to_synth.json()["previous_mode"] == "live"
+    assert to_synth.json()["mode"] == "synthetic"
+    assert client.get("/api/ais-sources/status").json()["mode"] == "synthetic"
+
+    # 驗證不可變模式切換稽核紀錄完整保存（3 筆拒絕 + 2 筆切換）
+    audit = client.get("/api/ais-sources/audit").json()
+    mode_audit = audit["mode_audit"]
+    assert len(mode_audit) == 5
+    actions = [entry["action"] for entry in mode_audit]
+    assert actions.count("permission_denied") == 3
+    assert actions.count("mode_changed") == 2
+
+    # 驗證 append-only trigger 阻擋 UPDATE 與 DELETE
+    with pytest.raises(Exception, match="ais_mode_audit_log"):
+        with database.transaction():
+            database.execute("UPDATE ais_mode_audit_log SET reason = 'tampered'")
+    with pytest.raises(Exception, match="ais_mode_audit_log"):
+        with database.transaction():
+            database.execute("DELETE FROM ais_mode_audit_log")
+
+    # 還原全域快取為預設 synthetic，避免影響後續測試
+    from api.ais_sources.runtime import set_runtime_mode
+
+    set_runtime_mode("synthetic")

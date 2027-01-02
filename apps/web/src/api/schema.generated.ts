@@ -57,6 +57,7 @@ export interface ApiSchemas {
   };
   AisAuditResponse: {
     items: Array<ApiSchemas["SwitchAuditItem"]>;
+    mode_audit?: Array<ApiSchemas["AisModeAuditItem"]>;
     total: number;
   };
   AisCoverageResponse: {
@@ -72,6 +73,34 @@ export interface ApiSchemas {
     evidence_total: number;
     kind: "ais_gap";
     threshold_s: number;
+  };
+  AisModeAuditItem: {
+    action: "mode_changed" | "permission_denied";
+    actor: string;
+    actor_role: string;
+    audit_id: string;
+    created_at: string;
+    new_mode: "synthetic" | "live";
+    previous_mode: "synthetic" | "live" | null;
+    reason: string;
+  };
+  AisModeUpdateRequest: {
+    actor?: string;
+    mode: "synthetic" | "live";
+    reason?: string;
+  };
+  AisModeUpdateResponse: {
+    available_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
+    is_synthetic: boolean;
+    mode: "synthetic" | "live";
+    previous_mode: "synthetic" | "live" | null;
+    reason: string;
+    rf_available: boolean;
+    unavailable_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
+    unavailable_notice: string | null;
+    updated_at: string;
+    updated_by: string;
+    updated_role: string;
   };
   AisRegionsResponse: {
     items: Array<ApiSchemas["RegionItem"]>;
@@ -1352,6 +1381,11 @@ export interface ApiOperations {
     query: never;
     body: never;
     response: ApiSchemas["AisCoverageResponse"];
+  };
+  "POST /api/ais-sources/mode": {
+    query: never;
+    body: ApiSchemas["AisModeUpdateRequest"];
+    response: ApiSchemas["AisModeUpdateResponse"];
   };
   "GET /api/ais-sources/regions": {
     query: never;

@@ -50,6 +50,7 @@ import type {
   runPipeline,
   runReplay,
   runReplayAbCompare,
+  setAisMode,
   splitOntologyTrack,
   submitDisposition,
   syncOntology,
@@ -249,6 +250,10 @@ type ClientOperationContracts = {
   };
   "GET /api/ais-sources/audit": {
     response: Awaited<ReturnType<typeof fetchAisAudit>>;
+  };
+  "POST /api/ais-sources/mode": {
+    response: Awaited<ReturnType<typeof setAisMode>>;
+    body: Parameters<typeof setAisMode>[0];
   };
   "POST /api/ontology/sync": {
     response: Awaited<ReturnType<typeof syncOntology>>;

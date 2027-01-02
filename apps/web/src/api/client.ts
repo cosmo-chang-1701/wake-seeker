@@ -4,6 +4,8 @@ import type {
   ActionPlan,
   AisAuditResponse,
   AisCoverageResponse,
+  AisModeUpdateRequest,
+  AisModeUpdateResponse,
   AisRegionsResponse,
   AisSourcesStatusResponse,
   AnalyzeRiskRequest,
@@ -331,6 +333,14 @@ export function fetchAisRegions(signal?: AbortSignal): Promise<AisRegionsRespons
 
 export function fetchAisAudit(signal?: AbortSignal): Promise<AisAuditResponse> {
   return get("/api/ais-sources/audit", signal);
+}
+
+export function setAisMode(
+  payload: AisModeUpdateRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<AisModeUpdateResponse> {
+  return post("/api/ais-sources/mode", payload, signal, roleHeaders(actorRole));
 }
 
 export function syncOntology(
