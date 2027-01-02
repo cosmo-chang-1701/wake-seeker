@@ -174,6 +174,12 @@ function renderObjectSchema(schema, knownSchemas, indent, context) {
     if (hasProperties) {
       throw new Error(`${context} 不支援同時使用 properties 與 propertyNames`);
     }
+    // Record<Enum, T> 沒有必填概念；required 等關鍵字若被靜默忽略，產出型別會與 OpenAPI 不一致
+    assertOnlyKeys(
+      schema,
+      new Set([...METADATA_KEYWORDS, "type", "additionalProperties", "propertyNames"]),
+      context,
+    );
     if (!hasAdditionalProperties || !isPlainObject(schema.additionalProperties)) {
       throw new Error(`${context}.propertyNames 必須搭配物件型別的 additionalProperties`);
     }

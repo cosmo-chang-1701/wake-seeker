@@ -8,7 +8,7 @@ from pathlib import Path
 from api.main import create_app
 
 DEFAULT_OUTPUT_PATH = Path(__file__).resolve().parent / "openapi.json"
-REGENERATE_COMMAND = "PYTHONPATH=.:apps uv run --locked python -m api.openapi_export"
+REGENERATE_COMMAND = "PYTHONPATH=.:apps uv run --frozen python -m api.openapi_export"
 
 
 def render_openapi_json() -> str:

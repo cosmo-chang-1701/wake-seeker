@@ -91,12 +91,14 @@ wait_for_healthy() {
   for attempt in $(seq 1 12); do
     status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container")" ||
       fail "無法查詢 ${service} 的健康狀態"
-    if [ "$status" = healthy ]; then
-      return 0
-    fi
-    if [ "$status" = unhealthy ]; then
-      fail "${service} 健康狀態為 unhealthy"
-    fi
+    # 只有 starting 值得再等；其餘狀態（含空值或日後新增的值）再等也不會自行變好，立即失敗才看得到原因
+    case "$status" in
+      healthy) return 0 ;;
+      starting) ;;
+      unhealthy) fail "${service} 健康狀態為 unhealthy" ;;
+      none) fail "${service} 沒有定義 healthcheck，無法等待其成為 healthy" ;;
+      *) fail "${service} 的健康狀態不是預期值：「${status}」" ;;
+    esac
     sleep 5
   done
   fail "${service} 在期限內未成為 healthy（最後狀態：${status}）"
