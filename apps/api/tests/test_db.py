@@ -22,6 +22,14 @@ def test_migrations_apply_once(database: Database) -> None:
         "0007_station_events",
         "0008_disposition_evidence",
         "0009_inference_records_per_run",
+        "0010_ontology_tracks",
+        "0011_track_lineage_append_only",
+        "0012_fusion_predictions",
+        "0013_fusion_inference_append_only",
+        "0014_workflow_coa",
+        "0015_workflow_audit_append_only",
+        "0016_ais_runtime_mode",
+        "0017_ais_mode_audit_append_only",
     ]
 
 
