@@ -142,6 +142,16 @@
   - `vitest run`（唯讀掛載既有 `apps/web/node_modules` + `nginx.conf` + `--tmpfs .vite-temp`）：
     - 前批 5 檔通過（`136 tests`）：`client.test.ts`（23）、`generate-api-types.test.mjs`（30）、`AisSourcesSection.test.tsx`（5）、`render-nginx-conf.test.mjs`（54）、`SystemPage.test.tsx`（24）。
     - 補齊 `PipelinePage.test.tsx` 後複驗 3 檔通過（`72 tests`）：`AisSourcesSection.test.tsx`（5）、`SystemPage.test.tsx`（24）、`PipelinePage.test.tsx`（43）。
+- **Reviewer 6 項微調修訂（已完成）**：
+  1. `apps/api/ais_sources/runtime.py`：`AisRuntimeContext.configured_sources` 型別改為 `Mapping[str, bool]`，並以 `MappingProxyType(...)` 封裝，避免快取單例遭原地修改。
+  2. `apps/api/ais_sources/runtime.py`、`apps/api/routes/ais_sources.py`：`build_coverage_cells(...)` 新增可選參數 `grid: GlobalGrid | None = None`，由 `ais_sources_coverage` 傳入 `grid=context.grid` 重用快取網格。
+  3. `apps/api/ais_sources/bridge.py`：移除重複呼叫 `evaluate_batch_staleness` 的 `filter_situational_records`，於 `not include_expired` 時直接依 `report.record_statuses` 過濾（`report.is_frozen_snapshot` 仍整批阻擋）。
+  4. `apps/web/src/components/system/AisSourcesSection.tsx`：`unavailable_notice` 警示橫幅改以 `status.unavailable_notice !== null && status.unavailable_notice.trim() !== ""` 保護。
+  5. `apps/web/src/components/system/AisSourcesSection.tsx`：覆蓋網格依 `(row, col)`（北至南、西至東）排序，並先繪製無覆蓋格再繪製有覆蓋格，確保無覆蓋框線不蓋住有覆蓋邊界。
+  6. `apps/web/src/components/system/AisSourcesSection.test.tsx`、`apps/web/src/pages/SystemPage.test.tsx`：補齊覆蓋網格 SVG `viewBox`（`0 0 504 252`）、繪製順序與格位 `x`/`y` 座標斷言；並於 `SystemPage.test.tsx` 的錯誤隔離 `it.each` 表格新增 `aisStatus`、`aisCoverage`、`aisAudit` 三項獨立失敗驗證。
+- **修訂後複驗結果（Docker `--network none`）**：
+  - 後端 pytest（6 檔：`test_ais_pipeline_integration.py`、`test_openapi.py`、`test_api_quality.py`、`test_ais_adapter_and_staleness.py`、`test_ais_grid_and_router.py`、`test_ais_real_adapters.py`）：`90 passed, 16 skipped in 12.11s`。
+  - 前端 `generate-api-types.mjs --check`：`exit 0`；`tsc --noEmit`：`exit 0`；`vitest run`（3 檔：`AisSourcesSection.test.tsx` 5、`SystemPage.test.tsx` 27、`PipelinePage.test.tsx` 43）：**`3 passed (75 tests)`**。
   - `oxlint`：未執行（既有 `node_modules/.bin` 未安裝 `oxlint`，且工作樹未安裝 `node_modules`）。
 
 ## 待辦與後續邊界

@@ -6,6 +6,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
+from types import MappingProxyType
 from typing import Any, Literal
 
 from api.ais_sources.barentswatch import BarentsWatchAdapter
@@ -55,7 +56,7 @@ class AisRuntimeContext:
     registry: CoverageRegistry
     grid: GlobalGrid
     router: AisSourceRouter
-    configured_sources: dict[str, bool]
+    configured_sources: Mapping[str, bool]
 
 
 def _parse_bool(raw: str | None, field_name: str) -> bool:
@@ -195,7 +196,7 @@ def build_runtime_context(
         registry=registry,
         grid=grid,
         router=router,
-        configured_sources=configured_sources,
+        configured_sources=MappingProxyType(configured_sources),
     )
 
 
@@ -269,13 +270,14 @@ def build_status_snapshot(
 def build_coverage_cells(
     settings: AisRuntimeSettings,
     registry: CoverageRegistry,
+    grid: GlobalGrid | None = None,
 ) -> dict[str, Any]:
     """列舉全球覆蓋網格全部單元，並明確標示無覆蓋區域（has_coverage=False）。"""
-    grid = GlobalGrid(settings.grid_step_deg)
+    active_grid = grid if grid is not None else GlobalGrid(settings.grid_step_deg)
     cells: list[dict[str, Any]] = []
     covered_cells = 0
 
-    for cell in grid.all_cells():
+    for cell in active_grid.all_cells():
         chain = registry.chain_for_cell(cell, fallback_source=None)
         has_coverage = bool(chain)
         best_source_type: str | None = None
@@ -298,7 +300,7 @@ def build_coverage_cells(
 
     total_cells = len(cells)
     return {
-        "step_deg": grid.step_deg,
+        "step_deg": active_grid.step_deg,
         "total_cells": total_cells,
         "covered_cells": covered_cells,
         "uncovered_cells": total_cells - covered_cells,

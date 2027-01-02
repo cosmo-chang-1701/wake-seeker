@@ -81,8 +81,20 @@ function CoverageGrid({ coverage }: { coverage: AisCoverageResponse }) {
   const rows = Math.round(180 / stepDeg);
   const width = cols * CELL_SIZE_PX;
   const height = rows * CELL_SIZE_PX;
-  const equatorY = (height / 2);
-  const primeMeridianX = (width / 2);
+  const equatorY = height / 2;
+  const primeMeridianX = width / 2;
+  const placedCells = coverage.cells
+    .map((cell) => ({
+      cell,
+      col: Math.round((cell.min_lon + 180) / stepDeg),
+      row: Math.round((90 - cell.max_lat) / stepDeg),
+    }))
+    .sort((a, b) => a.row - b.row || a.col - b.col);
+  // 先繪製無覆蓋格再繪製有覆蓋格，確保無覆蓋框線不會蓋住有覆蓋格邊界
+  const orderedCells = [
+    ...placedCells.filter((item) => !item.cell.has_coverage),
+    ...placedCells.filter((item) => item.cell.has_coverage),
+  ];
 
   return (
     <div className="space-y-2.5">
@@ -97,9 +109,7 @@ function CoverageGrid({ coverage }: { coverage: AisCoverageResponse }) {
           viewBox={`0 0 ${width} ${height}`}
           className="block h-auto w-full max-w-[720px] rounded-[var(--radius-control)] border border-rule bg-hull"
         >
-          {coverage.cells.map((cell) => {
-            const col = Math.round((cell.min_lon + 180) / stepDeg);
-            const row = Math.round((90 - cell.max_lat) / stepDeg);
+          {orderedCells.map(({ cell, col, row }) => {
             const x = col * CELL_SIZE_PX;
             const y = row * CELL_SIZE_PX;
             const isCovered = cell.has_coverage;
@@ -245,7 +255,7 @@ export function AisSourcesSection({
               )}
             </dl>
 
-            {status.unavailable_notice !== null && (
+            {status.unavailable_notice !== null && status.unavailable_notice.trim() !== "" && (
               <div
                 role="status"
                 className="rounded-[var(--radius-control)] border border-l-4 border-warning-border bg-warning-bg px-3.5 py-2.5 text-sm text-warning-ink"

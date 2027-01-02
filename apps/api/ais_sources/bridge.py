@@ -12,7 +12,6 @@ from api.ais_sources.staleness import (
     DEFAULT_STALENESS_THRESHOLDS,
     StalenessThresholds,
     evaluate_batch_staleness,
-    filter_situational_records,
 )
 from api.pipeline.messages import RawBatch, RawMessage, is_storable_text
 
@@ -116,21 +115,10 @@ def ais_batch_to_raw_batch(
             attributions=attributions,
         )
 
-    allowed_ids = (
-        {id(record) for record in batch.records}
-        if include_expired
-        else {
-            id(record)
-            for record in filter_situational_records(
-                batch, now=now_utc, thresholds=thresholds
-            )
-        }
-    )
-
     messages: list[RawMessage] = []
     skipped_invalid = 0
     for record, rec_status in zip(batch.records, report.record_statuses, strict=True):
-        if id(record) not in allowed_ids:
+        if not include_expired and rec_status.level == "expired":
             continue
         payload_dict = {
             "mmsi": record.mmsi,

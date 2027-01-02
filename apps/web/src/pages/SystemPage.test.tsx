@@ -573,6 +573,9 @@ describe("SystemPage", () => {
   it.each([
     ["stations", "感測站狀態", [/rule-baseline/, /無 AIS 目標/]],
     ["models", "模型統計", [/station-1/, /無 AIS 目標/]],
+    ["aisStatus", "AIS 來源狀態", [/station-1/, /rule-baseline/, /無 AIS 目標/]],
+    ["aisCoverage", "全球覆蓋網格", [/station-1/, /rule-baseline/, /無 AIS 目標/]],
+    ["aisAudit", "來源切換稽核", [/station-1/, /rule-baseline/, /無 AIS 目標/]],
     ["batches", "批次清單", [/station-1/, /rule-baseline/]],
     ["evaluation", "評估報告", [/station-1/, /rule-baseline/]],
   ] as const)("%s 載入失敗時其他區塊仍顯示", async (source, label, rows) => {

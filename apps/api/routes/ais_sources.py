@@ -42,7 +42,9 @@ def ais_sources_status(
 def ais_sources_coverage(
     context: Annotated[AisRuntimeContext, Depends(get_runtime_context)],
 ) -> AisCoverageResponse:
-    coverage = build_coverage_cells(context.settings, context.registry)
+    coverage = build_coverage_cells(
+        context.settings, context.registry, grid=context.grid
+    )
     return AisCoverageResponse.model_validate(coverage)
 
 

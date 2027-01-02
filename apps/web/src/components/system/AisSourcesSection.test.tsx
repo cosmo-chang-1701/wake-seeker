@@ -242,18 +242,35 @@ describe("AisSourcesSection", () => {
     expect(screen.getByText(/總格數：648｜有覆蓋格：2｜無覆蓋格：646/)).toBeTruthy();
     expect(screen.getByText("無覆蓋格（未提供即時資料，不繪製為有資料）")).toBeTruthy();
 
+    const svg = container.querySelector('svg[role="img"]');
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 504 252");
+
+    const rects = [...container.querySelectorAll("rect[data-cell-id]")];
+    // 無覆蓋格必須先於有覆蓋格繪製，避免邊框蓋住有覆蓋格
+    expect(rects.map((rect) => rect.getAttribute("data-cell-id"))).toEqual([
+      "00N_150W",
+      "60N_020E",
+      "20N_120E",
+    ]);
+
     const officialCell = container.querySelector('rect[data-cell-id="60N_020E"]');
     const volunteerCell = container.querySelector('rect[data-cell-id="20N_120E"]');
     const uncoveredCell = container.querySelector('rect[data-cell-id="00N_150W"]');
 
+    expect(officialCell?.getAttribute("x")).toBe("280");
+    expect(officialCell?.getAttribute("y")).toBe("28");
     expect(officialCell?.getAttribute("data-covered")).toBe("true");
     expect(officialCell?.getAttribute("data-source-type")).toBe("official_live");
     expect(officialCell?.getAttribute("fill")).toBe("#0c5e8c");
 
+    expect(volunteerCell?.getAttribute("x")).toBe("420");
+    expect(volunteerCell?.getAttribute("y")).toBe("84");
     expect(volunteerCell?.getAttribute("data-covered")).toBe("true");
     expect(volunteerCell?.getAttribute("data-source-type")).toBe("volunteer_live");
     expect(volunteerCell?.getAttribute("fill")).toBe("#009e73");
 
+    expect(uncoveredCell?.getAttribute("x")).toBe("42");
+    expect(uncoveredCell?.getAttribute("y")).toBe("112");
     expect(uncoveredCell?.getAttribute("data-covered")).toBe("false");
     expect(uncoveredCell?.getAttribute("data-source-type")).toBe("none");
     expect(uncoveredCell?.getAttribute("fill")).toBe("transparent");
