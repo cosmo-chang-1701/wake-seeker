@@ -15,6 +15,7 @@ import {
 } from "../components/map/SituationMap";
 import { useDispositionChanges } from "../dispositions";
 import { formatTime } from "../labels";
+import { StatusText } from "../components/StatusText";
 
 const LAYER_LABELS: Record<keyof LayerVisibility, string> = {
   vessels: "船舶",
@@ -173,9 +174,9 @@ export function MapPage() {
             <h2 className="m-0 shrink-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
               態勢地圖
             </h2>
-            <p role="status" className="m-0 text-sm whitespace-nowrap text-ink-muted">
+            <StatusText className="m-0 text-sm whitespace-nowrap text-ink-muted">
               {loading && "地圖資料載入中…"}
-            </p>
+            </StatusText>
           </div>
           {/* 不設為 live region：每次重新載入都朗讀時間會干擾操作 */}
           {loadedAt !== null && (
@@ -225,6 +226,7 @@ export function MapPage() {
       <div className="flex flex-wrap items-start gap-4">
         <div
           className="map-main min-w-0 flex-[2_1_34rem] focus:outline-none"
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 這裡不是表單欄位組，改用 <fieldset> 會改變版面與語意
           role="group"
           aria-label="地圖與資料狀態"
           tabIndex={-1}
@@ -297,6 +299,7 @@ export function MapPage() {
           <div
             ref={panelRef}
             className="map-panel min-w-0 flex-[1_1_25rem] overflow-auto focus:outline-none lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] [scrollbar-width:thin]"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 這裡不是表單欄位組，改用 <fieldset> 會改變版面與語意
             role="group"
             aria-label="事件處置面板"
             tabIndex={-1}

@@ -27,6 +27,7 @@ import type {
 import { formatTime } from "../../labels";
 import { CorrelationEvidenceView } from "./CorrelationEvidenceView";
 import { EventTypeDetails } from "./EventTypeDetails";
+import { StatusText } from "../StatusText";
 
 interface FollowUpState<T> {
   source: object;
@@ -200,13 +201,14 @@ function PagedList<T>({
         <div
           ref={box}
           className="event-more mt-2 space-y-1.5 text-sm"
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 這裡不是表單欄位組，改用 <fieldset> 會改變版面與語意
           role="group"
           aria-label={`${label}載入進度`}
           tabIndex={-1}
         >
-          <p role="status">
+          <StatusText>
             {label}：已載入 {items.length}／共 {total} 筆{note}。
-          </p>
+          </StatusText>
           {error !== null && (
             <p role="alert">
               無法載入更多{label}：{error}
@@ -337,13 +339,14 @@ export function OmittedSnapshot({ record }: { record: DispositionRecord }) {
     <div
       ref={box}
       className="event-more mt-2 space-y-1.5"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 這裡不是表單欄位組，改用 <fieldset> 會改變版面與語意
       role="group"
       aria-label={`較舊處置的快照（${disposed}）`}
       tabIndex={-1}
     >
       {value === null && <p className="m-0">較舊處置的證據快照未隨明細回傳。</p>}
       {/* live region 須持續存在，之後填入的訊息才會被讀出 */}
-      <p role="status">{progress}</p>
+      <StatusText>{progress}</StatusText>
       {value !== null ? (
         <div ref={handoff}>
           <EvidenceSnapshot json={value} open />

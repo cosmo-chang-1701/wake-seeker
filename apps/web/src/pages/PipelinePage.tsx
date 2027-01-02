@@ -14,6 +14,7 @@ import {
   type RunOutcome,
 } from "../components/pipeline/StageSection";
 import { localizeStageNames } from "../labels";
+import { StatusText } from "../components/StatusText";
 
 const BATCH_PAGE_SIZE = 20;
 
@@ -127,7 +128,7 @@ export function PipelinePage() {
         </div>
       </div>
       {/* 常駐的 live region：已有資料或清單為空時重新載入，也看得到、讀得到進行中 */}
-      <p role="status">{batches.loading && "批次清單載入中…"}</p>
+      <StatusText>{batches.loading && "批次清單載入中…"}</StatusText>
       {batches.error !== null && <p role="alert">無法載入批次清單：{batches.error.message}</p>}
       {batches.error !== null && batches.data !== null && (
         <p className="empty-note">

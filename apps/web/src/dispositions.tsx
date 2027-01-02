@@ -290,6 +290,7 @@ export function DispositionNotices({ fallbackRef }: DispositionNoticesProps) {
     // live region 必須先存在於畫面；aria-atomic 設為 false，新增通知時才不會重讀全部
     <div
       className="sticky bottom-0 z-15 mr-4 ml-auto max-h-[40vh] w-fit max-w-[min(26rem,calc(100%-2rem))] overflow-y-auto sm:mr-6 lg:mr-8"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> 是行內片語元素，不能容納段落，樣式也以 role 選取
       role="status"
       aria-label="處置結果通知"
       aria-atomic="false"
