@@ -10,7 +10,7 @@
 | C1 | AIS 資料來源介面、`SyntheticAdapter`、時效與冷凍快照閘門（A-1） | 完成 | 通過 Gate 與 Reviewer 三項微調修訂 |
 | C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 待 Gate 確認；已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
 | C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
-| C4 | 管線整合與介面串接 | 未開始 | 待後續階段啟動 |
+| C4 | 管線整合與介面串接 | Stage 1 後端實作完成（待 Gate 確認） | 已完成 `merge`/`bridge`/`runtime`、跨換日線 opt-out、唯讀 `/api/ais-sources/*`、`docker-compose.live.yml` 與離線總驗收測試；`104 passed, 44 skipped`、`check-pinned-versions.sh` 通過 |
 
 ## C0 既有基線驗證結果
 
@@ -104,7 +104,21 @@
   5. `open_waters.py` 以 `MAX_RETRY_AFTER_SEC` 箝制 `429` 退避秒數；`barentswatch.py` 以 `MAX_TOKEN_TTL_S = 86_400.0` 箝制 `expires_in`，防止 `timedelta` 溢位。
   6. `test_ais_real_adapters.py` 補齊壓縮上限拒絕、畸形 gzip 錯誤回應與串流關閉、非 `http(s)` scheme 拒絕、Digitraffic `/vessels` `429` 與頂層 `mmsi` 後備、BarentsWatch `401` 清快取重換權杖與跨換日線 Polygon 拆分，以及極端 `Retry-After`／`expires_in` 箝制測試。
 
+## C4 Stage 1（A-4 Backend）實作摘要
+
+- **跨國際換日線重複拆分修正**：於 `OpenWatersAdapter` 與 `BarentsWatchAdapter` 宣告 `handles_antimeridian = True`（並為 `BarentsWatchAdapter.from_env` 支援可選 `env` 參數），`AisSourceRouter._fetch_adapter_batch` 改為直接呼叫 `adapter.fetch(...)` 一次，消除 `OpenWatersAdapter` 60 秒節流防護自我觸發 `429` 問題。
+- **多來源合併去重（`apps/api/ais_sources/merge.py`）**：實作 `merge_batches(batches, registry)`，依 `(mmsi, position_at)` 去重，平手依 `received_at` 較新 > `COVERAGE_PRIORITY[coverage_type]` > `(source, station)` 穩定決勝；聯集 `truncated`、依 `http_status_severity` 取最嚴重狀態碼、取最大 `retry_after_sec` 並保留所有來源歸屬聲明。
+- **管線橋接（`apps/api/ais_sources/bridge.py`）**：實作 `BridgeResult` 與 `ais_batch_to_raw_batch`，嚴格維持 `raw_messages.source = "ais"` 列舉契約，保留 `ais_source`／`station`／`position_at`／`age_s`／`staleness_level`／`vessel_name` 來源欄位；缺失 `sog`/`cog` 保留 `None`（由 `dedupe_validate` 誠實隔離為 `missing_value`）；冷凍快照整批阻擋並標記 `frozen_snapshot=True`。
+- **執行期設定與嚴格開關（`apps/api/ais_sources/runtime.py`）**：支援 `AIS_MODE`（預設 `synthetic`）、`AIS_REGION`（預設 `taiwan_strait`）、`AIS_MERGE_MODE`（預設 `false`）、`DIGITRAFFIC_USER`、`OPEN_WATERS_USER_AGENT`、`AIS_GRID_STEP_DEG`，嚴格驗證無效輸入；提供 `build_runtime_router`、`build_runtime_context`、`build_status_snapshot`、`build_coverage_cells` 與 `get_runtime_context`。
+- **唯讀 API 與 OpenAPI**：新增 `apps/api/schemas/ais_sources.py` 與 `apps/api/routes/ais_sources.py`，暴露 `/api/ais-sources/status`、`/api/ais-sources/coverage`、`/api/ais-sources/regions`、`/api/ais-sources/audit`（啟動與 GET 皆零外部網路呼叫），註冊於 `apps/api/main.py`、同步 `apps/api/tests/test_openapi.py` 並重新產生 `apps/api/openapi.json`。
+- **品質報告優雅降級（`apps/api/pipeline/quality.py`、`apps/api/schemas/quality.py`）**：向後相容新增 `data_mode`、`rf_available`、`unavailable_event_types`、`stale_count`、`expired_count`（並依 `data_mode` 動態設定 `synthetic`）；真實 AIS-only 批次不反向匯入 `simulator`，也不偽造 RF 資料。
+- **離線預設與選用連線覆寫**：維持 `docker-compose.yml` 完全離線不變，新增不含未釘選 `image:` 的 `docker-compose.live.yml`（提供 `egress` 網路與 AIS 環境變數），並於 `.env.example` 補充佔位設定與升級路徑說明。
+- **A 階段總驗收與驗證結果（`apps/api/tests/test_ais_pipeline_integration.py`）**：
+  - **Docker `--network none` pytest（DoD 全組 8 檔）**：`104 passed, 44 skipped in 14.23s`（skipped 為需 PostgreSQL 之測試案例）。
+  - **`bash .github/scripts/check-pinned-versions.sh`**：`版本固定檢查通過`。
+  - **公開倉庫安全掃描（本機路徑／機密／敏感詞）**：`0 hits`。
+  - **`mypy --strict`**：`wake-seeker-api:latest` 容器映像未內建 `mypy` 執行檔，此項未於容器內執行（已於前階段紀錄型別檢查基線）。
+
 ## 待辦與後續邊界
 
-- **C4 後續追蹤**：`AisSourceRouter._fetch_adapter_batch` 目前會將跨國際換日線查詢拆成兩次以相同 `now` 連續呼叫 `adapter.fetch(...)`，與 `OpenWatersAdapter` 內建 `min_poll_interval_s = 60.0` 節流保護發生衝突；需於 C4 處理（讓可自行拆分跨換日線的轉接器選擇略過路由器層拆分）。
-- C4（管線整合與介面串接）及後續檢查點皆尚未開始，不在 C3 範圍內。
+- C4 Stage 2（前端介面整合）與後續檢查點尚未開始，不在 C4 Stage 1 範圍內。

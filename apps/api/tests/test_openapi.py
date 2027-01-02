@@ -44,6 +44,10 @@ _EXPECTED_ERROR_STATUSES: dict[tuple[str, str], set[str]] = {
     ("GET", "/api/models"): {"400", "500", "503"},
     ("GET", "/api/dashboard/summary"): {"400", "500", "503"},
     ("GET", "/api/quarantine"): {"400", "422", "500", "503"},
+    ("GET", "/api/ais-sources/status"): {"400", "500"},
+    ("GET", "/api/ais-sources/coverage"): {"400", "500"},
+    ("GET", "/api/ais-sources/regions"): {"400", "500"},
+    ("GET", "/api/ais-sources/audit"): {"400", "500"},
 }
 
 

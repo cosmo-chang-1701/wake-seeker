@@ -1,6 +1,63 @@
 {
   "components": {
     "schemas": {
+      "AisAuditResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SwitchAuditItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AisAuditResponse",
+        "type": "object"
+      },
+      "AisCoverageResponse": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageCellItem"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "covered_cells": {
+            "title": "Covered Cells",
+            "type": "integer"
+          },
+          "step_deg": {
+            "title": "Step Deg",
+            "type": "number"
+          },
+          "total_cells": {
+            "title": "Total Cells",
+            "type": "integer"
+          },
+          "uncovered_cells": {
+            "title": "Uncovered Cells",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step_deg",
+          "total_cells",
+          "covered_cells",
+          "uncovered_cells",
+          "cells"
+        ],
+        "title": "AisCoverageResponse",
+        "type": "object"
+      },
       "AisGapDetails": {
         "properties": {
           "duration_s": {
@@ -36,6 +93,117 @@
           "evidence_total"
         ],
         "title": "AisGapDetails",
+        "type": "object"
+      },
+      "AisRegionsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RegionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AisRegionsResponse",
+        "type": "object"
+      },
+      "AisSourcesStatusResponse": {
+        "properties": {
+          "available_event_types": {
+            "items": {
+              "enum": [
+                "dark_target",
+                "ais_gap",
+                "implausible_jump",
+                "station_degraded"
+              ],
+              "type": "string"
+            },
+            "title": "Available Event Types",
+            "type": "array"
+          },
+          "is_synthetic": {
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "merge_mode": {
+            "title": "Merge Mode",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "region_id": {
+            "title": "Region Id",
+            "type": "string"
+          },
+          "region_label": {
+            "title": "Region Label",
+            "type": "string"
+          },
+          "rf_available": {
+            "title": "Rf Available",
+            "type": "boolean"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCatalogItem"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "unavailable_event_types": {
+            "items": {
+              "enum": [
+                "dark_target",
+                "ais_gap",
+                "implausible_jump",
+                "station_degraded"
+              ],
+              "type": "string"
+            },
+            "title": "Unavailable Event Types",
+            "type": "array"
+          },
+          "unavailable_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Notice"
+          }
+        },
+        "required": [
+          "mode",
+          "is_synthetic",
+          "region_id",
+          "region_label",
+          "merge_mode",
+          "rf_available",
+          "available_event_types",
+          "unavailable_event_types",
+          "unavailable_notice",
+          "sources"
+        ],
+        "title": "AisSourcesStatusResponse",
         "type": "object"
       },
       "AvailableCorrelation": {
@@ -432,6 +600,71 @@
           "matched"
         ],
         "title": "CorrelationEvidence",
+        "type": "object"
+      },
+      "CoverageCellItem": {
+        "properties": {
+          "best_source_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "official_live",
+                  "volunteer_live",
+                  "historical",
+                  "density",
+                  "synthetic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Source Type"
+          },
+          "candidate_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidate Sources",
+            "type": "array"
+          },
+          "cell_id": {
+            "title": "Cell Id",
+            "type": "string"
+          },
+          "has_coverage": {
+            "title": "Has Coverage",
+            "type": "boolean"
+          },
+          "max_lat": {
+            "title": "Max Lat",
+            "type": "number"
+          },
+          "max_lon": {
+            "title": "Max Lon",
+            "type": "number"
+          },
+          "min_lat": {
+            "title": "Min Lat",
+            "type": "number"
+          },
+          "min_lon": {
+            "title": "Min Lon",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cell_id",
+          "min_lat",
+          "max_lat",
+          "min_lon",
+          "max_lon",
+          "has_coverage",
+          "best_source_type",
+          "candidate_sources"
+        ],
+        "title": "CoverageCellItem",
         "type": "object"
       },
       "DarkTargetDetails": {
@@ -1894,8 +2127,27 @@
             ],
             "title": "Correlation"
           },
+          "data_mode": {
+            "default": "synthetic",
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
+          "expired_count": {
+            "default": 0,
+            "title": "Expired Count",
+            "type": "integer"
+          },
           "reconciliation": {
             "$ref": "#/components/schemas/Reconciliation"
+          },
+          "rf_available": {
+            "default": true,
+            "title": "Rf Available",
+            "type": "boolean"
           },
           "sources": {
             "additionalProperties": {
@@ -1911,18 +2163,41 @@
             "title": "Sources",
             "type": "object"
           },
+          "stale_count": {
+            "default": 0,
+            "title": "Stale Count",
+            "type": "integer"
+          },
           "synthetic": {
             "title": "Synthetic",
             "type": "boolean"
           },
           "total": {
             "$ref": "#/components/schemas/SourceCounts"
+          },
+          "unavailable_event_types": {
+            "items": {
+              "enum": [
+                "dark_target",
+                "ais_gap",
+                "implausible_jump",
+                "station_degraded"
+              ],
+              "type": "string"
+            },
+            "title": "Unavailable Event Types",
+            "type": "array"
           }
         },
         "required": [
           "batch_id",
           "content_sha256",
           "synthetic",
+          "data_mode",
+          "rf_available",
+          "unavailable_event_types",
+          "stale_count",
+          "expired_count",
           "sources",
           "total",
           "correlation",
@@ -2318,6 +2593,49 @@
         "title": "RecordTrace",
         "type": "object"
       },
+      "RegionItem": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_lat": {
+            "title": "Max Lat",
+            "type": "number"
+          },
+          "max_lon": {
+            "title": "Max Lon",
+            "type": "number"
+          },
+          "min_lat": {
+            "title": "Min Lat",
+            "type": "number"
+          },
+          "min_lon": {
+            "title": "Min Lon",
+            "type": "number"
+          },
+          "region_id": {
+            "title": "Region Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "region_id",
+          "label",
+          "min_lat",
+          "min_lon",
+          "max_lat",
+          "max_lon",
+          "description"
+        ],
+        "title": "RegionItem",
+        "type": "object"
+      },
       "RunRecord": {
         "properties": {
           "batch_id": {
@@ -2407,6 +2725,61 @@
           "weight"
         ],
         "title": "ScoreComponent",
+        "type": "object"
+      },
+      "SourceCatalogItem": {
+        "properties": {
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "coverage_type": {
+            "enum": [
+              "official_live",
+              "volunteer_live",
+              "historical",
+              "density",
+              "synthetic"
+            ],
+            "title": "Coverage Type",
+            "type": "string"
+          },
+          "implemented": {
+            "title": "Implemented",
+            "type": "boolean"
+          },
+          "license_name": {
+            "title": "License Name",
+            "type": "string"
+          },
+          "limitations": {
+            "title": "Limitations",
+            "type": "string"
+          },
+          "requires_credentials": {
+            "title": "Requires Credentials",
+            "type": "boolean"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_name",
+          "coverage_type",
+          "implemented",
+          "configured",
+          "requires_credentials",
+          "license_name",
+          "attribution",
+          "limitations"
+        ],
+        "title": "SourceCatalogItem",
         "type": "object"
       },
       "SourceCounts": {
@@ -2732,6 +3105,138 @@
         "title": "StationTotals",
         "type": "object"
       },
+      "SwitchAuditItem": {
+        "properties": {
+          "consecutive_recovery_hits": {
+            "title": "Consecutive Recovery Hits",
+            "type": "integer"
+          },
+          "expired_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expired Count"
+          },
+          "failure_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failure Reasons",
+            "type": "array"
+          },
+          "fresh_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fresh Ratio"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "live_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Count"
+          },
+          "new_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Source"
+          },
+          "previous_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Source"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "region_key": {
+            "title": "Region Key",
+            "type": "string"
+          },
+          "stale_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Count"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "total_records": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Records"
+          }
+        },
+        "required": [
+          "timestamp",
+          "region_key",
+          "previous_source",
+          "new_source",
+          "reason",
+          "consecutive_recovery_hits",
+          "total_records",
+          "live_count",
+          "stale_count",
+          "expired_count",
+          "fresh_ratio",
+          "http_status",
+          "failure_reasons"
+        ],
+        "title": "SwitchAuditItem",
+        "type": "object"
+      },
       "TrackFragmentPoint": {
         "properties": {
           "cog": {
@@ -3041,6 +3546,246 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/ais-sources/audit": {
+      "get": {
+        "operationId": "ais_sources_audit_api_ais_sources_audit_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AisAuditResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Ais Sources Audit"
+      }
+    },
+    "/api/ais-sources/coverage": {
+      "get": {
+        "operationId": "ais_sources_coverage_api_ais_sources_coverage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AisCoverageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Ais Sources Coverage"
+      }
+    },
+    "/api/ais-sources/regions": {
+      "get": {
+        "operationId": "ais_sources_regions_api_ais_sources_regions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AisRegionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Ais Sources Regions"
+      }
+    },
+    "/api/ais-sources/status": {
+      "get": {
+        "operationId": "ais_sources_status_api_ais_sources_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AisSourcesStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Ais Sources Status"
+      }
+    },
     "/api/batches": {
       "get": {
         "operationId": "get_batches_api_batches_get",

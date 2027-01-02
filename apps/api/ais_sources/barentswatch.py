@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import urllib.parse
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from api.ais_sources.grid import dedupe_records, split_antimeridian_bbox
@@ -107,6 +108,9 @@ def _parse_combined_records(
 class BarentsWatchAdapter:
     """存取挪威官方 BarentsWatch 即時 AIS API；缺省憑證時安全略過且不外洩機密。"""
 
+    # 內部已實作跨國際換日線分段 Polygon 查詢，避免路由器重複拆分
+    handles_antimeridian: bool = True
+
     def __init__(
         self,
         *,
@@ -139,14 +143,16 @@ class BarentsWatchAdapter:
     def from_env(
         cls,
         *,
+        env: Mapping[str, str] | None = None,
         transport: HttpTransport | None = None,
         token_refresh_margin_s: float = DEFAULT_TOKEN_REFRESH_MARGIN_S,
         timeout_s: float = DEFAULT_TIMEOUT_S,
     ) -> BarentsWatchAdapter:
         """僅自環境變數 BARENTSWATCH_CLIENT_ID / BARENTSWATCH_CLIENT_SECRET 建立轉接器。"""
+        source_env = os.environ if env is None else env
         return cls(
-            client_id=os.environ.get(BARENTSWATCH_CLIENT_ID_ENV),
-            client_secret=os.environ.get(BARENTSWATCH_CLIENT_SECRET_ENV),
+            client_id=source_env.get(BARENTSWATCH_CLIENT_ID_ENV),
+            client_secret=source_env.get(BARENTSWATCH_CLIENT_SECRET_ENV),
             transport=transport,
             token_refresh_margin_s=token_refresh_margin_s,
             timeout_s=timeout_s,

@@ -9,6 +9,7 @@ from api.ais_sources.barentswatch import (
     MAX_TOKEN_TTL_S,
     BarentsWatchAdapter,
 )
+from api.ais_sources.bridge import BridgeResult, ais_batch_to_raw_batch
 from api.ais_sources.catalog import (
     SOURCE_CATALOG,
     SourceCatalogEntry,
@@ -33,6 +34,7 @@ from api.ais_sources.grid import (
     dedupe_records,
     split_antimeridian_bbox,
 )
+from api.ais_sources.merge import merge_batches
 from api.ais_sources.http_client import (
     DEFAULT_TIMEOUT_S,
     DEFAULT_USER_AGENT,
@@ -79,6 +81,13 @@ from api.ais_sources.router import (
     SwitchAuditEvent,
     evaluate_source_health,
 )
+from api.ais_sources.runtime import (
+    AVAILABLE_LIVE_EVENT_TYPES,
+    UNAVAILABLE_LIVE_EVENT_TYPES,
+    AisRuntimeSettings,
+    build_runtime_router,
+    load_runtime_settings,
+)
 from api.ais_sources.staleness import (
     DEFAULT_STALENESS_THRESHOLDS,
     BatchStalenessReport,
@@ -97,7 +106,9 @@ __all__ = [
     "AisBatch",
     "AisBatchMetadata",
     "AisRecord",
+    "AisRuntimeSettings",
     "AisSourceRouter",
+    "AVAILABLE_LIVE_EVENT_TYPES",
     "AreaQuery",
     "BARENTSWATCH_ATTRIBUTION",
     "BARENTSWATCH_CLIENT_ID_ENV",
@@ -108,6 +119,7 @@ __all__ = [
     "BarentsWatchAdapter",
     "BatchFreshnessStatus",
     "BatchStalenessReport",
+    "BridgeResult",
     "COVERAGE_PRIORITY",
     "CoverageDeclaration",
     "CoverageRegistry",
@@ -147,8 +159,11 @@ __all__ = [
     "StalenessThresholds",
     "SwitchAuditEvent",
     "SyntheticAdapter",
+    "UNAVAILABLE_LIVE_EVENT_TYPES",
     "UrllibHttpTransport",
+    "ais_batch_to_raw_batch",
     "build_default_registry",
+    "build_runtime_router",
     "dedupe_records",
     "ensure_utc",
     "evaluate_batch_staleness",
@@ -157,6 +172,8 @@ __all__ = [
     "filter_situational_records",
     "get_region",
     "list_regions",
+    "load_runtime_settings",
+    "merge_batches",
     "parse_epoch_ms_utc",
     "parse_iso_utc",
     "parse_optional_float",

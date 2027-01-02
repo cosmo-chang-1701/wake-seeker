@@ -10,6 +10,7 @@ from api.errors import error_responses, register_error_handlers
 from api.hosts import HostGuardMiddleware, allowed_hosts_from_env
 from api.readiness import HealthStatus, readyz
 from api.routes import (
+    ais_sources,
     dashboard,
     detections,
     evaluation,
@@ -37,6 +38,7 @@ _API_MODULES = (
     models,
     dashboard,
     quarantine,
+    ais_sources,
 )
 
 

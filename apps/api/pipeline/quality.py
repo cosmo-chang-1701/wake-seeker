@@ -5,13 +5,14 @@ raw_messages 出發：逐筆屬性看本批次自己最早的收件，隔離與�
 查保留筆（不論它屬於哪個批次）。
 """
 
+import json
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from api.db import Database
 from api.pipeline.messages import SOURCES
-from api.pipeline.events import EVENT_TYPES
+from api.pipeline.events import EVENT_TYPES, EventType
 from api.pipeline.queries import (
     StagePrerequisiteError,
     in_batch_content,
@@ -45,6 +46,12 @@ _TYPED_TABLES = {
 _KEPT = (
     " FROM raw_messages r JOIN deduped_messages d"
     " ON d.source = r.source AND d.content_hash = r.content_hash"
+)
+# 真實 AIS-only 批次不含 RF 偵測與站台心跳來源（避免於 pipeline 內反向匯入 simulator）
+_UNAVAILABLE_LIVE_EVENT_TYPES: tuple[EventType, ...] = (
+    "dark_target",
+    "ais_gap",
+    "station_degraded",
 )
 
 
@@ -89,6 +96,11 @@ class BatchQuality:
     content_sha256: str
     sources: dict[str, SourceQuality]
     correlation: dict[str, Any]
+    data_mode: Literal["synthetic", "live"] = "synthetic"
+    rf_available: bool = True
+    unavailable_event_types: tuple[EventType, ...] = ()
+    stale_count: int = 0
+    expired_count: int = 0
 
     def to_report(self) -> dict[str, Any]:
         sources = {
@@ -102,11 +114,56 @@ class BatchQuality:
         return {
             "batch_id": self.batch_id,
             "content_sha256": self.content_sha256,
-            "synthetic": True,
+            "synthetic": self.data_mode == "synthetic",
+            "data_mode": self.data_mode,
+            "rf_available": self.rf_available,
+            "unavailable_event_types": list(self.unavailable_event_types),
+            "stale_count": self.stale_count,
+            "expired_count": self.expired_count,
             "sources": sources,
             "total": total,
             "correlation": self.correlation,
         }
+
+
+def _measure_ais_provenance(
+    database: Database, batch_id: str
+) -> tuple[Literal["synthetic", "live"], int, int]:
+    """依本批次唯一 AIS 原始訊息 payload 判斷資料模式與時效等級分布。"""
+    rows = database.fetch_all(
+        "SELECT content_hash, payload FROM raw_messages"
+        " WHERE batch_id = ? AND source = 'ais' ORDER BY received_at, seq",
+        (batch_id,),
+    )
+    seen_hashes: set[str] = set()
+    is_live = False
+    stale_count = 0
+    expired_count = 0
+    for row in rows:
+        content_hash = row["content_hash"]
+        if content_hash in seen_hashes:
+            continue
+        seen_hashes.add(content_hash)
+        try:
+            document = json.loads(row["payload"])
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        ais_source = document.get("ais_source")
+        if (
+            isinstance(ais_source, str)
+            and ais_source.strip()
+            and ais_source.strip() != "synthetic"
+        ):
+            is_live = True
+        staleness_level = document.get("staleness_level")
+        if staleness_level == "stale":
+            stale_count += 1
+        elif staleness_level == "expired":
+            expired_count += 1
+    data_mode: Literal["synthetic", "live"] = "live" if is_live else "synthetic"
+    return data_mode, stale_count, expired_count
 
 
 def measure_batch(database: Database, batch_id: str) -> BatchQuality:
@@ -116,11 +173,21 @@ def measure_batch(database: Database, batch_id: str) -> BatchQuality:
         require_stages_current(database, batch_id, _STAGES)
         sources = {source: _measure_source(database, batch_id, source) for source in SOURCES}
         correlation = _measure_correlation(database, batch_id)
+        data_mode, stale_count, expired_count = _measure_ais_provenance(database, batch_id)
+    rf_available = (sources["rf"].received > 0) or (data_mode == "synthetic")
+    unavailable_event_types: tuple[EventType, ...] = (
+        _UNAVAILABLE_LIVE_EVENT_TYPES if (data_mode == "live" and not rf_available) else ()
+    )
     return BatchQuality(
         batch_id=batch_id,
         content_sha256=content_sha256,
         sources=sources,
         correlation=correlation,
+        data_mode=data_mode,
+        rf_available=rf_available,
+        unavailable_event_types=unavailable_event_types,
+        stale_count=stale_count,
+        expired_count=expired_count,
     )
 
 

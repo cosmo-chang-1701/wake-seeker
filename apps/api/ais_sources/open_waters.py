@@ -109,6 +109,9 @@ def _parse_open_waters_features(
 class OpenWatersAdapter:
     """存取 Open Waters AIS GeoJSON API，內建 >=60 秒輪詢節流與 HTTP 429 退避防護。"""
 
+    # 內部已實作跨國際換日線分段查詢並共享單次輪詢節流計時，避免路由器重複拆分觸發自我 429
+    handles_antimeridian: bool = True
+
     def __init__(
         self,
         *,

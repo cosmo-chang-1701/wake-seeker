@@ -258,6 +258,9 @@ class AisSourceRouter:
         now: datetime,
     ) -> AisBatch:
         """對跨換日線查詢執行分段抓取並合併去重、保留最嚴重狀態與截斷旗標。"""
+        if getattr(adapter, "handles_antimeridian", False):
+            return adapter.fetch(area, now=now)
+
         segments = split_antimeridian_bbox(area.to_bbox())
         if len(segments) == 1:
             return adapter.fetch(area, now=now)

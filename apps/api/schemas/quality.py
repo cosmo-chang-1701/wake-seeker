@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.pipeline.events import EventType
 from api.schemas.common import SourceName
@@ -71,9 +71,16 @@ class Reconciliation(BaseModel):
 
 
 class QualityReport(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     batch_id: str
     content_sha256: str
     synthetic: bool
+    data_mode: Literal["synthetic", "live"] = "synthetic"
+    rf_available: bool = True
+    unavailable_event_types: list[EventType] = Field(default_factory=list)
+    stale_count: int = 0
+    expired_count: int = 0
     sources: dict[SourceName, SourceCounts]
     total: SourceCounts
     correlation: Annotated[
