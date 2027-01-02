@@ -75,7 +75,7 @@ describe("API client", () => {
 
   it.each([
     [502, "upstream_unavailable", "後端服務暫時無法連線。", true],
-    [504, "upstream_timeout", "後端處理逾時。", true],
+    [504, "upstream_timeout", "後端處理逾時，操作可能仍在執行；重送前請先確認結果。", true],
     [413, "payload_too_large", "上傳內容超過大小上限。", false],
     [409, "event_status_conflict", "conflict", false],
     // 共用定義不含 500：管線重跑仍回報失敗，只有處置流程另行從嚴

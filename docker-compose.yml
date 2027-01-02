@@ -5,6 +5,7 @@
 x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  read_only: true
 
 # 資源上限用來避免單一容器耗盡主機資源。以下為批次上傳並執行的實測記憶體峰值：
 # 一般情境（約 44 MB、18 萬則訊息）：api 577 MiB、db 549 MiB、web 26 MiB
@@ -25,6 +26,9 @@ x-api-base: &api-base
     # run --rm 的容器結束即丟棄檔案系統，原始批次與對帳檔需保存在本機
     - ./data/raw:/app/data/raw
     - ./data/ground_truth:/app/data/ground_truth
+  tmpfs:
+    # 完整 pytest 搭配 failed 保留政策仍需暫存空間，批次上傳等亦會寫入 /tmp；上限為經驗值
+    - /tmp:size=1g,mode=1777
 
 # 資料庫帳號分為兩組：唯讀保護靠 trigger 與權限，超級使用者與資料表擁有者可直接停用或繞過，
 # 故長時間執行並處理外部輸入的 api、demo-data 只使用受限的執行期角色，
@@ -62,6 +66,13 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-harbor_signal}
     volumes:
       - db-data:/var/lib/postgresql/data
+    tmpfs:
+      # PostgreSQL 啟動時於此建立 Unix socket 與鎖檔（經驗值）
+      - /var/run/postgresql:size=16m,mode=1777
+      # 供資料庫暫存或 pg_isready 等工具使用（經驗值）
+      - /tmp:size=64m,mode=1777
+    networks:
+      - data
     healthcheck:
       # 指定 TCP 連線：初始化期間的暫時伺服器只聽 socket，避免過早判定為健康
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
@@ -84,6 +95,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - data
     restart: "no"
 
   api:
@@ -97,16 +110,22 @@ services:
         condition: service_healthy
       db-setup:
         condition: service_completed_successfully
+    networks:
+      - backend
+      - data
     healthcheck:
-      # slim 映像沒有 curl，改用 Python 標準函式庫
+      # slim 映像沒有 curl，改用 Python 標準函式庫。
+      # /readyz 單次探測上限約 7 秒（連線 5 秒 + 查詢 2 秒）且以單一連線序列化，
+      # 故 timeout 高於 7 秒、interval 不短於 timeout 以免探測堆積，3 次失敗（約 45 秒）即標記不健康（經驗值）
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
-      interval: 5s
-      timeout: 5s
-      retries: 20
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=9)"
+      interval: 15s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
 
   demo-data:
     <<: *api-base
@@ -118,17 +137,25 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    networks:
+      - data
     # 一次性工作，結束後不重啟
     restart: "no"
 
   web:
     <<: *hardening
-    mem_limit: 256m
+    # tmpfs 用量會計入 mem_limit，加上 nginx 多筆 50 MB 上傳緩衝空間故調高至 512m（經驗值）
+    mem_limit: 512m
     # nginx 的 worker_processes auto 會依主機 CPU 數各開一個 worker，須容得下多核心主機（經驗值）
     pids_limit: 512
     # 明確設定 ndots 後，Docker 內建 DNS 不會把 api 這類單一標籤名稱轉送給外部 DNS；
     # 否則 api 重建期間，nginx 可能解析到外部主機並把請求送過去
     dns_opt: ["ndots:1"]
+    tmpfs:
+      # 基底映像將 pid 與暫存檔放在 /tmp，且單筆匯入（上限 50 MB）會先暫存於此；預留並行空間（經驗值）
+      - /tmp:size=192m,mode=1777
+      # 啟動時 entrypoint 以 uid 101 寫入代換後的設定檔（經驗值）
+      - /etc/nginx/conf.d:size=1m,uid=101,gid=101,mode=0755
     build:
       context: ./apps/web
       # 底圖來源在建置時寫進前端與 CSP，改動後須重新建置；留空使用 OpenStreetMap
@@ -143,6 +170,27 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    networks:
+      - ingress
+      - backend
+    healthcheck:
+      # 檢查靜態首頁而非 /healthz，避免後端中斷時把 web 一併標記為不健康；
+      # nginx 映像內建 busybox wget，直接丟棄回應內容不寫檔（經驗值）
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+networks:
+  # 僅供 web 對外發布埠
+  ingress:
+  # web 轉發請求給 api；不連外
+  backend:
+    internal: true
+  # 資料庫存取限定於此網路，web 無法直接連到 db 或解析其名稱；不連外
+  data:
+    internal: true
 
 volumes:
   db-data:
