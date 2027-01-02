@@ -26,7 +26,10 @@ const METADATA_KEYWORDS = new Set([
   "description",
   "default",
   "pattern",
+  "minLength",
   "maxLength",
+  "minItems",
+  "maxItems",
   "maximum",
   "minimum",
 ]);

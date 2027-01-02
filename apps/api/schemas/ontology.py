@@ -1,5 +1,6 @@
 """M5 本體層、航跡、系譜稽核與 AIS↔RF 關聯建議之 API Schema。"""
 
+import json
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -89,20 +90,144 @@ class LinkedEventItemResponse(BaseModel):
     is_current: bool
 
 
+def _json_dumps(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _optional_str(mapping: dict[str, object], key: str) -> str | None:
+    value = mapping.get(key)
+    return str(value) if value is not None else None
+
+
+class AssociationEvidenceResponse(BaseModel):
+    batch_id: str | None = None
+    detection_id: str | None = None
+    raw_id: str | None = None
+    correlation_id: str | None = None
+    source: str | None = None
+    station: str | None = None
+    position_at: str | None = None
+    age_s: float | None = None
+
+
+class LineageTrackSnapshotItem(BaseModel):
+    track_id: str
+    status: str | None = None
+    merged_into_track_id: str | None = None
+    updated_at: str | None = None
+    snapshot_json: str
+
+
+class LineageDetectionLinkItem(BaseModel):
+    detection_id: str
+    track_id: str
+
+
+class LineageAssociationSnapshotItem(BaseModel):
+    association_id: str
+    status: str | None = None
+    snapshot_json: str
+
+
+class LineageSnapshotResponse(BaseModel):
+    tracks: list[LineageTrackSnapshotItem]
+    detections: list[LineageDetectionLinkItem]
+    associations: list[LineageAssociationSnapshotItem]
+
+
+def _coerce_lineage_snapshot(value: object) -> LineageSnapshotResponse:
+    if isinstance(value, LineageSnapshotResponse):
+        return value
+    raw = value if isinstance(value, dict) else {}
+
+    tracks_raw = raw.get("tracks")
+    tracks: list[LineageTrackSnapshotItem] = []
+    if isinstance(tracks_raw, dict):
+        for track_id, row in sorted(tracks_raw.items(), key=lambda item: str(item[0])):
+            if isinstance(row, dict):
+                tracks.append(
+                    LineageTrackSnapshotItem(
+                        track_id=str(track_id),
+                        status=_optional_str(row, "status"),
+                        merged_into_track_id=_optional_str(row, "merged_into_track_id"),
+                        updated_at=_optional_str(row, "updated_at"),
+                        snapshot_json=_json_dumps(row),
+                    )
+                )
+            else:
+                tracks.append(
+                    LineageTrackSnapshotItem(
+                        track_id=str(track_id),
+                        status=None,
+                        merged_into_track_id=None,
+                        updated_at=None,
+                        snapshot_json=_json_dumps(row),
+                    )
+                )
+
+    detections_raw = raw.get("detections")
+    detections: list[LineageDetectionLinkItem] = []
+    if isinstance(detections_raw, dict):
+        for detection_id, track_id in sorted(detections_raw.items(), key=lambda item: str(item[0])):
+            detections.append(
+                LineageDetectionLinkItem(detection_id=str(detection_id), track_id=str(track_id))
+            )
+
+    associations_raw = raw.get("associations")
+    associations: list[LineageAssociationSnapshotItem] = []
+    if isinstance(associations_raw, dict):
+        for association_id, row in sorted(associations_raw.items(), key=lambda item: str(item[0])):
+            status = _optional_str(row, "status") if isinstance(row, dict) else None
+            associations.append(
+                LineageAssociationSnapshotItem(
+                    association_id=str(association_id),
+                    status=status,
+                    snapshot_json=_json_dumps(row),
+                )
+            )
+
+    return LineageSnapshotResponse(tracks=tracks, detections=detections, associations=associations)
+
+
+class TimelineEntryDetailsResponse(BaseModel):
+    raw_id: str | None = None
+    original_track_id: str | None = None
+    current_track_id: str | None = None
+    mmsi: str | None = None
+    emitter_id: str | None = None
+    event_kind: str | None = None
+    primary_track_id: str | None = None
+    secondary_track_id: str | None = None
+    detection_count: int | None = None
+    reverted_lineage_id: str | None = None
+    status: str | None = None
+    reason: str | None = None
+    decision_reason: str | None = None
+    event_type: str | None = None
+    ended_at: str | None = None
+    is_current: bool | None = None
+    confidence: float | None = None
+
+
 class LineageEventResponse(BaseModel):
     lineage_id: str
     event_kind: LineageEventKind
     primary_track_id: str
     secondary_track_id: str | None
     detection_ids: list[str]
-    previous_snapshot: dict[str, object]
-    new_snapshot: dict[str, object]
+    previous_snapshot: LineageSnapshotResponse
+    new_snapshot: LineageSnapshotResponse
     reverted_lineage_id: str | None
     actor: str
     reason: str
     confidence: float | None
     created_at: str
     schema_version: int
+
+    @field_validator("previous_snapshot", "new_snapshot", mode="before")
+    @classmethod
+    def _normalize_snapshot(cls, value: object) -> LineageSnapshotResponse:
+        return _coerce_lineage_snapshot(value)
 
 
 class AssociationResponse(BaseModel):
@@ -113,7 +238,7 @@ class AssociationResponse(BaseModel):
     status: AssociationStatus
     confidence: float
     reason: str
-    evidence: dict[str, object]
+    evidence: AssociationEvidenceResponse
     proposed_by: str
     proposed_at: str
     decided_by: str | None
@@ -155,7 +280,7 @@ class TimelineEntryResponse(BaseModel):
     age_s: float | None
     actor: str | None
     reference_id: str
-    details: dict[str, object]
+    details: TimelineEntryDetailsResponse
 
 
 class TrackDetailResponse(BaseModel):

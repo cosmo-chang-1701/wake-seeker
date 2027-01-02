@@ -401,6 +401,7 @@ def test_association_decision_and_timeline_provenance(
     assert decided.status_code == 200, decided.text
     assert decided.json()["status"] == "confirmed"
     assert decided.json()["decided_by"] == "operator:analyst"
+    assert decided.json()["evidence"]["source"] == "rf"
 
     # 重複決策拒絕
     dup = client.post(
@@ -444,6 +445,7 @@ def test_association_decision_and_timeline_provenance(
         and e["station"] == "FIN-HEL-1"
         and e["position_at"] == "2026-01-01T00:00:00Z"
         and e["age_s"] == pytest.approx(12.5)
+        and isinstance(e["details"]["raw_id"], str)
         for e in det_entries
     )
     assert get_track_timeline(database, track_id)
@@ -739,6 +741,8 @@ def test_http_endpoints_full_lifecycle_and_validation(
     )
     assert rev_merge.status_code == 200
     assert rev_merge.json()["event_kind"] == "revert"
+    assert len(rev_merge.json()["previous_snapshot"]["tracks"]) == 2
+    assert len(rev_merge.json()["new_snapshot"]["tracks"]) == 2
 
     det_id = detail_resp.json()["detections"][-1]["detection_id"]
     split_resp = client.post(

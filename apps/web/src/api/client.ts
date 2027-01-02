@@ -4,6 +4,8 @@ import type {
   AisRegionsResponse,
   AisSourcesStatusResponse,
   ApiErrorBody,
+  AssetItem,
+  AssociationDecisionRequest,
   BatchItem,
   BatchQuery,
   CorrelationEvidence,
@@ -13,13 +15,21 @@ import type {
   DispositionRecord,
   DispositionRequest,
   DispositionResult,
+  EmitterItem,
   EvaluationReport,
   EventDetail,
   EventQuery,
   EventSummary,
   GapEvidence,
   ItemList,
+  LineageEvent,
+  LineageRevertRequest,
   ModelItem,
+  OntologyAssociationsQuery,
+  OntologyPageQuery,
+  OntologySyncRequest,
+  OntologySyncResponse,
+  OntologyTracksQuery,
   PipelineRunQuery,
   PipelineRunResponse,
   ProcessingStage,
@@ -28,7 +38,17 @@ import type {
   QuarantineQuery,
   RunRecord,
   StationList,
+  TrackAssociation,
+  TrackDetail,
+  TrackMergeRequest,
+  TrackMergeResponse,
   TrackQuery,
+  TrackSplitRequest,
+  TrackSplitResponse,
+  TrackStatusChangeResponse,
+  TrackStatusRequest,
+  TrackSummary,
+  TrackTimelineResponse,
   Vessel,
   VesselTrack,
   VersionedItemList,
@@ -60,13 +80,11 @@ export function isResultUnknown(error: ApiError): boolean {
   return UNKNOWN_RESULT_CODES.has(error.code);
 }
 
-type QueryValues = Record<string, string | number | boolean | undefined>;
-
-function withQuery(path: string, query: QueryValues): string {
+function withQuery(path: string, query: Record<string, string | number | boolean | null | undefined>): string {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
-    // 未設定的篩選條件不送出，避免後端把空字串當成條件值
-    if (value !== undefined && value !== "") {
+    // 未設定的篩選條件不送出，避免後端把空字串或 null 當成條件值
+    if (value !== undefined && value !== null && value !== "") {
       params.set(name, String(value));
     }
   }
@@ -270,4 +288,96 @@ export function fetchAisRegions(signal?: AbortSignal): Promise<AisRegionsRespons
 
 export function fetchAisAudit(signal?: AbortSignal): Promise<AisAuditResponse> {
   return get("/api/ais-sources/audit", signal);
+}
+
+export function syncOntology(
+  payload: OntologySyncRequest,
+  signal?: AbortSignal,
+): Promise<OntologySyncResponse> {
+  return post("/api/ontology/sync", payload, signal);
+}
+
+export function fetchOntologyTracks(
+  query: OntologyTracksQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<TrackSummary>> {
+  return get(withQuery("/api/ontology/tracks", { ...query }), signal);
+}
+
+export function fetchOntologyTrackDetail(
+  trackId: string,
+  signal?: AbortSignal,
+): Promise<TrackDetail> {
+  return get(`/api/ontology/tracks/${encodeURIComponent(trackId)}`, signal);
+}
+
+export function fetchOntologyTrackTimeline(
+  trackId: string,
+  signal?: AbortSignal,
+): Promise<TrackTimelineResponse> {
+  return get(`/api/ontology/tracks/${encodeURIComponent(trackId)}/timeline`, signal);
+}
+
+export function transitionOntologyTrackStatus(
+  trackId: string,
+  payload: TrackStatusRequest,
+  signal?: AbortSignal,
+): Promise<TrackStatusChangeResponse> {
+  return post(`/api/ontology/tracks/${encodeURIComponent(trackId)}/status`, payload, signal);
+}
+
+export function mergeOntologyTracks(
+  payload: TrackMergeRequest,
+  signal?: AbortSignal,
+): Promise<TrackMergeResponse> {
+  return post("/api/ontology/tracks/merge", payload, signal);
+}
+
+export function splitOntologyTrack(
+  trackId: string,
+  payload: TrackSplitRequest,
+  signal?: AbortSignal,
+): Promise<TrackSplitResponse> {
+  return post(`/api/ontology/tracks/${encodeURIComponent(trackId)}/split`, payload, signal);
+}
+
+export function revertOntologyLineage(
+  lineageId: string,
+  payload: LineageRevertRequest,
+  signal?: AbortSignal,
+): Promise<LineageEvent> {
+  return post(`/api/ontology/lineage/${encodeURIComponent(lineageId)}/revert`, payload, signal);
+}
+
+export function fetchOntologyAssociations(
+  query: OntologyAssociationsQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<TrackAssociation>> {
+  return get(withQuery("/api/ontology/associations", { ...query }), signal);
+}
+
+export function decideOntologyAssociation(
+  associationId: string,
+  payload: AssociationDecisionRequest,
+  signal?: AbortSignal,
+): Promise<TrackAssociation> {
+  return post(
+    `/api/ontology/associations/${encodeURIComponent(associationId)}/decision`,
+    payload,
+    signal,
+  );
+}
+
+export function fetchOntologyEmitters(
+  query: OntologyPageQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<EmitterItem>> {
+  return get(withQuery("/api/ontology/emitters", { ...query }), signal);
+}
+
+export function fetchOntologyAssets(
+  query: OntologyPageQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<AssetItem>> {
+  return get(withQuery("/api/ontology/assets", { ...query }), signal);
 }

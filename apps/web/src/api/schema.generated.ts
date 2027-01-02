@@ -36,6 +36,49 @@ export interface ApiSchemas {
     unavailable_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
     unavailable_notice: string | null;
   };
+  AssetResponse: {
+    asset_id: string;
+    asset_type: "sensor_station" | "uav" | "patrol_vessel" | "shore_station";
+    availability: "available" | "busy" | "maintenance" | "offline";
+    is_synthetic: boolean;
+    lat: number | null;
+    lon: number | null;
+    name: string;
+    schema_version: number;
+    synthetic_cost: number;
+    updated_at: string;
+  };
+  AssociationDecisionRequest: {
+    actor: string;
+    decision: "confirmed" | "rejected";
+    reason: string;
+  };
+  AssociationEvidenceResponse: {
+    age_s?: number | null;
+    batch_id?: string | null;
+    correlation_id?: string | null;
+    detection_id?: string | null;
+    position_at?: string | null;
+    raw_id?: string | null;
+    source?: string | null;
+    station?: string | null;
+  };
+  AssociationResponse: {
+    association_id: string;
+    confidence: number;
+    decided_at: string | null;
+    decided_by: string | null;
+    decision_reason: string | null;
+    emitter_id: string | null;
+    evidence: ApiSchemas["AssociationEvidenceResponse"];
+    proposed_at: string;
+    proposed_by: string;
+    reason: string;
+    schema_version: number;
+    status: "suggested" | "confirmed" | "rejected";
+    track_id: string;
+    vessel_mmsi: string | null;
+  };
   AvailableCorrelation: {
     evaluated: number;
     events: Record<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded", number>;
@@ -135,6 +178,27 @@ export interface ApiSchemas {
     signal_strength_dbm: number;
     station_id: string;
   };
+  DetectionItemResponse: {
+    age_s: number | null;
+    cog: number | null;
+    confidence: number | null;
+    created_at: string;
+    current_track_id: string | null;
+    detection_id: string;
+    emitter_id: string | null;
+    lat: number;
+    lon: number;
+    mmsi: string | null;
+    original_track_id: string | null;
+    position_at: string;
+    position_at_ms: number;
+    raw_id: string;
+    received_at: string;
+    schema_version: number;
+    sog: number | null;
+    source: string;
+    station: string | null;
+  };
   DispositionRecord: {
     disposed_at: string;
     disposition_id: string;
@@ -156,6 +220,15 @@ export interface ApiSchemas {
   DispositionResult: {
     disposition: ApiSchemas["DispositionRecord"];
     event: ApiSchemas["EventSummary"];
+  };
+  EmitterResponse: {
+    created_at: string;
+    created_by: string;
+    emitter_id: string;
+    feature_version: string;
+    fingerprint_id: string;
+    freq_band_mhz: string | null;
+    schema_version: number;
   };
   ErrorBody: {
     error: ApiSchemas["ErrorDetail"];
@@ -257,12 +330,24 @@ export interface ApiSchemas {
     new_count: number;
     run_id: string;
   };
+  ItemList_AssetResponse_: {
+    items: Array<ApiSchemas["AssetResponse"]>;
+    total: number;
+  };
+  ItemList_AssociationResponse_: {
+    items: Array<ApiSchemas["AssociationResponse"]>;
+    total: number;
+  };
   ItemList_BatchItem_: {
     items: Array<ApiSchemas["BatchItem"]>;
     total: number;
   };
   ItemList_Detection_: {
     items: Array<ApiSchemas["Detection"]>;
+    total: number;
+  };
+  ItemList_EmitterResponse_: {
+    items: Array<ApiSchemas["EmitterResponse"]>;
     total: number;
   };
   ItemList_EventSummary_: {
@@ -281,6 +366,10 @@ export interface ApiSchemas {
     items: Array<ApiSchemas["RunRecord"]>;
     total: number;
   };
+  ItemList_TrackSummaryResponse_: {
+    items: Array<ApiSchemas["TrackSummaryResponse"]>;
+    total: number;
+  };
   ItemList_Vessel_: {
     items: Array<ApiSchemas["Vessel"]>;
     total: number;
@@ -289,6 +378,57 @@ export interface ApiSchemas {
     known_vessel: number;
     noise: number;
     unknown_target: number;
+  };
+  LineageAssociationSnapshotItem: {
+    association_id: string;
+    snapshot_json: string;
+    status?: string | null;
+  };
+  LineageDetectionLinkItem: {
+    detection_id: string;
+    track_id: string;
+  };
+  LineageEventResponse: {
+    actor: string;
+    confidence: number | null;
+    created_at: string;
+    detection_ids: Array<string>;
+    event_kind: "create" | "status_change" | "merge" | "split" | "close" | "revert" | "association_decision";
+    lineage_id: string;
+    new_snapshot: ApiSchemas["LineageSnapshotResponse"];
+    previous_snapshot: ApiSchemas["LineageSnapshotResponse"];
+    primary_track_id: string;
+    reason: string;
+    reverted_lineage_id: string | null;
+    schema_version: number;
+    secondary_track_id: string | null;
+  };
+  LineageRevertRequest: {
+    actor: string;
+    reason: string;
+  };
+  LineageSnapshotResponse: {
+    associations: Array<ApiSchemas["LineageAssociationSnapshotItem"]>;
+    detections: Array<ApiSchemas["LineageDetectionLinkItem"]>;
+    tracks: Array<ApiSchemas["LineageTrackSnapshotItem"]>;
+  };
+  LineageTrackSnapshotItem: {
+    merged_into_track_id?: string | null;
+    snapshot_json: string;
+    status?: string | null;
+    track_id: string;
+    updated_at?: string | null;
+  };
+  LinkedEventItemResponse: {
+    confidence: number | null;
+    ended_at: string;
+    event_id: string;
+    event_type: string;
+    is_current: boolean;
+    lat: number | null;
+    lon: number | null;
+    started_at: string;
+    status: string;
   };
   ModelItem: {
     avg_duration_ms: number | null;
@@ -302,6 +442,22 @@ export interface ApiSchemas {
     max_duration_ms: number | null;
     model_name: string;
     model_version: string;
+  };
+  OntologySyncRequest: {
+    actor?: string;
+    batch_id: string;
+    reference_now?: string | null;
+  };
+  OntologySyncResponse: {
+    associations_created: number;
+    batch_id: string;
+    detections_created: number;
+    emitters_created: number;
+    events_linked: number;
+    schema_version: number;
+    stations_upserted: number;
+    tracks_created: number;
+    tracks_updated: number;
   };
   PipelineRunRequest: {
     batch_id: string;
@@ -492,6 +648,45 @@ export interface ApiSchemas {
     timestamp: string;
     total_records: number | null;
   };
+  TimelineEntryDetailsResponse: {
+    confidence?: number | null;
+    current_track_id?: string | null;
+    decision_reason?: string | null;
+    detection_count?: number | null;
+    emitter_id?: string | null;
+    ended_at?: string | null;
+    event_kind?: string | null;
+    event_type?: string | null;
+    is_current?: boolean | null;
+    mmsi?: string | null;
+    original_track_id?: string | null;
+    primary_track_id?: string | null;
+    raw_id?: string | null;
+    reason?: string | null;
+    reverted_lineage_id?: string | null;
+    secondary_track_id?: string | null;
+    status?: string | null;
+  };
+  TimelineEntryResponse: {
+    actor: string | null;
+    age_s: number | null;
+    details: ApiSchemas["TimelineEntryDetailsResponse"];
+    entry_kind: "detection" | "lineage" | "association" | "event";
+    position_at: string | null;
+    reference_id: string;
+    source: string | null;
+    station: string | null;
+    summary: string;
+    timestamp: string;
+  };
+  TrackDetailResponse: {
+    associations: Array<ApiSchemas["AssociationResponse"]>;
+    detections: Array<ApiSchemas["DetectionItemResponse"]>;
+    events: Array<ApiSchemas["LinkedEventItemResponse"]>;
+    lineage: Array<ApiSchemas["LineageEventResponse"]>;
+    track: ApiSchemas["TrackSummaryResponse"];
+    uncertainty_ellipse: ApiSchemas["UncertaintyEllipseResponse"];
+  };
   TrackFragmentPoint: {
     cog: number;
     event_time: string;
@@ -500,6 +695,18 @@ export interface ApiSchemas {
     raw_id: string;
     side: "before" | "after";
     sog: number;
+  };
+  TrackMergeRequest: {
+    actor: string;
+    confidence?: number | null;
+    primary_track_id: string;
+    reason: string;
+    secondary_track_id: string;
+  };
+  TrackMergeResponse: {
+    lineage: ApiSchemas["LineageEventResponse"];
+    primary_track: ApiSchemas["TrackSummaryResponse"];
+    secondary_track: ApiSchemas["TrackSummaryResponse"];
   };
   TrackPoint: {
     clock_offset_ms: number;
@@ -515,6 +722,56 @@ export interface ApiSchemas {
     sog: number;
     station_id: string;
   };
+  TrackSplitRequest: {
+    actor: string;
+    confidence?: number | null;
+    detection_ids: Array<string>;
+    reason: string;
+  };
+  TrackSplitResponse: {
+    lineage: ApiSchemas["LineageEventResponse"];
+    new_track: ApiSchemas["TrackSummaryResponse"];
+    source_track: ApiSchemas["TrackSummaryResponse"];
+  };
+  TrackStatusChangeRequest: {
+    actor: string;
+    confidence?: number | null;
+    new_status: "tentative" | "confirmed" | "coasting" | "closed";
+    reason: string;
+  };
+  TrackStatusChangeResponse: {
+    lineage: ApiSchemas["LineageEventResponse"];
+    track: ApiSchemas["TrackSummaryResponse"];
+  };
+  TrackSummaryResponse: {
+    confidence: number;
+    created_at: string;
+    created_by: string;
+    detection_count: number;
+    emitter_id: string | null;
+    last_age_s: number | null;
+    last_cog: number | null;
+    last_lat: number;
+    last_lon: number;
+    last_position_at: string;
+    last_position_at_ms: number;
+    last_sog: number | null;
+    last_source: string;
+    last_station: string | null;
+    merged_into_track_id: string | null;
+    reason: string;
+    schema_version: number;
+    status: "tentative" | "confirmed" | "coasting" | "closed";
+    track_id: string;
+    uncertainty_ellipse: ApiSchemas["UncertaintyEllipseResponse"];
+    updated_at: string;
+    vessel_mmsi: string | null;
+  };
+  TrackTimelineResponse: {
+    items: Array<ApiSchemas["TimelineEntryResponse"]>;
+    total: number;
+    track_id: string;
+  };
   TrendBucket: {
     bucket_start: string;
     counts: ApiSchemas["EventCounts"];
@@ -523,6 +780,11 @@ export interface ApiSchemas {
     reason: string;
     status: "not_available";
     success_rate: null;
+  };
+  UncertaintyEllipseResponse: {
+    bearing_deg: number;
+    semi_major_m: number;
+    semi_minor_m: number;
   };
   VersionedItemList_CorrelationEvidence_: {
     data_version: number;
@@ -658,6 +920,82 @@ export interface ApiOperations {
     query: never;
     body: never;
     response: ApiSchemas["ItemList_ModelItem_"];
+  };
+  "GET /api/ontology/assets": {
+    query: {
+      limit?: number;
+      offset?: number;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_AssetResponse_"];
+  };
+  "GET /api/ontology/associations": {
+    query: {
+      limit?: number;
+      offset?: number;
+      status?: "suggested" | "confirmed" | "rejected" | null;
+      track_id?: string | null;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_AssociationResponse_"];
+  };
+  "POST /api/ontology/associations/{association_id}/decision": {
+    query: never;
+    body: ApiSchemas["AssociationDecisionRequest"];
+    response: ApiSchemas["AssociationResponse"];
+  };
+  "GET /api/ontology/emitters": {
+    query: {
+      limit?: number;
+      offset?: number;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_EmitterResponse_"];
+  };
+  "POST /api/ontology/lineage/{lineage_id}/revert": {
+    query: never;
+    body: ApiSchemas["LineageRevertRequest"];
+    response: ApiSchemas["LineageEventResponse"];
+  };
+  "POST /api/ontology/sync": {
+    query: never;
+    body: ApiSchemas["OntologySyncRequest"];
+    response: ApiSchemas["OntologySyncResponse"];
+  };
+  "GET /api/ontology/tracks": {
+    query: {
+      include_closed?: boolean;
+      limit?: number;
+      offset?: number;
+      status?: "tentative" | "confirmed" | "coasting" | "closed" | null;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_TrackSummaryResponse_"];
+  };
+  "POST /api/ontology/tracks/merge": {
+    query: never;
+    body: ApiSchemas["TrackMergeRequest"];
+    response: ApiSchemas["TrackMergeResponse"];
+  };
+  "GET /api/ontology/tracks/{track_id}": {
+    query: never;
+    body: never;
+    response: ApiSchemas["TrackDetailResponse"];
+  };
+  "POST /api/ontology/tracks/{track_id}/split": {
+    query: never;
+    body: ApiSchemas["TrackSplitRequest"];
+    response: ApiSchemas["TrackSplitResponse"];
+  };
+  "POST /api/ontology/tracks/{track_id}/status": {
+    query: never;
+    body: ApiSchemas["TrackStatusChangeRequest"];
+    response: ApiSchemas["TrackStatusChangeResponse"];
+  };
+  "GET /api/ontology/tracks/{track_id}/timeline": {
+    query: never;
+    body: never;
+    response: ApiSchemas["TrackTimelineResponse"];
   };
   "POST /api/pipeline/run": {
     query: never;

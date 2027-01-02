@@ -322,6 +322,100 @@
         "title": "AssociationDecisionRequest",
         "type": "object"
       },
+      "AssociationEvidenceResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "detection_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detection Id"
+          },
+          "position_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position At"
+          },
+          "raw_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          }
+        },
+        "title": "AssociationEvidenceResponse",
+        "type": "object"
+      },
       "AssociationResponse": {
         "properties": {
           "association_id": {
@@ -377,9 +471,7 @@
             "title": "Emitter Id"
           },
           "evidence": {
-            "additionalProperties": true,
-            "title": "Evidence",
-            "type": "object"
+            "$ref": "#/components/schemas/AssociationEvidenceResponse"
           },
           "proposed_at": {
             "title": "Proposed At",
@@ -2472,6 +2564,53 @@
         "title": "LabelCounts",
         "type": "object"
       },
+      "LineageAssociationSnapshotItem": {
+        "properties": {
+          "association_id": {
+            "title": "Association Id",
+            "type": "string"
+          },
+          "snapshot_json": {
+            "title": "Snapshot Json",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "association_id",
+          "snapshot_json"
+        ],
+        "title": "LineageAssociationSnapshotItem",
+        "type": "object"
+      },
+      "LineageDetectionLinkItem": {
+        "properties": {
+          "detection_id": {
+            "title": "Detection Id",
+            "type": "string"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detection_id",
+          "track_id"
+        ],
+        "title": "LineageDetectionLinkItem",
+        "type": "object"
+      },
       "LineageEventResponse": {
         "properties": {
           "actor": {
@@ -2518,14 +2657,10 @@
             "type": "string"
           },
           "new_snapshot": {
-            "additionalProperties": true,
-            "title": "New Snapshot",
-            "type": "object"
+            "$ref": "#/components/schemas/LineageSnapshotResponse"
           },
           "previous_snapshot": {
-            "additionalProperties": true,
-            "title": "Previous Snapshot",
-            "type": "object"
+            "$ref": "#/components/schemas/LineageSnapshotResponse"
           },
           "primary_track_id": {
             "title": "Primary Track Id",
@@ -2601,6 +2736,89 @@
           "reason"
         ],
         "title": "LineageRevertRequest",
+        "type": "object"
+      },
+      "LineageSnapshotResponse": {
+        "properties": {
+          "associations": {
+            "items": {
+              "$ref": "#/components/schemas/LineageAssociationSnapshotItem"
+            },
+            "title": "Associations",
+            "type": "array"
+          },
+          "detections": {
+            "items": {
+              "$ref": "#/components/schemas/LineageDetectionLinkItem"
+            },
+            "title": "Detections",
+            "type": "array"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/LineageTrackSnapshotItem"
+            },
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tracks",
+          "detections",
+          "associations"
+        ],
+        "title": "LineageSnapshotResponse",
+        "type": "object"
+      },
+      "LineageTrackSnapshotItem": {
+        "properties": {
+          "merged_into_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into Track Id"
+          },
+          "snapshot_json": {
+            "title": "Snapshot Json",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "track_id",
+          "snapshot_json"
+        ],
+        "title": "LineageTrackSnapshotItem",
         "type": "object"
       },
       "LinkedEventItemResponse": {
@@ -4064,6 +4282,199 @@
         "title": "SwitchAuditItem",
         "type": "object"
       },
+      "TimelineEntryDetailsResponse": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "current_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Track Id"
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Reason"
+          },
+          "detection_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detection Count"
+          },
+          "emitter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitter Id"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "event_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Kind"
+          },
+          "event_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Type"
+          },
+          "is_current": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Current"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "original_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Track Id"
+          },
+          "primary_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Track Id"
+          },
+          "raw_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reverted_lineage_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverted Lineage Id"
+          },
+          "secondary_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary Track Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "TimelineEntryDetailsResponse",
+        "type": "object"
+      },
       "TimelineEntryResponse": {
         "properties": {
           "actor": {
@@ -4089,9 +4500,7 @@
             "title": "Age S"
           },
           "details": {
-            "additionalProperties": true,
-            "title": "Details",
-            "type": "object"
+            "$ref": "#/components/schemas/TimelineEntryDetailsResponse"
           },
           "entry_kind": {
             "enum": [

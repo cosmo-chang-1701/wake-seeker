@@ -13,14 +13,16 @@ import { MapPage } from "./pages/MapPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PipelinePage } from "./pages/PipelinePage";
 import { SystemPage } from "./pages/SystemPage";
+import { TracksPage } from "./pages/TracksPage";
 import { RoleProvider, useRole } from "./role";
 
-type Page = "overview" | "map" | "events" | "pipeline" | "system";
+type Page = "overview" | "map" | "tracks" | "events" | "pipeline" | "system";
 
 /** 依導覽顯示順序排列 */
 const NAV_ITEMS: { page: Page; label: string }[] = [
   { page: "overview", label: "態勢總覽" },
   { page: "map", label: "態勢地圖" },
+  { page: "tracks", label: "航跡本體" },
   { page: "events", label: "事件清單" },
   { page: "pipeline", label: "資料管線" },
   { page: "system", label: "系統狀態" },
@@ -55,6 +57,8 @@ function CurrentPage({ page, eventId, status }: Route) {
       return <OverviewPage />;
     case "map":
       return <MapPage />;
+    case "tracks":
+      return <TracksPage />;
     case "events":
       return <EventsPage initialEventId={eventId} initialStatus={status} />;
     case "pipeline":

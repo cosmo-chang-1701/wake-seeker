@@ -633,3 +633,312 @@ export interface EvaluationReport {
   untraceable_events: number | null;
   unreadable_files: string[];
 }
+
+export type TrackStatus = "tentative" | "confirmed" | "coasting" | "closed";
+
+export type LineageEventKind =
+  | "create"
+  | "status_change"
+  | "merge"
+  | "split"
+  | "close"
+  | "revert"
+  | "association_decision";
+
+export type AssociationStatus = "suggested" | "confirmed" | "rejected";
+export type AssociationDecision = "confirmed" | "rejected";
+export type AssetType = "sensor_station" | "uav" | "patrol_vessel" | "shore_station";
+export type AssetAvailability = "available" | "busy" | "maintenance" | "offline";
+export type TimelineEntryKind = "detection" | "lineage" | "association" | "event";
+
+export interface UncertaintyEllipse {
+  semi_major_m: number;
+  semi_minor_m: number;
+  bearing_deg: number;
+}
+
+export interface OntologySyncRequest {
+  batch_id: string;
+  reference_now?: string | null;
+  actor?: string;
+}
+
+export interface OntologySyncResponse {
+  batch_id: string;
+  emitters_created: number;
+  stations_upserted: number;
+  detections_created: number;
+  tracks_created: number;
+  tracks_updated: number;
+  associations_created: number;
+  events_linked: number;
+  schema_version: number;
+}
+
+export interface TrackSummary {
+  track_id: string;
+  status: TrackStatus;
+  vessel_mmsi: string | null;
+  emitter_id: string | null;
+  last_lat: number;
+  last_lon: number;
+  last_sog: number | null;
+  last_cog: number | null;
+  last_position_at: string;
+  last_position_at_ms: number;
+  last_source: string;
+  last_station: string | null;
+  last_age_s: number | null;
+  uncertainty_ellipse: UncertaintyEllipse;
+  confidence: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  reason: string;
+  merged_into_track_id: string | null;
+  schema_version: number;
+  detection_count: number;
+}
+
+export interface OntologyDetection {
+  detection_id: string;
+  raw_id: string;
+  source: string;
+  station: string | null;
+  position_at: string;
+  position_at_ms: number;
+  received_at: string;
+  age_s: number | null;
+  lat: number;
+  lon: number;
+  sog: number | null;
+  cog: number | null;
+  confidence: number | null;
+  original_track_id: string | null;
+  current_track_id: string | null;
+  emitter_id: string | null;
+  mmsi: string | null;
+  created_at: string;
+  schema_version: number;
+}
+
+export interface LinkedEvent {
+  event_id: string;
+  event_type: string;
+  status: string;
+  started_at: string;
+  ended_at: string;
+  lat: number | null;
+  lon: number | null;
+  confidence: number | null;
+  is_current: boolean;
+}
+
+export interface LineageTrackSnapshotItem {
+  track_id: string;
+  status?: string | null;
+  merged_into_track_id?: string | null;
+  updated_at?: string | null;
+  snapshot_json: string;
+}
+
+export interface LineageDetectionLinkItem {
+  detection_id: string;
+  track_id: string;
+}
+
+export interface LineageAssociationSnapshotItem {
+  association_id: string;
+  status?: string | null;
+  snapshot_json: string;
+}
+
+export interface LineageSnapshot {
+  tracks: LineageTrackSnapshotItem[];
+  detections: LineageDetectionLinkItem[];
+  associations: LineageAssociationSnapshotItem[];
+}
+
+export interface LineageEvent {
+  lineage_id: string;
+  event_kind: LineageEventKind;
+  primary_track_id: string;
+  secondary_track_id: string | null;
+  detection_ids: string[];
+  previous_snapshot: LineageSnapshot;
+  new_snapshot: LineageSnapshot;
+  reverted_lineage_id: string | null;
+  actor: string;
+  reason: string;
+  confidence: number | null;
+  created_at: string;
+  schema_version: number;
+}
+
+export interface AssociationEvidence {
+  batch_id?: string | null;
+  detection_id?: string | null;
+  raw_id?: string | null;
+  correlation_id?: string | null;
+  source?: string | null;
+  station?: string | null;
+  position_at?: string | null;
+  age_s?: number | null;
+}
+
+export interface TrackAssociation {
+  association_id: string;
+  track_id: string;
+  vessel_mmsi: string | null;
+  emitter_id: string | null;
+  status: AssociationStatus;
+  confidence: number;
+  reason: string;
+  evidence: AssociationEvidence;
+  proposed_by: string;
+  proposed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  schema_version: number;
+}
+
+export interface TimelineEntryDetails {
+  raw_id?: string | null;
+  original_track_id?: string | null;
+  current_track_id?: string | null;
+  mmsi?: string | null;
+  emitter_id?: string | null;
+  event_kind?: string | null;
+  primary_track_id?: string | null;
+  secondary_track_id?: string | null;
+  detection_count?: number | null;
+  reverted_lineage_id?: string | null;
+  status?: string | null;
+  reason?: string | null;
+  decision_reason?: string | null;
+  event_type?: string | null;
+  ended_at?: string | null;
+  is_current?: boolean | null;
+  confidence?: number | null;
+}
+
+export interface TimelineEntry {
+  entry_kind: TimelineEntryKind;
+  timestamp: string;
+  summary: string;
+  source: string | null;
+  station: string | null;
+  position_at: string | null;
+  age_s: number | null;
+  actor: string | null;
+  reference_id: string;
+  details: TimelineEntryDetails;
+}
+
+export interface TrackDetail {
+  track: TrackSummary;
+  uncertainty_ellipse: UncertaintyEllipse;
+  detections: OntologyDetection[];
+  events: LinkedEvent[];
+  associations: TrackAssociation[];
+  lineage: LineageEvent[];
+}
+
+export interface TrackTimelineResponse {
+  track_id: string;
+  items: TimelineEntry[];
+  total: number;
+}
+
+export interface OntologyTracksQuery {
+  status?: TrackStatus | null;
+  include_closed?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface OntologyAssociationsQuery {
+  status?: AssociationStatus | null;
+  track_id?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+export interface OntologyPageQuery {
+  limit?: number;
+  offset?: number;
+}
+
+export interface TrackStatusRequest {
+  new_status: TrackStatus;
+  actor: string;
+  reason: string;
+  confidence?: number | null;
+}
+
+export interface TrackStatusChangeResponse {
+  track: TrackSummary;
+  lineage: LineageEvent;
+}
+
+export interface TrackMergeRequest {
+  primary_track_id: string;
+  secondary_track_id: string;
+  actor: string;
+  reason: string;
+  confidence?: number | null;
+}
+
+export interface TrackMergeResponse {
+  primary_track: TrackSummary;
+  secondary_track: TrackSummary;
+  lineage: LineageEvent;
+}
+
+export interface TrackSplitRequest {
+  detection_ids: string[];
+  actor: string;
+  reason: string;
+  confidence?: number | null;
+}
+
+export interface TrackSplitResponse {
+  source_track: TrackSummary;
+  new_track: TrackSummary;
+  lineage: LineageEvent;
+}
+
+export interface LineageRevertRequest {
+  actor: string;
+  reason: string;
+}
+
+export interface AssociationDecisionRequest {
+  decision: AssociationDecision;
+  actor: string;
+  reason: string;
+}
+
+export interface EmitterItem {
+  emitter_id: string;
+  fingerprint_id: string;
+  freq_band_mhz: string | null;
+  feature_version: string;
+  schema_version: number;
+  created_at: string;
+  created_by: string;
+}
+
+export interface AssetItem {
+  asset_id: string;
+  name: string;
+  asset_type: AssetType;
+  availability: AssetAvailability;
+  lat: number | null;
+  lon: number | null;
+  synthetic_cost: number;
+  is_synthetic: boolean;
+  updated_at: string;
+  schema_version: number;
+}

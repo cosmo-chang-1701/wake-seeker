@@ -3,6 +3,7 @@
 // 若後端改欄位、改為可空、增刪選填欄位、改動 readonly、擴充回應列舉或出現 any，
 // typecheck 必須立即失敗直到 types.ts 同步更新。
 import type {
+  decideOntologyAssociation,
   fetchAisAudit,
   fetchAisCoverage,
   fetchAisRegions,
@@ -17,14 +18,25 @@ import type {
   fetchEventEvidence,
   fetchEvents,
   fetchModels,
+  fetchOntologyAssets,
+  fetchOntologyAssociations,
+  fetchOntologyEmitters,
+  fetchOntologyTrackDetail,
+  fetchOntologyTrackTimeline,
+  fetchOntologyTracks,
   fetchPipelineRuns,
   fetchQualityReport,
   fetchQuarantine,
   fetchStations,
   fetchVesselTrack,
   fetchVessels,
+  mergeOntologyTracks,
+  revertOntologyLineage,
   runPipeline,
+  splitOntologyTrack,
   submitDisposition,
+  syncOntology,
+  transitionOntologyTrackStatus,
 } from "./client";
 import type { ApiOperations, ApiSchemas } from "./schema.generated";
 import type { ApiErrorBody } from "./types";
@@ -218,6 +230,52 @@ type ClientOperationContracts = {
   };
   "GET /api/ais-sources/audit": {
     response: Awaited<ReturnType<typeof fetchAisAudit>>;
+  };
+  "POST /api/ontology/sync": {
+    response: Awaited<ReturnType<typeof syncOntology>>;
+    body: Parameters<typeof syncOntology>[0];
+  };
+  "GET /api/ontology/tracks": {
+    response: Awaited<ReturnType<typeof fetchOntologyTracks>>;
+    query: NonNullable<Parameters<typeof fetchOntologyTracks>[0]>;
+  };
+  "GET /api/ontology/tracks/{track_id}": {
+    response: Awaited<ReturnType<typeof fetchOntologyTrackDetail>>;
+  };
+  "GET /api/ontology/tracks/{track_id}/timeline": {
+    response: Awaited<ReturnType<typeof fetchOntologyTrackTimeline>>;
+  };
+  "POST /api/ontology/tracks/{track_id}/status": {
+    response: Awaited<ReturnType<typeof transitionOntologyTrackStatus>>;
+    body: Parameters<typeof transitionOntologyTrackStatus>[1];
+  };
+  "POST /api/ontology/tracks/merge": {
+    response: Awaited<ReturnType<typeof mergeOntologyTracks>>;
+    body: Parameters<typeof mergeOntologyTracks>[0];
+  };
+  "POST /api/ontology/tracks/{track_id}/split": {
+    response: Awaited<ReturnType<typeof splitOntologyTrack>>;
+    body: Parameters<typeof splitOntologyTrack>[1];
+  };
+  "POST /api/ontology/lineage/{lineage_id}/revert": {
+    response: Awaited<ReturnType<typeof revertOntologyLineage>>;
+    body: Parameters<typeof revertOntologyLineage>[1];
+  };
+  "GET /api/ontology/associations": {
+    response: Awaited<ReturnType<typeof fetchOntologyAssociations>>;
+    query: NonNullable<Parameters<typeof fetchOntologyAssociations>[0]>;
+  };
+  "POST /api/ontology/associations/{association_id}/decision": {
+    response: Awaited<ReturnType<typeof decideOntologyAssociation>>;
+    body: Parameters<typeof decideOntologyAssociation>[1];
+  };
+  "GET /api/ontology/emitters": {
+    response: Awaited<ReturnType<typeof fetchOntologyEmitters>>;
+    query: NonNullable<Parameters<typeof fetchOntologyEmitters>[0]>;
+  };
+  "GET /api/ontology/assets": {
+    response: Awaited<ReturnType<typeof fetchOntologyAssets>>;
+    query: NonNullable<Parameters<typeof fetchOntologyAssets>[0]>;
   };
 };
 

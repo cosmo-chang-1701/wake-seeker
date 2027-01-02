@@ -11,7 +11,7 @@
 | C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 待 Gate 確認；已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
 | C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
 | C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
-| C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 實作完成（待 Gate 確認） | 雙重方言 migration（`0010` + `0011`）、8 張新表註冊於 `db_roles.py`、12 個 `/api/ontology/*` 端點與合成 seed `42` AIS+RF 分群準確度測試 |
+| C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
 
 ## C0 既有基線驗證結果
 
@@ -155,6 +155,22 @@
   - 前端 `generate-api-types.mjs --check`：`exit 0`；`tsc --noEmit`：`exit 0`；`vitest run`（3 檔：`AisSourcesSection.test.tsx` 5、`SystemPage.test.tsx` 27、`PipelinePage.test.tsx` 43）：**`3 passed (75 tests)`**。
   - `oxlint`：未執行（既有 `node_modules/.bin` 未安裝 `oxlint`，且工作樹未安裝 `node_modules`）。
 
+## C5 Stage 2（M5 Frontend）實作摘要
+
+- **嚴格 OpenAPI 契約修復與型別產生器同步**：
+  - 於 `apps/web/scripts/generate-api-types.mjs` 僅擴充 `METADATA_KEYWORDS`（新增 `minLength`、`minItems`、`maxItems`），完整保留對 `additionalProperties: true` 的嚴格拒絕防護。
+  - 於 `apps/api/schemas/ontology.py` 將 4 處未定型 `dict[str, object]` 替換為嚴格 Pydantic 模型（`AssociationEvidenceResponse`、`LineageSnapshotResponse`、`TimelineEntryDetailsResponse`，並以 `@field_validator` 相容轉換原始快照字典且不修改路由），重新產生 `apps/api/openapi.json` 與 `apps/web/src/api/schema.generated.ts`。
+  - 於 `apps/api/tests/test_ontology_tracks.py` 補齊結構化欄位往返斷言。
+- **前端 API 客戶端與契約驗證（`apps/web/src/api/{types,client,contract}.ts`）**：
+  - 補齊 12 個 `/api/ontology/*` 端點的嚴格 TypeScript 型別（零 `any`）、客戶端函式（`syncOntology`、`fetchOntologyTracks`、`fetchOntologyTrackDetail`、`fetchOntologyTrackTimeline`、`transitionOntologyTrackStatus`、`mergeOntologyTracks`、`splitOntologyTrack`、`revertOntologyLineage`、`fetchOntologyAssociations`、`decideOntologyAssociation`、`fetchOntologyEmitters`、`fetchOntologyAssets`），並全數登錄於 `contract.ts` `ClientOperationContracts`。
+- **不確定橢圓幾何與航跡本體工作台（`ellipse.ts`、`TrackWorkbenchSection.tsx`、`TracksPage.tsx`）**：
+  - 新增純函式 `ellipseSvgPoints` 與 `ellipseGeoPoints`（正北為 0° 順時針方位角，供 SVG 預覽與未來 Leaflet 複用）。
+  - 新增 `TrackWorkbenchSection` 與 `TracksPage` 掛載於 `#/tracks`（`航跡本體`），並同步更新 `App.tsx` 與 `App.test.tsx`（6 個導覽頁，不更動既有 M1–M4 頁面）。
+  - 航跡清單與證據時間軸明確呈現 A 階段來源欄位（`source`、`station`、`position_at`、`age_s`），明細區顯示 SVG 不確定橢圓與不可變 `original_track_id` 徽章；所有狀態轉移、合併、拆分、復原與 AIS↔RF 關聯決策皆強制填入 `actor` 與 `reason`，並以 `role="alert"` 原樣呈現 `409 ontology_conflict` 等後端錯誤。
+- **驗證結果（Docker `--network none`）**：
+  - 後端 pytest（`test_ontology_tracks.py`、`test_openapi.py`）：`32 passed, 11 skipped in 10.68s`。
+  - 前端 `generate-api-types.mjs --check`、`tsc --noEmit` 與 `vitest run`（`generate-api-types.test.mjs` 30、`client.test.ts` 23、`App.test.tsx` 28、`TrackWorkbenchSection.test.tsx` 7）：共 `88 passed`（exit 0）。
+
 ## 待辦與後續邊界
 
-- 另行檢查 C4 Stage 2 Gate 與後續檢查點。
+- 另行檢查 C5 Stage 2 Gate 與後續檢查點。
