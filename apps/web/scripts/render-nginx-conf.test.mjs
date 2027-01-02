@@ -46,6 +46,28 @@ describe("render-nginx-conf", () => {
     expect(result.stdout.match(/\$\{/g)).toHaveLength(1);
   });
 
+  it("保留 /api/ws/events WebSocket 反向代理與四個上游轉發設定", () => {
+    const result = run({});
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("map $http_upgrade $connection_upgrade");
+    expect(result.stdout).toContain("location = /api/ws/events");
+    const wsMatch = result.stdout.match(/^[ \t]*location = \/api\/ws\/events\s*\{([^}]*)\}/m);
+    expect(wsMatch).not.toBeNull();
+    const wsBlock = wsMatch[1];
+    for (const directive of [
+      "proxy_http_version 1.1;",
+      "proxy_set_header Upgrade $http_upgrade;",
+      "proxy_set_header Connection $connection_upgrade;",
+      "proxy_set_header Host $http_host;",
+      "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+      "proxy_set_header X-Forwarded-Proto $scheme;",
+      "proxy_pass $api_upstream;",
+    ]) {
+      expect(wsBlock).toContain(directive);
+    }
+    expect(result.stdout.match(/proxy_pass \$api_upstream;/g)).toHaveLength(4);
+  });
+
   it.each([
     [`https://tiles.example.org${TEMPLATE_PATH}`, "https://tiles.example.org"],
     [`HTTPS://Tiles.Example.org:443${TEMPLATE_PATH}`, "https://tiles.example.org"],
