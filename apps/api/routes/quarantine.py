@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from api.db import Database
 from api.dependencies import get_database
+from api.errors import error_responses
 from api.pipeline.queries import in_batch_content
 from api.schemas.quarantine import QuarantineItem, QuarantineList, QuarantineReason
 
@@ -15,7 +16,12 @@ router = APIRouter()
 _MAX_OFFSET = 2**63 - 1
 
 
-@router.get("/quarantine")
+@router.get(
+    "/quarantine",
+    responses=error_responses(
+        "host_not_allowed", "invalid_request", "internal_error", "database_unavailable"
+    ),
+)
 def list_quarantine(
     database: Annotated[Database, Depends(get_database, scope="function")],
     batch_id: Annotated[str | None, Query(pattern=r"^batch-[0-9a-f]{16}$")] = None,

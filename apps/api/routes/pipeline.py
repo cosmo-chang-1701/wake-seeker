@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from api.batch_queries import list_batches
 from api.db import Database, is_database_busy
 from api.dependencies import get_database, get_pipeline_config
-from api.errors import ApiError
+from api.errors import ApiError, error_responses
 from api.pipeline.config import PipelineConfig
 from api.pipeline.queries import StagePrerequisiteError, require_landed_batch
 from api.pipeline.runner import (
@@ -41,7 +41,19 @@ _PUBLIC_ERROR_TYPES = frozenset({StagePrerequisiteError.__name__, LookupError.__
 _STORED_ERROR = re.compile(r"(?P<type_name>[A-Za-z_]\w*): (?P<message>.*)", re.DOTALL)
 
 
-@router.post("/pipeline/run")
+@router.post(
+    "/pipeline/run",
+    responses=error_responses(
+        "host_not_allowed",
+        "batch_not_found",
+        "pipeline_busy",
+        "stage_prerequisite",
+        "invalid_request",
+        "pipeline_failed",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def run_stages(
     request: PipelineRunRequest,
     database: Annotated[Database, Depends(get_database, scope="function")],
@@ -128,7 +140,12 @@ def _failed_stage(database: Database, batch_id: str, after_seq: int) -> str | No
     return str(rows[0]["stage"]) if rows else None
 
 
-@router.get("/pipeline/runs")
+@router.get(
+    "/pipeline/runs",
+    responses=error_responses(
+        "host_not_allowed", "invalid_request", "internal_error", "database_unavailable"
+    ),
+)
 def list_runs(
     database: Annotated[Database, Depends(get_database, scope="function")],
     batch_id: Annotated[str | None, Query(pattern=BATCH_ID_PATTERN)] = None,
@@ -200,7 +217,12 @@ def _to_record(rows: list[dict[str, Any]]) -> RunRecord:
     )
 
 
-@router.get("/batches")
+@router.get(
+    "/batches",
+    responses=error_responses(
+        "host_not_allowed", "invalid_request", "internal_error", "database_unavailable"
+    ),
+)
 def get_batches(
     database: Annotated[Database, Depends(get_database, scope="function")],
     limit: Annotated[int, Query(ge=1, le=200)] = 20,

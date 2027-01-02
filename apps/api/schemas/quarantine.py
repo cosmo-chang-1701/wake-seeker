@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel
 
-from api.schemas.common import ItemList
+from api.schemas.common import ItemList, SourceName
 
 
 class QuarantineReason(BaseModel):
@@ -14,7 +14,7 @@ class QuarantineReason(BaseModel):
 class QuarantineItem(BaseModel):
     raw_id: str
     batch_id: str
-    source: str
+    source: SourceName
     received_at: str
     quarantined_at: str
     reasons: list[QuarantineReason]

@@ -413,3 +413,20 @@ def test_server_log_redacts_before_truncating(
     [line] = _server_log(caplog)
     for fragment in (_SECRET[:8], _PASSWORD[:4]):
         assert fragment not in line
+
+
+def test_server_log_omits_malformed_database_url_parse_error_text(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    secret_fragment = "sec%zzret"
+    monkeypatch.setenv(
+        "DATABASE_URL", f"postgresql://someone:{secret_fragment}@db.invalid/nowhere"
+    )
+
+    response = TestClient(create_app(), base_url="http://localhost").get("/readyz")
+
+    assert response.status_code == 503
+    [line] = _server_log(caplog)
+    assert "ProgrammingError" in line
+    for fragment in (secret_fragment, "sec%", "zzret", "invalid percent-encoded"):
+        assert fragment not in line

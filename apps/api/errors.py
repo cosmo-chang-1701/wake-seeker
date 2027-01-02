@@ -2,7 +2,10 @@
 
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
 
+import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -36,6 +39,73 @@ class ApiError(Exception):
         self.status_code = status_code
         self.code = code
         self.message = message
+
+
+@dataclass(frozen=True)
+class ErrorSpec:
+    # status_code 為 None 代表沒有固定狀態碼（如框架例外的備援代碼 http_error）
+    status_code: int | None
+    description: str
+
+
+# 所有非測試程式碼會回傳的錯誤代碼對照表，供 OpenAPI 回應定義與測試對帳共用
+ERROR_CATALOG: dict[str, ErrorSpec] = {
+    "host_not_allowed": ErrorSpec(400, "不允許以此主機名稱存取本服務"),
+    "upload_incomplete": ErrorSpec(400, "上傳中斷，批次未匯入"),
+    "batch_not_found": ErrorSpec(404, "找不到指定的批次"),
+    "event_not_found": ErrorSpec(404, "找不到指定的事件"),
+    "disposition_not_found": ErrorSpec(404, "找不到指定的處置紀錄"),
+    "vessel_not_found": ErrorSpec(404, "找不到此船舶的定位資料"),
+    "not_found": ErrorSpec(404, "找不到指定的路徑或資源"),
+    "method_not_allowed": ErrorSpec(405, "此路徑不支援所用的 HTTP 方法"),
+    "upload_timeout": ErrorSpec(408, "上傳逾時，請重新上傳"),
+    "pipeline_busy": ErrorSpec(409, "另一個批次或管線作業正在執行中，請稍後再試"),
+    "stage_prerequisite": ErrorSpec(409, "管線階段前置條件尚未滿足或結果已過期"),
+    "event_not_current": ErrorSpec(409, "此事件已不是現行事件，無法處置"),
+    "event_status_conflict": ErrorSpec(409, "事件狀態已被更新，請重新整理後再處置"),
+    "payload_too_large": ErrorSpec(413, "批次檔超過大小上限"),
+    "unsupported_media_type": ErrorSpec(415, "Content-Type 必須是 application/x-ndjson"),
+    "invalid_request": ErrorSpec(422, "請求參數不符規定"),
+    "invalid_batch": ErrorSpec(422, "批次檔格式不符規定或沒有任何訊息"),
+    "ground_truth_invalid": ErrorSpec(500, "對帳檔無法使用"),
+    "pipeline_failed": ErrorSpec(500, "管線執行失敗，詳情請查看管線執行紀錄"),
+    "internal_error": ErrorSpec(500, "伺服器發生未預期的錯誤"),
+    "database_unavailable": ErrorSpec(503, "目前無法連線資料庫或資料庫忙碌中，請稍後再試"),
+    "http_error": ErrorSpec(None, "其他 HTTP 錯誤（狀態碼沿用框架例外）"),
+}
+
+
+def error_responses(*codes: str) -> dict[int | str, dict[str, Any]]:
+    """將錯誤代碼依 HTTP 狀態碼分組，產生附有 ErrorBody 與範例的 FastAPI responses。"""
+    grouped: dict[int, list[str]] = {}
+    for code in dict.fromkeys(codes):
+        spec = ERROR_CATALOG[code]
+        if spec.status_code is None:
+            raise ValueError(f"錯誤代碼 {code} 沒有固定狀態碼，無法列於 OpenAPI 回應")
+        grouped.setdefault(spec.status_code, []).append(code)
+    return {
+        status_code: {
+            "model": ErrorBody,
+            "description": "；".join(ERROR_CATALOG[code].description for code in status_codes),
+            "content": {
+                "application/json": {
+                    "examples": {
+                        code: {
+                            "summary": ERROR_CATALOG[code].description,
+                            "value": {
+                                "error": {
+                                    "code": code,
+                                    "message": ERROR_CATALOG[code].description,
+                                }
+                            },
+                        }
+                        for code in status_codes
+                    }
+                }
+            },
+        }
+        for status_code, status_codes in sorted(grouped.items())
+    }
 
 
 _HTTP_ERRORS: dict[int, tuple[str, str]] = {
@@ -118,6 +188,10 @@ def _describe_cause(cause: BaseException | None) -> str:
         # pydantic 的訊息會帶出輸入值，只記欄位位置
         locations = "、".join(_location(item["loc"]) for item in cause.errors())
         return f"{type(cause).__name__}: {locations}"
+    if isinstance(cause, psycopg.ProgrammingError) and cause.sqlstate is None:
+        # 網址解析失敗時 psycopg 的訊息可能回顯未通過編碼檢查的密碼片段，
+        # redact_connection_secrets 無法解析該網址而漏遮蔽，故不記錄訊息本文
+        return f"{type(cause).__name__}（訊息已省略，避免洩漏連線資訊）"
     return f"{type(cause).__name__}: {redact_connection_secrets(str(cause))}"
 
 

@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from api.db import Database
 from api.dependencies import get_database
-from api.errors import ApiError
+from api.errors import ApiError, error_responses
 from api.pipeline.queries import (
     StagePrerequisiteError,
     in_batch_content,
@@ -36,7 +36,18 @@ router = APIRouter()
 _STAGES = ("normalize", "dedupe_validate", "enrich_correlate", "serve")
 
 
-@router.get("/evaluation/report")
+@router.get(
+    "/evaluation/report",
+    responses=error_responses(
+        "host_not_allowed",
+        "batch_not_found",
+        "stage_prerequisite",
+        "invalid_request",
+        "ground_truth_invalid",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def evaluation_report(
     batch_id: Annotated[str, Query(pattern=BATCH_ID_PATTERN)],
     database: Annotated[Database, Depends(get_database, scope="function")],

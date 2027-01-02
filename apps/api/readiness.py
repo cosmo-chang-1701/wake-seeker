@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 from fastapi import Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from api.db import connect, database_url_from_env
 from api.errors import ApiError
@@ -15,6 +15,9 @@ PROBE_TIMEOUT_S = 2
 
 
 class HealthStatus(BaseModel):
+    # 序列化時一律輸出預設值，OpenAPI 應將 status 標記為必填
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     status: Literal["ok"] = "ok"
 
 

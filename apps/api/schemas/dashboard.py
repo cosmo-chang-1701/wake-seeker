@@ -1,6 +1,6 @@
 """總覽指標的回應 Schema。"""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class StationTotals(BaseModel):
@@ -23,6 +23,9 @@ class QualityScore(BaseModel):
 class EventCounts(BaseModel):
     """欄位須涵蓋 EventTypeName 的全部型別。"""
 
+    # 序列化時一律輸出預設值，OpenAPI 應將這些欄位標記為必填
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     dark_target: int = 0
     ais_gap: int = 0
     implausible_jump: int = 0
@@ -35,6 +38,9 @@ class TrendBucket(BaseModel):
 
 
 class DashboardSummary(BaseModel):
+    # 序列化時一律輸出預設值，OpenAPI 應將這些欄位標記為必填
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     # 全部數據皆來自合成資料
     synthetic: bool = True
     data_time: str | None
