@@ -68,8 +68,9 @@
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 與 pull request 時執行（資料皆為合成資料）。CI 與 `apps/api/Dockerfile` 皆使用 `uv ... --locked`（確保 `uv.lock` 與 `pyproject.toml` 一致）；本機範例則多使用 `--frozen`。
 
-- `backend`：分三個分片平行執行 `uv run --locked pytest`，每個分片都帶 PostgreSQL 服務，工作上限 6 分鐘。
-  - `core`：排除另外兩個分片後的所有測試。
+- `backend`：分四個分片平行執行 `uv run --locked pytest`，每個分片都帶 PostgreSQL 服務，工作上限 6 分鐘。
+  - `core`：排除另外三個分片後的所有測試。
+  - `pipeline-ontology`：`apps/api/tests/test_pipeline_cli.py`、`apps/api/tests/test_ontology_tracks.py`、`apps/api/tests/test_api_workflow.py`、`apps/api/tests/test_enrich_correlate.py`。
   - `reconcile`：`apps/api/tests/test_reconcile.py`。
   - `simulator-eval`：`apps/simulator` 與 `eval` 的測試，並以 `uv run --locked python -m eval.run` 執行多種子關卡。
 - `typing`：以 `uv run --locked --group typing mypy` 對後端、模擬器與評估腳本做嚴格型別檢查（不含測試碼），工作上限 5 分鐘。

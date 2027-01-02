@@ -32,6 +32,16 @@ jobs:
               --ignore=apps/api/tests/test_reconcile.py
               --ignore=apps/simulator
               --ignore=eval/tests
+              --ignore=apps/api/tests/test_pipeline_cli.py
+              --ignore=apps/api/tests/test_ontology_tracks.py
+              --ignore=apps/api/tests/test_api_workflow.py
+              --ignore=apps/api/tests/test_enrich_correlate.py
+          - shard: pipeline-ontology
+            args: >-
+              apps/api/tests/test_pipeline_cli.py
+              apps/api/tests/test_ontology_tracks.py
+              apps/api/tests/test_api_workflow.py
+              apps/api/tests/test_enrich_correlate.py
           - shard: reconcile
             args: apps/api/tests/test_reconcile.py
           - shard: simulator-eval
