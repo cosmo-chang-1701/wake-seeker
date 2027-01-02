@@ -35,11 +35,21 @@ function Report({ report }: { report: EvaluationReport }) {
               <thead>
                 <tr>
                   <th scope="col">事件類型</th>
-                  <th scope="col">TP</th>
-                  <th scope="col">FP</th>
-                  <th scope="col">FN</th>
-                  <th scope="col">precision</th>
-                  <th scope="col">recall</th>
+                  <th scope="col" className="num-col">
+                    TP
+                  </th>
+                  <th scope="col" className="num-col">
+                    FP
+                  </th>
+                  <th scope="col" className="num-col">
+                    FN
+                  </th>
+                  <th scope="col" className="num-col">
+                    precision
+                  </th>
+                  <th scope="col" className="num-col">
+                    recall
+                  </th>
                   <th scope="col">結果</th>
                 </tr>
               </thead>
@@ -47,12 +57,22 @@ function Report({ report }: { report: EvaluationReport }) {
                 {report.scores.map((score) => (
                   <tr key={score.event_type}>
                     <th scope="row">{EVENT_TYPE_LABELS[score.event_type]}</th>
-                    <td>{score.tp}</td>
-                    <td>{score.fp}</td>
-                    <td>{score.fn}</td>
-                    <td>{formatRatio(score.precision)}</td>
-                    <td>{formatRatio(score.recall)}</td>
-                    <td>{score.passed ? "達標" : "未達標"}</td>
+                    <td className="num-col">{score.tp}</td>
+                    <td className="num-col">{score.fp}</td>
+                    <td className="num-col">{score.fn}</td>
+                    <td className="num-col">{formatRatio(score.precision)}</td>
+                    <td className="num-col">{formatRatio(score.recall)}</td>
+                    <td className="whitespace-nowrap">
+                      <span
+                        className={
+                          score.passed
+                            ? "status-badge status-confirmed"
+                            : "status-badge status-danger"
+                        }
+                      >
+                        {score.passed ? "達標" : "未達標"}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -6,14 +6,24 @@ interface CardProps {
   value: string | number;
   note?: string;
   indicatorClass: string;
+  accentClass?: string;
+  valueClass?: string;
 }
 
-function Card({ href, label, value, note, indicatorClass }: CardProps) {
+function Card({
+  href,
+  label,
+  value,
+  note,
+  indicatorClass,
+  accentClass = "border-t-transparent",
+  valueClass = "text-ink",
+}: CardProps) {
   return (
     <li className="flex min-w-0">
       <a
         href={href}
-        className="group flex w-full flex-col gap-1 px-5 py-4 text-ink no-underline transition-colors hover:bg-hull-wash hover:text-ink"
+        className={`group flex w-full flex-col gap-1 border-t-[3px] px-5 py-4 text-ink no-underline transition-colors hover:bg-hull-wash hover:text-ink ${accentClass}`}
       >
         <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-ink-muted">
           <span
@@ -22,7 +32,9 @@ function Card({ href, label, value, note, indicatorClass }: CardProps) {
           />
           {label}
         </span>
-        <strong className="text-[2rem] leading-[1.12] font-bold tracking-[-0.025em] text-ink tabular-nums group-hover:text-channel-hover">
+        <strong
+          className={`text-[2rem] leading-[1.12] font-bold tracking-[-0.025em] tabular-nums group-hover:text-channel-hover ${valueClass}`}
+        >
           {value}
         </strong>
         {note !== undefined && (
@@ -35,8 +47,12 @@ function Card({ href, label, value, note, indicatorClass }: CardProps) {
 
 export function MetricCards({ summary }: { summary: DashboardSummary }) {
   const { quality, stations } = summary;
+  const hasPending = summary.events_pending > 0;
+  const stationsDegraded = stations.total > 0 && stations.healthy < stations.total;
+  const hasQuarantined = quality.quarantined > 0;
+
   return (
-    /* 開放式水平儀表帶：以細線分隔四項指標，避免四張重複圓角彩條卡片 */
+    /* 開放式水平儀表帶：僅於異常／待辦指標呈現語意頂線，無裝飾性彩條 */
     <ul className="m-0 grid list-none grid-cols-1 divide-y divide-rule overflow-hidden rounded-[var(--radius-frame)] border border-rule bg-hull p-0 sm:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-y-0">
       <Card
         href="#/map"
@@ -48,13 +64,16 @@ export function MetricCards({ summary }: { summary: DashboardSummary }) {
         href="#/events?status=pending"
         label="待確認事件"
         value={summary.events_pending}
-        indicatorClass="bg-type-dark-target"
+        indicatorClass={hasPending ? "bg-type-dark-target" : "bg-rule-strong"}
+        accentClass={hasPending ? "border-t-type-dark-target" : "border-t-transparent"}
       />
       <Card
         href="#/system"
         label="感測站健康"
         value={`${stations.healthy}／${stations.total}`}
-        indicatorClass="bg-type-implausible-jump"
+        indicatorClass={stationsDegraded ? "bg-danger-border" : "bg-type-implausible-jump"}
+        accentClass={stationsDegraded ? "border-t-danger-border" : "border-t-transparent"}
+        valueClass={stationsDegraded ? "text-danger-ink" : "text-ink"}
       />
       {/* 沒有訊息時分數不存在，顯示 0% 會被誤讀為資料全部不合格 */}
       <Card
@@ -62,7 +81,7 @@ export function MetricCards({ summary }: { summary: DashboardSummary }) {
         label="資料品質分數"
         value={quality.score === null ? "尚無資料" : `${(quality.score * 100).toFixed(2)}%`}
         note={`有效 ${quality.valid} 筆，隔離 ${quality.quarantined} 筆`}
-        indicatorClass="bg-channel"
+        indicatorClass={hasQuarantined ? "bg-warning-border" : "bg-channel"}
       />
     </ul>
   );

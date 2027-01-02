@@ -42,15 +42,23 @@ export function ModelSection({ models }: { models: ApiData<ItemList<ModelItem>> 
                   <th scope="col">版本</th>
                   <th scope="col">特徵版本</th>
                   <th scope="col">使用狀態</th>
-                  <th scope="col">推論次數</th>
-                  <th scope="col">偵測筆數</th>
+                  <th scope="col" className="num-col">
+                    推論次數
+                  </th>
+                  <th scope="col" className="num-col">
+                    偵測筆數
+                  </th>
                   {LABELS.map((label) => (
-                    <th key={label} scope="col">
+                    <th key={label} scope="col" className="num-col">
                       {MODEL_LABELS[label]}
                     </th>
                   ))}
-                  <th scope="col">平均耗時</th>
-                  <th scope="col">最長耗時</th>
+                  <th scope="col" className="num-col">
+                    平均耗時
+                  </th>
+                  <th scope="col" className="num-col">
+                    最長耗時
+                  </th>
                   <th scope="col">最後推論時間</th>
                 </tr>
               </thead>
@@ -60,17 +68,29 @@ export function ModelSection({ models }: { models: ApiData<ItemList<ModelItem>> 
                     key={`${model.model_name}|${model.model_version}|${model.feature_version}`}
                   >
                     <th scope="row">{model.model_name}</th>
-                    <td>{model.model_version}</td>
-                    <td>{model.feature_version}</td>
-                    <td>{model.is_active ? "使用中" : "未使用"}</td>
-                    <td>{model.inference_count}</td>
-                    <td>{model.detection_count}</td>
+                    <td className="font-mono text-[0.8125rem]">{model.model_version}</td>
+                    <td className="font-mono text-[0.8125rem]">{model.feature_version}</td>
+                    <td className="whitespace-nowrap">
+                      <span
+                        className={
+                          model.is_active
+                            ? "status-badge status-confirmed"
+                            : "status-badge status-false_positive"
+                        }
+                      >
+                        {model.is_active ? "使用中" : "未使用"}
+                      </span>
+                    </td>
+                    <td className="num-col">{model.inference_count}</td>
+                    <td className="num-col">{model.detection_count}</td>
                     {LABELS.map((label) => (
-                      <td key={label}>{model.label_counts[label]}</td>
+                      <td key={label} className="num-col">
+                        {model.label_counts[label]}
+                      </td>
                     ))}
-                    <td>{formatDuration(model.avg_duration_ms)}</td>
-                    <td>{formatDuration(model.max_duration_ms)}</td>
-                    <td>
+                    <td className="num-col">{formatDuration(model.avg_duration_ms)}</td>
+                    <td className="num-col">{formatDuration(model.max_duration_ms)}</td>
+                    <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
                       {model.last_inferred_at === null ? "無" : formatTime(model.last_inferred_at)}
                     </td>
                   </tr>

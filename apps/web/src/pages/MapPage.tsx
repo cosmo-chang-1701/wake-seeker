@@ -166,21 +166,19 @@ export function MapPage() {
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+      <div className="page-header">
         <div className="min-w-0 flex-[1_1_14rem]">
           {/* 載入訊息併入標題列：該列高度由標題決定，訊息出現與否都不推動版面、不蓋住控制項，
               閒置時也不留空白；元素常駐，螢幕閱讀器才會朗讀內容變化 */}
           <div className="flex items-baseline gap-x-2">
-            <h2 className="m-0 shrink-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
-              態勢地圖
-            </h2>
+            <h2 className="page-title shrink-0">態勢地圖</h2>
             <StatusText className="m-0 text-sm whitespace-nowrap text-ink-muted">
               {loading && "地圖資料載入中…"}
             </StatusText>
           </div>
           {/* 不設為 live region：每次重新載入都朗讀時間會干擾操作 */}
           {loadedAt !== null && (
-            <p className="mt-1 mb-0 text-sm text-ink-muted tabular-nums">
+            <p className="page-subtitle max-w-none tabular-nums">
               {/* 只讓時間值不可斷行，避免「UTC」單獨落到下一行；標籤在窄螢幕仍可換行 */}
               地圖資料載入時間{" "}
               <span className="whitespace-nowrap">{formatTime(new Date(loadedAt).toISOString())}</span>
@@ -198,10 +196,14 @@ export function MapPage() {
           <button type="button" className="btn" onClick={reloadAll}>
             重新載入
           </button>
-          <fieldset className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[var(--radius-frame)] border border-rule bg-hull px-2.5 py-1.5">
-            <legend className="float-left mr-1 px-1 text-[0.8125rem] font-semibold text-ink-muted">
+          <fieldset className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 rounded-[var(--radius-frame)] border border-rule bg-hull px-2.5 py-1.5">
+            <legend className="sr-only">圖層</legend>
+            <span
+              aria-hidden="true"
+              className="mr-0.5 px-1 text-[0.8125rem] font-semibold text-ink-muted"
+            >
               圖層
-            </legend>
+            </span>
             {(Object.keys(LAYER_LABELS) as (keyof LayerVisibility)[]).map((layer) => (
               <label
                 key={layer}
@@ -245,7 +247,7 @@ export function MapPage() {
                 目前沒有可顯示的資料。若尚未匯入資料，請先匯入資料批次並執行管線。
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-[var(--radius-control)] border border-rule bg-hull px-3 py-1.5 text-[0.8125rem] text-ink-muted tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-[var(--radius-control)] border border-rule bg-hull px-3 py-2 text-[0.8125rem] text-ink-muted tabular-nums">
               {vesselTruncation(vessels.data)}
               {track.data && truncation("軌跡", track.data.points.length, track.data.total)}
               {listTruncation("RF 偵測", detections.data)}
@@ -256,7 +258,7 @@ export function MapPage() {
                 </p>
               )}
               {mmsi === null ? (
-                <p className="m-0">選取船舶即可顯示軌跡。</p>
+                <p className="m-0 ml-auto text-ink-muted">選取船舶即可顯示軌跡。</p>
               ) : (
                 <p className="m-0 ml-auto inline-flex flex-wrap items-center gap-2 text-ink">
                   已選取船舶 <strong className="font-mono text-channel">{mmsi}</strong>
@@ -264,7 +266,7 @@ export function MapPage() {
                   {track.data?.points.length === 0 && "，沒有可顯示的軌跡點。"}{" "}
                   <button
                     type="button"
-                    className="btn py-0.5 text-xs"
+                    className="btn btn-sm"
                     onClick={() => {
                       // 按鈕隨即消失，先移走焦點才不會落到 body
                       mapRef.current?.focusVessel(mmsi);

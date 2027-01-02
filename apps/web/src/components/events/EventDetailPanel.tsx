@@ -44,9 +44,17 @@ function Summary({ detail }: { detail: EventDetail }) {
       <dt>事件編號</dt>
       <dd>{detail.event_id}</dd>
       <dt>類型</dt>
-      <dd>{EVENT_TYPE_LABELS[detail.event_type]}</dd>
+      <dd>
+        <span className={`event-type-tag event-type-${detail.event_type}`}>
+          {EVENT_TYPE_LABELS[detail.event_type]}
+        </span>
+      </dd>
       <dt>狀態</dt>
-      <dd>{EVENT_STATUS_LABELS[detail.status]}</dd>
+      <dd>
+        <span className={`status-badge status-${detail.status}`}>
+          {EVENT_STATUS_LABELS[detail.status]}
+        </span>
+      </dd>
       <dt>有效性</dt>
       <dd>{detail.is_current ? "有效" : "已失效"}</dd>
       <dt>開始時間</dt>
@@ -337,9 +345,9 @@ export function EventDetailPanel({
     : "event-panel surface-panel min-w-0 flex-[1_1_26rem] overflow-auto px-5 py-4 focus:outline-none lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] [scrollbar-width:thin]";
   return (
     <section ref={ref} className={containerClass} aria-label="事件明細" tabIndex={-1}>
-      <header className="-mx-5 -mt-4 mb-3.5 flex items-center justify-between gap-4 border-b border-rule bg-hull-wash px-5 py-3">
+      <header className="sticky top-0 z-10 -mx-5 -mt-4 mb-3.5 flex items-center justify-between gap-4 border-b border-rule bg-hull-wash px-5 py-3">
         <h3 className="m-0 text-[1.0625rem] font-bold text-ink">事件明細</h3>
-        <button type="button" className="btn py-1 text-[0.8125rem]" onClick={onClose}>
+        <button type="button" className="btn btn-sm" onClick={onClose}>
           關閉明細
         </button>
       </header>

@@ -73,9 +73,9 @@ const SEVERITY_LABELS: Record<WorkflowSeverity, string> = {
 };
 
 const SEVERITY_BADGE_CLASSES: Record<WorkflowSeverity, string> = {
-  high: "inline-flex items-center rounded-[var(--radius-badge)] border border-danger-border bg-danger-bg px-1.5 py-0.5 text-xs font-bold text-danger-ink",
-  medium: "inline-flex items-center rounded-[var(--radius-badge)] border border-warning-border bg-warning-bg px-1.5 py-0.5 text-xs font-bold text-warning-ink",
-  low: "inline-flex items-center rounded-[var(--radius-badge)] border border-success-border bg-success-bg px-1.5 py-0.5 text-xs font-bold text-success-ink",
+  high: "status-badge status-danger px-1.5 font-bold",
+  medium: "status-badge status-pending px-1.5 font-bold",
+  low: "status-badge status-confirmed px-1.5 font-bold",
 };
 
 const SEVERITY_PIN_COLORS: Record<WorkflowSeverity, string> = {
@@ -91,9 +91,9 @@ const APPROVAL_LEVEL_LABELS: Record<ApprovalLevel, string> = {
 };
 
 const APPROVAL_BADGE_CLASSES: Record<ApprovalLevel, string> = {
-  high: "inline-flex items-center rounded-[var(--radius-badge)] border border-danger-border bg-danger-bg px-1.5 py-0.5 text-xs font-bold text-danger-ink",
-  medium: "inline-flex items-center rounded-[var(--radius-badge)] border border-warning-border bg-warning-bg px-1.5 py-0.5 text-xs font-bold text-warning-ink",
-  low: "inline-flex items-center rounded-[var(--radius-badge)] border border-rule-strong bg-hull-wash px-1.5 py-0.5 text-xs font-semibold text-ink",
+  high: "status-badge status-danger px-1.5 font-bold",
+  medium: "status-badge status-pending px-1.5 font-bold",
+  low: "status-badge px-1.5 font-semibold text-ink",
 };
 
 const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
@@ -317,6 +317,7 @@ export interface WorkflowWorkbenchSectionProps {
   onApprovePlan: (planId: string, request: ApprovePlanRequest) => Promise<void>;
   onRejectPlan: (planId: string, request: RejectPlanRequest) => Promise<void>;
   onUpdateTaskExecution: (taskId: string, request: UpdateTaskExecutionRequest) => Promise<void>;
+  onReload?: () => void;
 }
 
 interface PlanDecisionInput {
@@ -346,6 +347,7 @@ export function WorkflowWorkbenchSection({
   onApprovePlan,
   onRejectPlan,
   onUpdateTaskExecution,
+  onReload,
 }: WorkflowWorkbenchSectionProps) {
   const [escalateActor, setEscalateActor] = useState("");
   const [escalateReason, setEscalateReason] = useState("高嚴重度案件超過 SLA 時限，執行升級通知");
@@ -601,110 +603,114 @@ export function WorkflowWorkbenchSection({
   }
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-rule pb-4">
-        <div className="space-y-1">
+    <div className="space-y-4">
+      <header className="page-header items-start">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="m-0 text-2xl font-bold tracking-[-0.02em] text-ink">
-              決策工作流與民用行動方案
-            </h2>
-            <strong className="inline-flex items-center rounded-[var(--radius-badge)] border border-synthetic-border bg-synthetic-bg px-2 py-0.5 text-xs font-bold text-synthetic-ink">
-              合成成本與示範工作流
-            </strong>
+            <h2 className="page-title">決策工作流與民用行動方案</h2>
+            <strong className="status-badge status-synthetic">合成成本與示範工作流</strong>
           </div>
-          <p className="m-0 text-sm text-ink-muted">
-            三視圖（看板／空間座標分布／案件明細與稽核時間軸）同步連動；權限檢查一律由後端強制執行，前端不隱藏受限按鈕。
+          <p className="page-subtitle">
+            看板、空間座標分布與案件明細同步連動；權限檢查由後端強制執行，前端不隱藏受限按鈕。
           </p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-frame)] border border-rule bg-hull p-3">
-          <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
-            <span>工作流角色（RBAC 測試）</span>
-            <select
-              aria-label="工作流角色（RBAC 測試）"
-              className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1.5 text-sm font-medium text-ink"
-              value={actorRole}
-              onChange={(event) => {
-                if (isRbacRole(event.target.value)) {
-                  clearFeedback();
-                  onActorRoleChange(event.target.value);
-                }
-              }}
-            >
-              {RBAC_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {RBAC_ROLE_LABELS[role]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex flex-col gap-1 text-xs text-ink-muted">
-            <span>目前角色權限數：{activeRolePermissions.length}</span>
-            <span className="font-mono text-[0.7rem] text-ink">
-              X-Actor-Role: {actorRole}
-            </span>
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="surface-panel flex flex-wrap items-end gap-3 px-3 py-2">
+            <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+              <span>工作流角色（RBAC 測試）</span>
+              <select
+                aria-label="工作流角色（RBAC 測試）"
+                className="field-control py-1 font-medium text-ink"
+                value={actorRole}
+                onChange={(event) => {
+                  if (isRbacRole(event.target.value)) {
+                    clearFeedback();
+                    onActorRoleChange(event.target.value);
+                  }
+                }}
+              >
+                {RBAC_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {RBAC_ROLE_LABELS[role]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-col gap-0.5 text-xs text-ink-muted tabular-nums">
+              <span>目前角色權限數：{activeRolePermissions.length}</span>
+              <span className="font-mono text-[0.7rem] text-ink">
+                X-Actor-Role: {actorRole}
+              </span>
+            </div>
           </div>
+          {onReload !== undefined && (
+            <button type="button" className="btn" onClick={onReload}>
+              重新載入
+            </button>
+          )}
         </div>
       </header>
 
       {actionError !== null && (
-        <div
-          role="alert"
-          className="rounded-[var(--radius-frame)] border border-danger-border bg-danger-bg px-4 py-3 text-sm font-medium text-danger-ink"
-        >
+        <div role="alert" className="feedback-banner feedback-error">
           {actionError}
         </div>
       )}
       {actionSuccess !== null && (
-        <output className="block rounded-[var(--radius-frame)] border border-success-border bg-success-bg px-4 py-3 text-sm font-medium text-success-ink">
+        <output className="feedback-banner feedback-success block">
           {actionSuccess}
         </output>
       )}
 
       {/* 頂部 KPI 與 SLA 升級工具列 */}
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-frame)] border border-rule bg-hull p-4">
-        <div className="flex flex-wrap items-center gap-6 text-sm">
-          <div>
+      <section className="surface-panel flex flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm tabular-nums">
+          <div className="flex items-baseline gap-2">
             <span className="text-ink-muted">案件總數</span>
-            <strong className="ml-2 font-mono text-base text-ink">{caseItems.length}</strong>
+            <strong className="text-lg font-bold text-ink">{caseItems.length}</strong>
           </div>
-          <div>
+          <div className="flex items-baseline gap-2">
             <span className="text-ink-muted">SLA 逾期</span>
-            <strong className="ml-2 font-mono text-base text-danger-ink">{overdueCount}</strong>
+            <strong
+              className={`text-lg font-bold ${overdueCount > 0 ? "text-danger-ink" : "text-ink"}`}
+            >
+              {overdueCount}
+            </strong>
           </div>
-          <div>
+          <div className="flex items-baseline gap-2">
             <span className="text-ink-muted">已升級</span>
-            <strong className="ml-2 font-mono text-base text-warning-ink">{escalatedCount}</strong>
+            <strong
+              className={`text-lg font-bold ${escalatedCount > 0 ? "text-warning-ink" : "text-ink"}`}
+            >
+              {escalatedCount}
+            </strong>
           </div>
         </div>
 
         <form onSubmit={handleEscalateSlaSubmit} className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
+          <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
             <span>升級操作者</span>
             <input
               type="text"
               aria-label="升級操作者"
               placeholder="例如 duty.lead"
-              className="w-36 rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1 text-sm text-ink"
+              className="field-control w-36 py-1"
               value={escalateActor}
               onChange={(event) => setEscalateActor(event.target.value)}
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
+          <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
             <span>升級原因</span>
             <input
               type="text"
               aria-label="升級原因"
-              className="w-60 rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1 text-sm text-ink"
+              className="field-control w-60 py-1"
               value={escalateReason}
               onChange={(event) => setEscalateReason(event.target.value)}
             />
           </label>
-          <button
-            type="submit"
-            disabled={busy}
-            className="cursor-pointer rounded-[var(--radius-control)] border border-warning-border bg-warning-bg px-3 py-1.5 text-sm font-semibold text-warning-ink transition-colors hover:bg-[#f9e9c4] disabled:cursor-not-allowed disabled:opacity-50"
-          >
+          <button type="submit" disabled={busy} className="btn btn-warning">
             執行 SLA 升級檢查
           </button>
         </form>
@@ -712,39 +718,36 @@ export function WorkflowWorkbenchSection({
 
       <SourceStatus label="工作流案件清單" source={cases} />
 
-      {/* 視圖 1：六欄看板 */}
-      <section aria-labelledby="workflow-kanban-heading" className="space-y-3">
-        <div className="flex items-center justify-between">
+      {/* 視圖 1：六欄看板（窄桌面提供可閱讀最小欄寬水平捲動，寬螢幕六欄並列） */}
+      <section aria-labelledby="workflow-kanban-heading" className="space-y-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 id="workflow-kanban-heading" className="m-0 text-base font-bold text-ink">
-            案件看板（6 狀態）
+            案件看板
           </h3>
           <span className="text-xs text-ink-muted">點擊案件卡片可同步切換地圖標記與明細檢視</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
+        <div className="flex gap-3 overflow-x-auto pb-2 2xl:grid 2xl:grid-cols-6 2xl:overflow-visible 2xl:pb-0 [scrollbar-width:thin]">
           {WORKFLOW_COLUMNS.map((columnStatus) => {
             const columnCases = caseItems.filter((item) => item.status === columnStatus);
             return (
               <div
                 key={columnStatus}
                 data-kanban-column={columnStatus}
-                className="flex min-h-[160px] flex-col rounded-[var(--radius-frame)] border border-rule bg-hull-wash"
+                className="flex min-h-[168px] min-w-[232px] flex-1 flex-col rounded-[var(--radius-frame)] border border-rule bg-hull-wash 2xl:min-w-0"
               >
                 <div className="flex items-center justify-between border-b border-rule px-3 py-2">
-                  <span className="text-xs font-bold text-ink">
+                  <span className="text-[0.8125rem] font-bold text-ink">
                     {WORKFLOW_STATUS_LABELS[columnStatus]}
-                    <span className="ml-1 font-mono font-normal text-ink-muted">
-                      ({columnStatus})
-                    </span>
                   </span>
-                  <span className="rounded-[var(--radius-badge)] bg-white px-1.5 py-0.5 font-mono text-xs font-semibold text-ink">
+                  <span className="rounded-[var(--radius-badge)] border border-rule-subtle bg-hull px-1.5 py-0.5 font-mono text-xs font-semibold text-ink tabular-nums">
                     {columnCases.length}
                   </span>
                 </div>
 
                 <div className="flex flex-1 flex-col gap-2 p-2">
                   {columnCases.length === 0 ? (
-                    <p className="m-0 py-4 text-center text-xs text-ink-muted">無案件</p>
+                    <p className="m-0 py-6 text-center text-xs text-ink-muted">無案件</p>
                   ) : (
                     columnCases.map((item) => {
                       const isSelected = item.case_id === selectedCaseId;
@@ -775,18 +778,20 @@ export function WorkflowWorkbenchSection({
                           <p className="m-0 mt-1 text-sm font-semibold leading-snug text-ink">
                             {item.title}
                           </p>
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {item.sla_overdue && (
-                              <span className="inline-flex items-center rounded-[var(--radius-badge)] border border-danger-border bg-danger-bg px-1.5 py-0.5 text-[0.7rem] font-bold text-danger-ink">
-                                SLA 逾期
-                              </span>
-                            )}
-                            {item.escalated && (
-                              <span className="inline-flex items-center rounded-[var(--radius-badge)] border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[0.7rem] font-bold text-warning-ink">
-                                已升級
-                              </span>
-                            )}
-                          </div>
+                          {(item.sla_overdue || item.escalated) && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {item.sla_overdue && (
+                                <span className="status-badge status-danger px-1.5 text-[0.7rem]">
+                                  SLA 逾期
+                                </span>
+                              )}
+                              {item.escalated && (
+                                <span className="status-badge status-pending px-1.5 text-[0.7rem]">
+                                  已升級
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <p className="m-0 mt-1.5 text-xs text-ink-muted">
                             來源：{item.source}
                             {item.assignee ? ` · 負責人：${item.assignee}` : ""}
@@ -803,17 +808,14 @@ export function WorkflowWorkbenchSection({
       </section>
 
       {/* 視圖 2：輕量 SVG 空間位置分布 */}
-      <section
-        aria-labelledby="workflow-map-heading"
-        className="rounded-[var(--radius-frame)] border border-rule bg-hull p-4"
-      >
+      <section aria-labelledby="workflow-map-heading" className="surface-panel px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
           <div>
             <h3 id="workflow-map-heading" className="m-0 text-base font-bold text-ink">
-              案件空間位置分布（SVG 座標摘要）
+              案件空間位置分布
             </h3>
-            <p className="m-0 text-xs text-ink-muted">
-              僅繪製具備有效經緯度（lat / lon）的案件，點擊圖上標記可同步選取案件。
+            <p className="m-0 mt-0.5 text-xs text-ink-muted">
+              僅繪製具備有效經緯度的案件，點擊標記可同步選取案件。
               {unplottedCount > 0 ? ` 另有 ${unplottedCount} 筆無座標案件未繪製。` : ""}
             </p>
           </div>
@@ -834,11 +836,9 @@ export function WorkflowWorkbenchSection({
         </div>
 
         {plotted.length === 0 || bounds === null ? (
-          <p className="m-0 rounded-[var(--radius-control)] border border-dashed border-rule-strong bg-hull-wash px-4 py-6 text-center text-sm text-ink-muted">
-            目前沒有具備座標資訊的工作流案件可供繪製。
-          </p>
+          <p className="empty-note text-center">目前沒有具備座標資訊的工作流案件可供繪製。</p>
         ) : (
-          <div className="relative w-full max-w-[760px]">
+          <div className="relative mx-auto w-full max-w-[920px]">
             <svg
               viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
               role="img"
@@ -972,14 +972,12 @@ export function WorkflowWorkbenchSection({
         {detail !== null && <SourceStatus label="案件明細" source={detail} />}
 
         {activeCase === null ? (
-          <div className="rounded-[var(--radius-frame)] border border-rule bg-hull p-6 text-sm text-ink-muted">
-            請自上方看板或地圖標記選取一筆工作流案件。
-          </div>
+          <p className="empty-note">請自上方看板或地圖標記選取一筆工作流案件。</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             {/* 左半欄：基本資訊與狀態轉移 */}
             <div className="space-y-4 xl:col-span-5">
-              <div className="rounded-[var(--radius-frame)] border border-rule bg-hull p-4 space-y-3">
+              <div className="surface-panel space-y-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="m-0 font-mono text-xs text-ink-muted">{activeCase.case_id}</p>
@@ -1059,10 +1057,7 @@ export function WorkflowWorkbenchSection({
               </div>
 
               {/* 狀態轉移表單 */}
-              <form
-                onSubmit={handleTransitionSubmit}
-                className="space-y-3 rounded-[var(--radius-frame)] border border-rule bg-hull p-4"
-              >
+              <form onSubmit={handleTransitionSubmit} className="surface-panel space-y-3 p-4">
                 <h4 className="m-0 text-sm font-bold text-ink">工作流狀態轉移</h4>
                 {allowedTargets.length === 0 ? (
                   <p className="m-0 text-xs text-ink-muted">
@@ -1071,11 +1066,11 @@ export function WorkflowWorkbenchSection({
                 ) : (
                   <>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                         <span>目標狀態</span>
                         <select
                           aria-label="目標狀態"
-                          className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1.5 text-sm text-ink"
+                          className="field-control text-ink"
                           value={effectiveTarget}
                           onChange={(event) => {
                             if (isWorkflowTransitionTarget(event.target.value)) {
@@ -1085,19 +1080,19 @@ export function WorkflowWorkbenchSection({
                         >
                           {allowedTargets.map((target) => (
                             <option key={target} value={target}>
-                              {WORKFLOW_STATUS_LABELS[target]}（{target}）
+                              {WORKFLOW_STATUS_LABELS[target]}
                             </option>
                           ))}
                         </select>
                       </label>
 
-                      <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                         <span>指派對象（選填）</span>
                         <input
                           type="text"
                           aria-label="指派對象"
                           placeholder="例如 harbor.ops"
-                          className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1.5 text-sm text-ink"
+                          className="field-control text-ink"
                           value={transitionAssignee}
                           onChange={(event) => setTransitionAssignee(event.target.value)}
                         />
@@ -1105,11 +1100,11 @@ export function WorkflowWorkbenchSection({
                     </div>
 
                     {effectiveTarget === "dismissed" && (
-                      <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                         <span>駁回原因碼（必填）</span>
                         <select
                           aria-label="駁回原因碼"
-                          className="rounded-[var(--radius-control)] border border-danger-border bg-white px-2.5 py-1.5 text-sm text-ink"
+                          className="field-control border-danger-border text-ink"
                           value={dismissalCode}
                           onChange={(event) => {
                             const value = event.target.value;
@@ -1127,35 +1122,31 @@ export function WorkflowWorkbenchSection({
                     )}
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                         <span>轉移操作者</span>
                         <input
                           type="text"
                           aria-label="轉移操作者"
                           placeholder="例如 operator.a"
-                          className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1.5 text-sm text-ink"
+                          className="field-control text-ink"
                           value={transitionActor}
                           onChange={(event) => setTransitionActor(event.target.value)}
                         />
                       </label>
-                      <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                         <span>轉移原因</span>
                         <input
                           type="text"
                           aria-label="轉移原因"
                           placeholder="請說明判斷依據"
-                          className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1.5 text-sm text-ink"
+                          className="field-control text-ink"
                           value={transitionReason}
                           onChange={(event) => setTransitionReason(event.target.value)}
                         />
                       </label>
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="cursor-pointer rounded-[var(--radius-control)] bg-channel px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-channel-hover disabled:cursor-not-allowed disabled:opacity-50"
-                    >
+                    <button type="submit" disabled={busy} className="btn btn-primary">
                       執行狀態轉移
                     </button>
                   </>
@@ -1163,7 +1154,7 @@ export function WorkflowWorkbenchSection({
               </form>
 
               {/* 任務執行結果回填 */}
-              <div className="space-y-3 rounded-[var(--radius-frame)] border border-rule bg-hull p-4">
+              <div className="surface-panel space-y-3 p-4">
                 <h4 className="m-0 text-sm font-bold text-ink">已核准任務與執行回填</h4>
                 {tasks.length === 0 ? (
                   <p className="m-0 text-xs text-ink-muted">尚無已核准建立的任務。</p>
@@ -1201,7 +1192,7 @@ export function WorkflowWorkbenchSection({
                                   <span>執行狀態（{task.task_id}）</span>
                                   <select
                                     aria-label={`執行狀態 ${task.task_id}`}
-                                    className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                                    className="field-control py-1 text-xs"
                                     value={input.status}
                                     onChange={(event) => {
                                       if (isTaskExecutionStatus(event.target.value)) {
@@ -1211,7 +1202,7 @@ export function WorkflowWorkbenchSection({
                                   >
                                     {allowedTaskTargets.map((status) => (
                                       <option key={status} value={status}>
-                                        {TASK_STATUS_LABELS[status]}（{status}）
+                                        {TASK_STATUS_LABELS[status]}
                                       </option>
                                     ))}
                                   </select>
@@ -1222,7 +1213,7 @@ export function WorkflowWorkbenchSection({
                                     type="text"
                                     aria-label={`回填操作者 ${task.task_id}`}
                                     placeholder="例如 operator.a"
-                                    className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                                    className="field-control py-1 text-xs"
                                     value={input.actor}
                                     onChange={(event) =>
                                       updateTaskInput(task, { actor: event.target.value })
@@ -1236,18 +1227,14 @@ export function WorkflowWorkbenchSection({
                                   type="text"
                                   aria-label={`執行結果摘要 ${task.task_id}`}
                                   placeholder="填寫現場或岸端查核結果"
-                                  className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                                  className="field-control py-1 text-xs"
                                   value={input.resultSummary}
                                   onChange={(event) =>
                                     updateTaskInput(task, { resultSummary: event.target.value })
                                   }
                                 />
                               </label>
-                              <button
-                                type="submit"
-                                disabled={busy}
-                                className="cursor-pointer rounded-[var(--radius-control)] bg-channel px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-channel-hover disabled:cursor-not-allowed disabled:opacity-50"
-                              >
+                              <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
                                 回填執行結果
                               </button>
                             </form>
@@ -1262,10 +1249,7 @@ export function WorkflowWorkbenchSection({
 
             {/* 右半欄：COA 權重、行動方案列表與不可變稽核時間軸 */}
             <div className="space-y-4 xl:col-span-7">
-              <form
-                onSubmit={handleRecommendSubmit}
-                className="space-y-3 rounded-[var(--radius-frame)] border border-rule bg-hull p-4"
-              >
+              <form onSubmit={handleRecommendSubmit} className="surface-panel space-y-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="m-0 text-sm font-bold text-ink">
                     民用行動方案（COA）權重調整與建議
@@ -1274,50 +1258,50 @@ export function WorkflowWorkbenchSection({
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                     <span>覆蓋增益權重</span>
                     <input
                       type="number"
                       min="0"
                       step="0.05"
                       aria-label="覆蓋增益權重"
-                      className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-sm font-mono text-ink"
+                      className="field-control py-1 font-mono text-ink tabular-nums"
                       value={coverageWeight}
                       onChange={(event) => setCoverageWeight(event.target.value)}
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                     <span>生效速度權重</span>
                     <input
                       type="number"
                       min="0"
                       step="0.05"
                       aria-label="生效速度權重"
-                      className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-sm font-mono text-ink"
+                      className="field-control py-1 font-mono text-ink tabular-nums"
                       value={speedWeight}
                       onChange={(event) => setSpeedWeight(event.target.value)}
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                     <span>合成成本權重</span>
                     <input
                       type="number"
                       min="0"
                       step="0.05"
                       aria-label="合成成本權重"
-                      className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-sm font-mono text-ink"
+                      className="field-control py-1 font-mono text-ink tabular-nums"
                       value={costWeight}
                       onChange={(event) => setCostWeight(event.target.value)}
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                     <span>作業風險權重</span>
                     <input
                       type="number"
                       min="0"
                       step="0.05"
                       aria-label="作業風險權重"
-                      className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-sm font-mono text-ink"
+                      className="field-control py-1 font-mono text-ink tabular-nums"
                       value={riskWeight}
                       onChange={(event) => setRiskWeight(event.target.value)}
                     />
@@ -1325,28 +1309,24 @@ export function WorkflowWorkbenchSection({
                 </div>
 
                 <div className="flex flex-wrap items-end gap-2">
-                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                     <span>建議操作者</span>
                     <input
                       type="text"
                       aria-label="建議操作者"
                       placeholder="例如 operator.a"
-                      className="w-44 rounded-[var(--radius-control)] border border-rule-strong bg-white px-2.5 py-1.5 text-sm text-ink"
+                      className="field-control w-44 text-ink"
                       value={recommendActor}
                       onChange={(event) => setRecommendActor(event.target.value)}
                     />
                   </label>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="cursor-pointer rounded-[var(--radius-control)] bg-channel px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-channel-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  >
+                  <button type="submit" disabled={busy} className="btn btn-primary">
                     產生行動方案建議
                   </button>
                 </div>
               </form>
 
-              <div className="space-y-3 rounded-[var(--radius-frame)] border border-rule bg-hull p-4">
+              <div className="surface-panel space-y-3 p-4">
                 <div className="flex items-center justify-between">
                   <h4 className="m-0 text-sm font-bold text-ink">
                     候選民用行動方案（{plans.length}）
@@ -1397,7 +1377,7 @@ export function WorkflowWorkbenchSection({
                             </div>
                           </div>
 
-                          <dl className="m-0 grid grid-cols-2 gap-2 rounded-[var(--radius-badge)] bg-white p-2 text-xs sm:grid-cols-4">
+                          <dl className="m-0 grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-rule-subtle bg-hull p-2.5 text-xs tabular-nums sm:grid-cols-4">
                             <div>
                               <dt className="text-ink-muted">生效時間</dt>
                               <dd className="m-0 font-mono font-semibold text-ink">
@@ -1426,36 +1406,44 @@ export function WorkflowWorkbenchSection({
 
                           {/* 可解釋因子分解表 */}
                           <div className="overflow-x-auto">
-                            <table className="w-full border-collapse text-xs">
+                            <table className="data-table text-xs">
                               <thead>
-                                <tr className="border-b border-rule text-left text-ink-muted">
-                                  <th className="py-1 pr-2 font-semibold">因子</th>
-                                  <th className="py-1 pr-2 font-semibold">原始值</th>
-                                  <th className="py-1 pr-2 font-semibold">正規化</th>
-                                  <th className="py-1 pr-2 font-semibold">權重</th>
-                                  <th className="py-1 pr-2 font-semibold">貢獻</th>
-                                  <th className="py-1 font-semibold">說明</th>
+                                <tr>
+                                  <th scope="col">因子</th>
+                                  <th scope="col" className="num-col">
+                                    原始值
+                                  </th>
+                                  <th scope="col" className="num-col">
+                                    正規化
+                                  </th>
+                                  <th scope="col" className="num-col">
+                                    權重
+                                  </th>
+                                  <th scope="col" className="num-col">
+                                    貢獻
+                                  </th>
+                                  <th scope="col">說明</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {plan.factors.map((factor) => (
-                                  <tr key={factor.name} className="border-b border-rule-subtle">
-                                    <td className="py-1 pr-2 font-medium text-ink">
+                                  <tr key={factor.name}>
+                                    <td className="font-medium text-ink">
                                       {FACTOR_LABELS[factor.name] ?? factor.name}
                                     </td>
-                                    <td className="py-1 pr-2 font-mono text-ink">
+                                    <td className="num-col font-mono">
                                       {factor.raw_value.toFixed(2)}
                                     </td>
-                                    <td className="py-1 pr-2 font-mono text-ink">
+                                    <td className="num-col font-mono">
                                       {factor.normalized_value.toFixed(2)}
                                     </td>
-                                    <td className="py-1 pr-2 font-mono text-ink">
+                                    <td className="num-col font-mono">
                                       {factor.weight.toFixed(2)}
                                     </td>
-                                    <td className="py-1 pr-2 font-mono font-semibold text-ink">
+                                    <td className="num-col font-mono font-semibold text-ink">
                                       {factor.contribution.toFixed(3)}
                                     </td>
-                                    <td className="py-1 text-ink-muted">{factor.note}</td>
+                                    <td className="text-ink-muted">{factor.note}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1464,39 +1452,39 @@ export function WorkflowWorkbenchSection({
 
                           {plan.status === "proposed" ? (
                             <div className="flex flex-wrap items-end gap-2 border-t border-rule pt-2">
-                              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                              <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                                 <span>審核操作者</span>
                                 <input
                                   type="text"
                                   aria-label={`審核操作者 ${plan.plan_id}`}
                                   placeholder="例如 approver.a"
-                                  className="w-32 rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                                  className="field-control w-32 py-1 text-xs"
                                   value={decisionInput.actor}
                                   onChange={(event) =>
                                     updatePlanInput(plan.plan_id, { actor: event.target.value })
                                   }
                                 />
                               </label>
-                              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                              <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                                 <span>審核原因</span>
                                 <input
                                   type="text"
                                   aria-label={`審核原因 ${plan.plan_id}`}
                                   placeholder="填寫核准或否決理由"
-                                  className="w-44 rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                                  className="field-control w-44 py-1 text-xs"
                                   value={decisionInput.reason}
                                   onChange={(event) =>
                                     updatePlanInput(plan.plan_id, { reason: event.target.value })
                                   }
                                 />
                               </label>
-                              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                              <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
                                 <span>指派對象（選填）</span>
                                 <input
                                   type="text"
                                   aria-label={`核准指派對象 ${plan.plan_id}`}
                                   placeholder="選填"
-                                  className="w-28 rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                                  className="field-control w-28 py-1 text-xs"
                                   value={decisionInput.assignee}
                                   onChange={(event) =>
                                     updatePlanInput(plan.plan_id, { assignee: event.target.value })
@@ -1508,7 +1496,7 @@ export function WorkflowWorkbenchSection({
                                 disabled={busy}
                                 aria-label={`核准 ${plan.label}`}
                                 onClick={() => handlePlanDecision(plan, "approve")}
-                                className="cursor-pointer rounded-[var(--radius-control)] bg-success-border px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-success-ink disabled:cursor-not-allowed disabled:opacity-50"
+                                className="btn btn-success btn-sm"
                               >
                                 核准
                               </button>
@@ -1517,7 +1505,7 @@ export function WorkflowWorkbenchSection({
                                 disabled={busy}
                                 aria-label={`否決 ${plan.label}`}
                                 onClick={() => handlePlanDecision(plan, "reject")}
-                                className="cursor-pointer rounded-[var(--radius-control)] border border-danger-border bg-white px-3 py-1 text-xs font-semibold text-danger-ink transition-colors hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
+                                className="btn btn-danger btn-sm"
                               >
                                 否決
                               </button>
@@ -1537,27 +1525,33 @@ export function WorkflowWorkbenchSection({
                 )}
               </div>
 
-              {/* 不可變稽核時間軸 */}
-              <div className="space-y-3 rounded-[var(--radius-frame)] border border-rule bg-hull p-4">
+              {/* 不可變稽核時間軸（垂直時間導線編碼事件序列） */}
+              <div className="surface-panel space-y-3 p-4">
                 <h4 className="m-0 text-sm font-bold text-ink">
                   不可變稽核時間軸（{auditEntries.length}）
                 </h4>
                 {auditEntries.length === 0 ? (
                   <p className="m-0 text-xs text-ink-muted">尚無稽核紀錄。</p>
                 ) : (
-                  <ol className="m-0 list-none space-y-2 p-0">
+                  <ol className="m-0 list-none space-y-2.5 border-l-2 border-rule pl-4">
                     {auditEntries.map((entry) => {
                       const isDenied = entry.action === "permission_denied";
                       return (
                         <li
                           key={entry.audit_id}
                           className={[
-                            "rounded-[var(--radius-control)] border p-2.5 text-xs",
+                            "relative rounded-[var(--radius-control)] border p-2.5 text-xs",
                             isDenied
                               ? "border-danger-border bg-danger-bg/50"
                               : "border-rule bg-hull-wash",
                           ].join(" ")}
                         >
+                          <span
+                            aria-hidden="true"
+                            className={`absolute top-3 -left-[22px] h-2.5 w-2.5 rounded-full border-2 border-hull ${
+                              isDenied ? "bg-danger-border" : "bg-channel"
+                            }`}
+                          />
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span
                               className={

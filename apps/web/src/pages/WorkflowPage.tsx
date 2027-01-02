@@ -66,6 +66,7 @@ function SelectedWorkflowWorkbench({
       selectedCaseId={activeCaseId}
       onSelectCase={onSelectCase}
       detail={detail}
+      onReload={reloadAll}
       onEscalateSla={async (request: EscalateSlaRequest) => {
         await escalateWorkflowSla(request, actorRole);
         reloadAll();
@@ -152,6 +153,7 @@ export function WorkflowPage() {
       selectedCaseId={null}
       onSelectCase={setSelectedCaseId}
       detail={null}
+      onReload={reloadLists}
       onEscalateSla={async (request) => {
         await escalateWorkflowSla(request, actorRole);
         reloadLists();

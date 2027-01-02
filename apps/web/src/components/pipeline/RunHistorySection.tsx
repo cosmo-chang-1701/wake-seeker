@@ -15,20 +15,32 @@ const RUN_LIMIT = 10;
 
 function RunRow({ run }: { run: RunRecord }) {
   const errors = run.stages.filter((stage) => stage.error !== null);
+  const badgeClass =
+    run.status === "success"
+      ? "status-badge status-confirmed"
+      : run.status === "failed"
+        ? "status-badge status-danger"
+        : "status-badge status-pending";
   return (
     <tr>
-      <td>{STAGE_STATE_LABELS[run.status]}</td>
-      <td>{formatTime(run.started_at)}</td>
-      <td>{formatDuration(run.duration_ms)}</td>
+      <td className="whitespace-nowrap">
+        <span className={badgeClass}>{STAGE_STATE_LABELS[run.status]}</span>
+      </td>
+      <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+        {formatTime(run.started_at)}
+      </td>
+      <td className="num-col">{formatDuration(run.duration_ms)}</td>
       <td>{run.stages.map((stage) => STAGE_LABELS[stage.stage]).join("、")}</td>
       <td>
-        {errors.length === 0
-          ? "無"
-          : errors.map((stage) => (
-              <div key={stage.stage}>
-                {STAGE_LABELS[stage.stage]}：{localizeStageNames(stage.error ?? "")}
-              </div>
-            ))}
+        {errors.length === 0 ? (
+          <span className="muted-value">無</span>
+        ) : (
+          errors.map((stage) => (
+            <div key={stage.stage} className="text-danger-ink">
+              {STAGE_LABELS[stage.stage]}：{localizeStageNames(stage.error ?? "")}
+            </div>
+          ))
+        )}
       </td>
     </tr>
   );
@@ -70,7 +82,9 @@ export function RunHistorySection({ batchId, revision }: RunHistorySectionProps)
                 <tr>
                   <th scope="col">狀態</th>
                   <th scope="col">開始時間</th>
-                  <th scope="col">耗時</th>
+                  <th scope="col" className="num-col">
+                    耗時
+                  </th>
                   <th scope="col">執行階段</th>
                   <th scope="col">錯誤訊息</th>
                 </tr>

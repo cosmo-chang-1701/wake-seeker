@@ -54,9 +54,15 @@ function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
         <thead>
           <tr>
             <th scope="col">指標</th>
-            <th scope="col">預期</th>
-            <th scope="col">實際</th>
-            <th scope="col">差異</th>
+            <th scope="col" className="num-col">
+              預期
+            </th>
+            <th scope="col" className="num-col">
+              實際
+            </th>
+            <th scope="col" className="num-col">
+              差異
+            </th>
             <th scope="col">結果</th>
           </tr>
         </thead>
@@ -72,11 +78,19 @@ function SourceTable({ source, counts, reconciliation }: SourceTableProps) {
                 className={mismatched ? "bg-danger-bg font-bold text-danger-ink" : undefined}
               >
                 <th scope="row">{METRIC_LABELS[metric]}</th>
-                <td>{item === undefined ? "—" : item.expected}</td>
-                <td>{item === undefined ? counts[metric] : item.actual}</td>
-                <td>{item === undefined ? "—" : formatDifference(item.difference)}</td>
+                <td className="num-col">{item === undefined ? "—" : item.expected}</td>
+                <td className="num-col">{item === undefined ? counts[metric] : item.actual}</td>
+                <td className="num-col">
+                  {item === undefined ? "—" : formatDifference(item.difference)}
+                </td>
                 <td>
-                  {item === undefined ? "未對帳" : item.matched ? "一致" : "不一致"}
+                  {item === undefined ? (
+                    <span className="muted-value">未對帳</span>
+                  ) : item.matched ? (
+                    <span className="font-semibold text-success-ink">一致</span>
+                  ) : (
+                    <span className="status-badge status-danger">不一致</span>
+                  )}
                   {/* 筆數相同但成員不同也算不一致，需附樣本才看得出差在哪裡 */}
                   {mismatched && item.missing_samples.length > 0 && (
                     <div className="mt-0.5 text-[0.8125rem] font-normal [overflow-wrap:anywhere]">
@@ -138,18 +152,26 @@ function EventComparison({ events }: { events: Reconciliation["events"] }) {
         <thead>
           <tr>
             <th scope="col">事件類型</th>
-            <th scope="col">注入</th>
-            <th scope="col">偵測</th>
-            <th scope="col">差異</th>
+            <th scope="col" className="num-col">
+              注入
+            </th>
+            <th scope="col" className="num-col">
+              偵測
+            </th>
+            <th scope="col" className="num-col">
+              差異
+            </th>
           </tr>
         </thead>
         <tbody>
           {events.map((entry) => (
             <tr key={entry.injection}>
               <th scope="row">{EVENT_TYPE_LABELS[entry.injection]}</th>
-              <td>{entry.injected}</td>
-              <td>{entry.detected ?? "尚無"}</td>
-              <td>{entry.difference === null ? "—" : formatDifference(entry.difference)}</td>
+              <td className="num-col">{entry.injected}</td>
+              <td className="num-col">{entry.detected ?? "尚無"}</td>
+              <td className="num-col">
+                {entry.difference === null ? "—" : formatDifference(entry.difference)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -160,9 +182,17 @@ function EventComparison({ events }: { events: Reconciliation["events"] }) {
 
 function ReportBody({ report }: { report: QualityReport }) {
   const { reconciliation } = report;
+  const verdictClass =
+    reconciliation.status === "matched"
+      ? "border-success-border bg-success-bg text-success-ink"
+      : reconciliation.status === "mismatched"
+        ? "border-danger-border bg-danger-bg text-danger-ink"
+        : "border-rule bg-hull-wash text-ink-muted";
   return (
     <>
-      <p>
+      <p
+        className={`m-0 inline-flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-l-4 px-3 py-1.5 text-sm font-semibold ${verdictClass}`}
+      >
         對帳結果：{RECONCILIATION_STATUS_LABELS[reconciliation.status]}
         {reconciliation.seed !== null && `（亂數種子 ${reconciliation.seed}）`}
       </p>

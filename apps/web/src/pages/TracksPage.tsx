@@ -67,6 +67,7 @@ function SelectedTrackWorkbench({
       detail={detail}
       timeline={timeline}
       associations={associations}
+      onReload={reloadAll}
       onStatusChange={async (trackId: string, request: TrackStatusRequest) => {
         await transitionOntologyTrackStatus(trackId, request);
         reloadAll();
@@ -136,6 +137,7 @@ export function TracksPage() {
       detail={null}
       timeline={null}
       associations={associations}
+      onReload={reloadLists}
       onStatusChange={async (trackId, request) => {
         await transitionOntologyTrackStatus(trackId, request);
         reloadLists();

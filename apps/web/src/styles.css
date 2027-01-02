@@ -7,22 +7,22 @@
  */
 @theme {
   /* 核心六色（日間海霧工作區 + 深海藍左側指揮軌 + 航道藍互動強調） */
-  --color-tidewater: #f2f6f8;
+  --color-tidewater: #f0f4f7;
   --color-hull: #ffffff;
-  --color-hull-wash: #edf3f7;
-  --color-hull-hover: #e7eff4;
-  --color-sounding: #102a3d;
-  --color-sounding-deep: #0a1d2b;
-  --color-beacon: #1d4b6a;
+  --color-hull-wash: #edf2f6;
+  --color-hull-hover: #e5edf3;
+  --color-sounding: #0d2638;
+  --color-sounding-deep: #071926;
+  --color-beacon: #19425e;
   --color-channel: #0c5e8c;
-  --color-channel-hover: #09496e;
-  --color-channel-soft: #e4eff6;
-  --color-ink: #162633;
-  --color-ink-muted: #4c6070;
+  --color-channel-hover: #08476b;
+  --color-channel-soft: #e3eef5;
+  --color-ink: #142431;
+  --color-ink-muted: #4a5e6e;
   --color-ink-inverse: #f1f6f9;
-  --color-rule: #ced9e0;
-  --color-rule-strong: #9db0bd;
-  --color-rule-subtle: #dfe7ec;
+  --color-rule: #cbd7df;
+  --color-rule-strong: #93a7b5;
+  --color-rule-subtle: #dde6ec;
 
   /* 語意狀態色（合成資料警示、成功、警告、危險） */
   --color-synthetic-bg: #f4d58d;
@@ -113,9 +113,9 @@
     background: transparent;
   }
 
-  /* 鍵盤操作焦點必須清晰可見 */
+  /* 鍵盤操作焦點必須清晰可見，統一對齊航道藍焦點環 */
   :focus-visible {
-    outline: 3px solid #1a73e8;
+    outline: 2.5px solid #0b6fb8;
     outline-offset: 2px;
   }
 
@@ -192,6 +192,33 @@
 }
 
 @layer components {
+  /* 全站統一頁首節奏 */
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    border-bottom: 1px solid var(--color-rule);
+    padding-bottom: 0.75rem;
+  }
+
+  .page-title {
+    margin: 0;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+  }
+
+  .page-subtitle {
+    margin: 0.25rem 0 0;
+    max-width: 68ch;
+    font-size: 0.875rem;
+    color: var(--color-ink-muted);
+  }
+
   /* 按鈕控制項 */
   .btn {
     display: inline-flex;
@@ -217,6 +244,11 @@
     color: var(--color-channel-hover);
   }
 
+  .btn-sm {
+    padding: 0.2rem 0.5625rem;
+    font-size: 0.8125rem;
+  }
+
   .btn-primary {
     border-color: var(--color-channel);
     background-color: var(--color-channel);
@@ -227,6 +259,44 @@
     border-color: var(--color-channel-hover);
     background-color: var(--color-channel-hover);
     color: #ffffff;
+  }
+
+  .btn-success {
+    border-color: var(--color-success-border);
+    background-color: var(--color-success-border);
+    color: #ffffff;
+  }
+
+  .btn-success:hover:not([aria-disabled="true"]):not(:disabled) {
+    border-color: var(--color-success-ink);
+    background-color: var(--color-success-ink);
+    color: #ffffff;
+  }
+
+  .btn-warning {
+    border-color: var(--color-warning-border);
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning-ink);
+    font-weight: 600;
+  }
+
+  .btn-warning:hover:not([aria-disabled="true"]):not(:disabled) {
+    border-color: var(--color-warning-ink);
+    background-color: #f9e9c4;
+    color: var(--color-warning-ink);
+  }
+
+  .btn-danger {
+    border-color: var(--color-danger-border);
+    background-color: var(--color-hull);
+    color: var(--color-danger-ink);
+    font-weight: 600;
+  }
+
+  .btn-danger:hover:not([aria-disabled="true"]):not(:disabled) {
+    border-color: var(--color-danger-ink);
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger-ink);
   }
 
   .btn-link {
@@ -310,12 +380,30 @@
     white-space: nowrap;
   }
 
+  /* 數值欄位統一右對齊，方便快速縱向比較 */
+  .data-table thead th.num-col,
+  .data-table tbody td.num-col {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 低存在感空值標記，讓真實識別碼與數值跳脫出來 */
+  .muted-value {
+    color: var(--color-ink-muted);
+    opacity: 0.72;
+  }
+
   .data-table tbody th,
   .data-table tbody td {
     padding: 0.5625rem 0.625rem;
     border-bottom: 1px solid var(--color-rule-subtle);
     text-align: left;
     vertical-align: top;
+  }
+
+  .data-table tbody tr {
+    transition: background-color 100ms ease;
   }
 
   .data-table tbody tr:hover {
@@ -421,6 +509,49 @@
     border-color: var(--color-rule-strong);
     background-color: #eaf0f3;
     color: var(--color-ink-muted);
+  }
+
+  .status-danger {
+    border-color: var(--color-danger-border);
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger-ink);
+  }
+
+  .status-synthetic {
+    border-color: var(--color-synthetic-border);
+    background-color: var(--color-synthetic-bg);
+    color: var(--color-synthetic-ink);
+  }
+
+  /* 信心值內聯量條，輔助數字快速判讀 */
+  .score-meter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4375rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .score-meter-track {
+    display: inline-block;
+    width: 2.75rem;
+    height: 0.3125rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--color-rule-subtle);
+  }
+
+  .score-meter-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--color-channel);
+  }
+
+  /* 橫向捲動容器隱藏過粗捲軸（保持捲動提示） */
+  .nav-scroll-strip {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
   }
 
   /* 事件類型色條標籤（呼應 Okabe-Ito 圖表配色） */

@@ -1,6 +1,13 @@
-import type { BatchItem, ProcessingStage } from "../../api/types";
+import type { BatchItem, ProcessingStage, StageState } from "../../api/types";
 import { formatTime, STAGE_LABELS, STAGE_STATE_LABELS } from "../../labels";
 import { formatCount, formatDuration } from "./format";
+
+const STAGE_STATE_BADGES: Record<StageState, string> = {
+  success: "status-badge status-confirmed",
+  failed: "status-badge status-danger",
+  stale: "status-badge status-pending",
+  not_run: "status-badge status-false_positive",
+};
 
 export interface RunningState {
   batchId: string;
@@ -89,10 +96,18 @@ export function StageSection({ batchId, batch, running, outcome, onRun }: StageS
               <tr>
                 <th scope="col">階段</th>
                 <th scope="col">狀態</th>
-                <th scope="col">輸入</th>
-                <th scope="col">輸出</th>
-                <th scope="col">新增</th>
-                <th scope="col">耗時</th>
+                <th scope="col" className="num-col">
+                  輸入
+                </th>
+                <th scope="col" className="num-col">
+                  輸出
+                </th>
+                <th scope="col" className="num-col">
+                  新增
+                </th>
+                <th scope="col" className="num-col">
+                  耗時
+                </th>
                 <th scope="col">完成時間</th>
                 <th scope="col">操作</th>
               </tr>
@@ -110,11 +125,15 @@ export function StageSection({ batchId, batch, running, outcome, onRun }: StageS
                     >
                       {STAGE_LABELS[stage]}
                     </th>
-                    <td className="whitespace-nowrap">{STAGE_STATE_LABELS[entry.state]}</td>
-                    <td>{formatCount(entry.input_count)}</td>
-                    <td>{formatCount(entry.output_count)}</td>
-                    <td>{formatCount(entry.new_count)}</td>
-                    <td className="whitespace-nowrap">{formatDuration(entry.duration_ms)}</td>
+                    <td className="whitespace-nowrap">
+                      <span className={STAGE_STATE_BADGES[entry.state]}>
+                        {STAGE_STATE_LABELS[entry.state]}
+                      </span>
+                    </td>
+                    <td className="num-col">{formatCount(entry.input_count)}</td>
+                    <td className="num-col">{formatCount(entry.output_count)}</td>
+                    <td className="num-col">{formatCount(entry.new_count)}</td>
+                    <td className="num-col">{formatDuration(entry.duration_ms)}</td>
                     <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
                       {entry.finished_at === null ? "—" : formatTime(entry.finished_at)}
                     </td>
@@ -124,7 +143,7 @@ export function StageSection({ batchId, batch, running, outcome, onRun }: StageS
                       ) : (
                         <button
                           type="button"
-                          className="btn py-1 text-[0.8125rem]"
+                          className="btn btn-sm"
                           aria-label={`重跑此階段：${STAGE_LABELS[stage]}`}
                           aria-disabled={busy}
                           onClick={() => start(stage)}

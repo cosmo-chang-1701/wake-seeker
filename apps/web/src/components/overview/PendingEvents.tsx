@@ -23,30 +23,39 @@ export function PendingEvents({ events }: { events: ItemList<EventSummary> }) {
             </tr>
           </thead>
           <tbody>
-            {events.items.map((event) => (
-              <tr key={event.event_id}>
-                <td className="whitespace-nowrap">
-                  <span className={`event-type-tag event-type-${event.event_type}`}>
-                    {EVENT_TYPE_LABELS[event.event_type]}
-                  </span>
-                </td>
-                <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
-                  {formatTime(event.started_at)}
-                </td>
-                <td className="whitespace-nowrap font-mono text-[0.8125rem]">
-                  {event.mmsi ?? event.station_id ?? "無"}
-                </td>
-                <td className="whitespace-nowrap">
-                  <a
-                    className="btn-link"
-                    href={`#/events/${event.event_id}`}
-                    aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
+            {events.items.map((event) => {
+              const identity = event.mmsi ?? event.station_id;
+              return (
+                <tr key={event.event_id}>
+                  <td className="whitespace-nowrap">
+                    <span className={`event-type-tag event-type-${event.event_type}`}>
+                      {EVENT_TYPE_LABELS[event.event_type]}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                    {formatTime(event.started_at)}
+                  </td>
+                  <td
+                    className={
+                      identity === null
+                        ? "whitespace-nowrap text-[0.8125rem] muted-value"
+                        : "whitespace-nowrap font-mono text-[0.8125rem]"
+                    }
                   >
-                    檢視
-                  </a>
-                </td>
-              </tr>
-            ))}
+                    {identity ?? "無"}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    <a
+                      className="btn-link"
+                      href={`#/events/${event.event_id}`}
+                      aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
+                    >
+                      檢視
+                    </a>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

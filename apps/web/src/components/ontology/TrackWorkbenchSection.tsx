@@ -130,6 +130,7 @@ export interface TrackWorkbenchSectionProps {
     associationId: string,
     request: AssociationDecisionRequest,
   ) => Promise<void>;
+  onReload?: () => void;
 }
 
 export function TrackWorkbenchSection({
@@ -146,6 +147,7 @@ export function TrackWorkbenchSection({
   onSplitTrack,
   onRevertLineage,
   onDecideAssociation,
+  onReload,
 }: TrackWorkbenchSectionProps) {
   const [statusTarget, setStatusTarget] = useState<TrackStatus | "">("");
   const [statusActor, setStatusActor] = useState("");
@@ -402,13 +404,22 @@ export function TrackWorkbenchSection({
 
   return (
     <section className="space-y-4" aria-labelledby="tracks-workbench-heading">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="tracks-workbench-heading" className="m-0 text-xl font-bold text-ink">
-          航跡本體工作台
-        </h2>
-        <span className="text-xs text-ink-muted">
-          所有狀態變更、合併、拆分、復原與關聯決策皆須人工填入操作者與原因並寫入不可變系譜紀錄。
-        </span>
+      <div className="page-header">
+        <div className="min-w-0">
+          <h2 id="tracks-workbench-heading" className="page-title">
+            航跡本體工作台
+          </h2>
+          <p className="page-subtitle">
+            狀態變更、合併、拆分、復原與關聯決策皆須填入操作者與原因，並寫入不可變系譜紀錄。
+          </p>
+        </div>
+        {onReload !== undefined && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn" onClick={onReload}>
+              重新載入
+            </button>
+          </div>
+        )}
       </div>
 
       {actionError !== null && (
@@ -452,11 +463,15 @@ export function TrackWorkbenchSection({
                   <th scope="col">航跡編號</th>
                   <th scope="col">狀態</th>
                   <th scope="col">船舶 MMSI / 發射源</th>
-                  <th scope="col">偵測數</th>
-                  <th scope="col">來源（A 階段）</th>
+                  <th scope="col" className="num-col">
+                    偵測數
+                  </th>
+                  <th scope="col">來源</th>
                   <th scope="col">測站</th>
-                  <th scope="col">定位時間（position_at）</th>
-                  <th scope="col">年齡（age_s）</th>
+                  <th scope="col">定位時間</th>
+                  <th scope="col" className="num-col">
+                    資料年齡
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -464,7 +479,7 @@ export function TrackWorkbenchSection({
                   const selected = track.track_id === selectedTrackId;
                   return (
                     <tr key={track.track_id} aria-current={selected ? "true" : undefined}>
-                      <th scope="row">
+                      <th scope="row" className="whitespace-nowrap">
                         <button
                           type="button"
                           className="cursor-pointer border-0 bg-transparent p-0 text-left font-mono text-sm font-semibold text-channel underline-offset-2 hover:underline"
@@ -473,22 +488,28 @@ export function TrackWorkbenchSection({
                           {track.track_id}
                         </button>
                       </th>
-                      <td>
+                      <td className="whitespace-nowrap">
                         <span className={TRACK_STATUS_BADGE_CLASSES[track.status]}>
                           {TRACK_STATUS_LABELS[track.status]}
                         </span>
                       </td>
                       <td className="font-mono text-xs">
-                        <div>MMSI：{track.vessel_mmsi ?? "無"}</div>
-                        <div>發射源：{track.emitter_id ?? "無"}</div>
+                        <div>
+                          MMSI：{track.vessel_mmsi ?? <span className="muted-value font-sans">無</span>}
+                        </div>
+                        <div>
+                          發射源：{track.emitter_id ?? <span className="muted-value font-sans">無</span>}
+                        </div>
                       </td>
-                      <td>{track.detection_count}</td>
+                      <td className="num-col">{track.detection_count}</td>
                       <td>
                         <code>{track.last_source}</code>
                       </td>
-                      <td>{track.last_station ?? "無"}</td>
-                      <td>{formatTime(track.last_position_at)}</td>
-                      <td>{formatAgeSeconds(track.last_age_s)}</td>
+                      <td>{track.last_station ?? <span className="muted-value">無</span>}</td>
+                      <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                        {formatTime(track.last_position_at)}
+                      </td>
+                      <td className="num-col">{formatAgeSeconds(track.last_age_s)}</td>
                     </tr>
                   );
                 })}
@@ -579,15 +600,15 @@ export function TrackWorkbenchSection({
                 </figure>
 
                 <dl className="dossier-facts">
-                  <dt>最新來源（source）</dt>
+                  <dt>最新來源</dt>
                   <dd>
                     <code>{activeTrack.last_source}</code>
                   </dd>
-                  <dt>最新測站（station）</dt>
+                  <dt>最新測站</dt>
                   <dd>{activeTrack.last_station ?? "無"}</dd>
-                  <dt>定位時間（position_at）</dt>
+                  <dt>定位時間</dt>
                   <dd>{formatTime(activeTrack.last_position_at)}</dd>
-                  <dt>定位年齡（age_s）</dt>
+                  <dt>定位年齡</dt>
                   <dd>{formatAgeSeconds(activeTrack.last_age_s)}</dd>
                   <dt>船舶 MMSI</dt>
                   <dd>{activeTrack.vessel_mmsi ?? "無"}</dd>
@@ -739,11 +760,13 @@ export function TrackWorkbenchSection({
                         <tr>
                           <th scope="col">選取</th>
                           <th scope="col">偵測編號</th>
-                          <th scope="col">原始分群（original_track_id）</th>
-                          <th scope="col">來源（source）</th>
-                          <th scope="col">測站（station）</th>
-                          <th scope="col">定位時間（position_at）</th>
-                          <th scope="col">年齡（age_s）</th>
+                          <th scope="col">原始分群</th>
+                          <th scope="col">來源</th>
+                          <th scope="col">測站</th>
+                          <th scope="col">定位時間</th>
+                          <th scope="col" className="num-col">
+                            資料年齡
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -758,18 +781,20 @@ export function TrackWorkbenchSection({
                                 onChange={() => toggleDetection(det.detection_id)}
                               />
                             </td>
-                            <td>
+                            <td className="whitespace-nowrap">
                               <code>{det.detection_id}</code>
                             </td>
-                            <td>
+                            <td className="whitespace-nowrap">
                               <code>{det.original_track_id ?? "無"}</code>
                             </td>
                             <td>
                               <code>{det.source}</code>
                             </td>
-                            <td>{det.station ?? "無"}</td>
-                            <td>{formatTime(det.position_at)}</td>
-                            <td>{formatAgeSeconds(det.age_s)}</td>
+                            <td>{det.station ?? <span className="muted-value">無</span>}</td>
+                            <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                              {formatTime(det.position_at)}
+                            </td>
+                            <td className="num-col">{formatAgeSeconds(det.age_s)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -844,7 +869,7 @@ export function TrackWorkbenchSection({
                                 ) : canRevert ? (
                                   <button
                                     type="button"
-                                    className="btn"
+                                    className="btn btn-sm"
                                     disabled={busy}
                                     onClick={() => {
                                       clearFeedback();
@@ -922,26 +947,38 @@ export function TrackWorkbenchSection({
                         <tr>
                           <th scope="col">時間（UTC）</th>
                           <th scope="col">類型</th>
-                          <th scope="col">來源（source）</th>
-                          <th scope="col">測站（station）</th>
-                          <th scope="col">定位時間（position_at）</th>
-                          <th scope="col">年齡（age_s）</th>
+                          <th scope="col">來源</th>
+                          <th scope="col">測站</th>
+                          <th scope="col">定位時間</th>
+                          <th scope="col" className="num-col">
+                            資料年齡
+                          </th>
                           <th scope="col">摘要</th>
                         </tr>
                       </thead>
                       <tbody>
                         {timelineItems.map((item) => (
                           <tr key={`${item.entry_kind}-${item.reference_id}-${item.timestamp}`}>
-                            <td>{formatTime(item.timestamp)}</td>
-                            <td>
+                            <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                              {formatTime(item.timestamp)}
+                            </td>
+                            <td className="whitespace-nowrap">
                               <span className="status-badge">
                                 {TIMELINE_KIND_LABELS[item.entry_kind]}
                               </span>
                             </td>
-                            <td>{item.source !== null ? <code>{item.source}</code> : "無"}</td>
-                            <td>{item.station ?? "無"}</td>
-                            <td>{formatOptionalTime(item.position_at)}</td>
-                            <td>{formatAgeSeconds(item.age_s)}</td>
+                            <td>
+                              {item.source !== null ? (
+                                <code>{item.source}</code>
+                              ) : (
+                                <span className="muted-value">無</span>
+                              )}
+                            </td>
+                            <td>{item.station ?? <span className="muted-value">無</span>}</td>
+                            <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                              {formatOptionalTime(item.position_at)}
+                            </td>
+                            <td className="num-col">{formatAgeSeconds(item.age_s)}</td>
                             <td>
                               {item.summary}
                               {item.actor !== null && (
@@ -1052,7 +1089,7 @@ export function TrackWorkbenchSection({
                             <div className="flex gap-1.5">
                               <button
                                 type="button"
-                                className="btn btn-primary"
+                                className="btn btn-primary btn-sm"
                                 disabled={busy}
                                 onClick={() =>
                                   void handleAssociationDecision(assoc.association_id, "confirmed")
@@ -1062,7 +1099,7 @@ export function TrackWorkbenchSection({
                               </button>
                               <button
                                 type="button"
-                                className="btn"
+                                className="btn btn-sm"
                                 disabled={busy}
                                 onClick={() =>
                                   void handleAssociationDecision(assoc.association_id, "rejected")

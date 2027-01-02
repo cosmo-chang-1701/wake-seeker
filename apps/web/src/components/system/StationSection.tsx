@@ -36,24 +36,58 @@ export function StationSection({ stations }: { stations: ApiData<StationList> })
                   <th scope="col">回報狀態</th>
                   <th scope="col">心跳逾時</th>
                   <th scope="col">最後心跳</th>
-                  <th scope="col">時鐘偏移</th>
-                  <th scope="col">緩衝筆數</th>
-                  <th scope="col">心跳次數</th>
+                  <th scope="col" className="num-col">
+                    時鐘偏移
+                  </th>
+                  <th scope="col" className="num-col">
+                    緩衝筆數
+                  </th>
+                  <th scope="col" className="num-col">
+                    心跳次數
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((station) => (
-                  <tr key={station.station_id}>
-                    <th scope="row">{station.station_id}</th>
-                    <td>{STATION_HEALTH_LABELS[station.health]}</td>
-                    <td>{REPORTED_STATUS_LABELS[station.reported_status]}</td>
-                    <td>{station.is_stale ? "已逾時" : "未逾時"}</td>
-                    <td>{formatTime(station.last_heartbeat_at)}</td>
-                    <td>{formatOffset(station.reported_clock_offset_ms)}</td>
-                    <td>{station.buffered_records}</td>
-                    <td>{station.heartbeat_count}</td>
-                  </tr>
-                ))}
+                {data.items.map((station) => {
+                  const healthBadgeClass =
+                    station.health === "healthy"
+                      ? "status-badge status-confirmed"
+                      : station.health === "degraded"
+                        ? "status-badge status-pending"
+                        : "status-badge status-danger";
+                  return (
+                    <tr key={station.station_id}>
+                      <th scope="row" className="font-mono text-[0.8125rem]">
+                        {station.station_id}
+                      </th>
+                      <td className="whitespace-nowrap">
+                        <span className={healthBadgeClass}>
+                          {STATION_HEALTH_LABELS[station.health]}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {REPORTED_STATUS_LABELS[station.reported_status]}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span
+                          className={
+                            station.is_stale
+                              ? "status-badge status-danger"
+                              : "status-badge status-confirmed"
+                          }
+                        >
+                          {station.is_stale ? "已逾時" : "未逾時"}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                        {formatTime(station.last_heartbeat_at)}
+                      </td>
+                      <td className="num-col">{formatOffset(station.reported_clock_offset_ms)}</td>
+                      <td className="num-col">{station.buffered_records}</td>
+                      <td className="num-col">{station.heartbeat_count}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

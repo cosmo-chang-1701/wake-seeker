@@ -32,6 +32,80 @@ const NAV_ITEMS: { page: Page; label: string }[] = [
   { page: "workflow", label: "工作流與方案" },
 ];
 
+/** 單色線條導覽圖示（CSP 安全，aria-hidden 不影響連結 textContent） */
+function NavIcon({ page }: { page: Page }) {
+  const props = {
+    width: 16,
+    height: 16,
+    viewBox: "0 0 20 20",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.65,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className: "shrink-0 opacity-80 group-aria-[current=page]:opacity-100 group-aria-[current=page]:text-[#7cc6f2]",
+    "aria-hidden": true,
+  };
+  switch (page) {
+    case "overview":
+      return (
+        <svg {...props}>
+          <rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1" />
+          <rect x="11" y="2.5" width="6.5" height="6.5" rx="1" />
+          <rect x="2.5" y="11" width="6.5" height="6.5" rx="1" />
+          <rect x="11" y="11" width="6.5" height="6.5" rx="1" />
+        </svg>
+      );
+    case "map":
+      return (
+        <svg {...props}>
+          <path d="M2.5 5.5l5-2 5 2 5-2v11l-5 2-5-2-5 2v-11z" />
+          <path d="M7.5 3.5v11M12.5 5.5v11" />
+        </svg>
+      );
+    case "tracks":
+      return (
+        <svg {...props}>
+          <circle cx="4.5" cy="14.5" r="2" />
+          <circle cx="10" cy="7.5" r="2" />
+          <circle cx="15.5" cy="4.5" r="2" />
+          <path d="M6 13l2.6-3.9M11.7 6.5l2.1-1.1" />
+        </svg>
+      );
+    case "events":
+      return (
+        <svg {...props}>
+          <path d="M10 3L2.5 16.5h15L10 3z" />
+          <path d="M10 8.2v3.8" />
+          <circle cx="10" cy="14.2" r="0.6" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "pipeline":
+      return (
+        <svg {...props}>
+          <rect x="2" y="7" width="4" height="6" rx="0.8" />
+          <rect x="8" y="4" width="4" height="12" rx="0.8" />
+          <rect x="14" y="7" width="4" height="6" rx="0.8" />
+          <path d="M6 10h2M12 10h2" />
+        </svg>
+      );
+    case "system":
+      return (
+        <svg {...props}>
+          <path d="M2.5 10h3l2-5 3.5 10 2.5-6.5 1.5 1.5h2.5" />
+        </svg>
+      );
+    case "workflow":
+      return (
+        <svg {...props}>
+          <rect x="2.5" y="3" width="4.5" height="14" rx="0.8" />
+          <rect x="8.5" y="3" width="4.5" height="9.5" rx="0.8" />
+          <rect x="14.5" y="3" width="3" height="6" rx="0.8" />
+        </svg>
+      );
+  }
+}
+
 function titleSuffixForMode(isSynthetic: boolean): string {
   return isSynthetic
     ? "Harbor Signal Platform（合成資料）"
@@ -43,13 +117,13 @@ function AisModeControl() {
   const nextMode = mode === "synthetic" ? "live" : "synthetic";
 
   return (
-    <div className="flex flex-col items-start gap-1.5">
+    <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch lg:gap-1.5">
       {/* 規格要求清楚標示資料來源，避免被誤認為真實海事資訊 */}
       <strong
         className={
           isSynthetic
-            ? "inline-flex items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-synthetic-border bg-synthetic-bg px-2 py-0.5 text-xs leading-snug font-bold text-synthetic-ink"
-            : "inline-flex items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-[#5fb3e4] bg-[#0c5e8c] px-2 py-0.5 text-xs leading-snug font-bold text-white"
+            ? "inline-flex w-fit items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-synthetic-border bg-synthetic-bg px-2 py-0.5 text-xs leading-snug font-bold text-synthetic-ink"
+            : "inline-flex w-fit items-center whitespace-nowrap rounded-[var(--radius-badge)] border border-[#5fb3e4] bg-[#0c5e8c] px-2 py-0.5 text-xs leading-snug font-bold text-white"
         }
       >
         {isSynthetic ? "合成資料" : "真實模式"}
@@ -61,7 +135,7 @@ function AisModeControl() {
         onClick={() => {
           void switchMode(nextMode);
         }}
-        className="cursor-pointer whitespace-nowrap rounded-[var(--radius-control)] border border-[#32546e] bg-beacon px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:border-[#62b5e5] focus-visible:outline-[#7cc6f2] disabled:cursor-not-allowed disabled:opacity-60"
+        className="cursor-pointer whitespace-nowrap rounded-[var(--radius-control)] border border-[#32546e] bg-beacon px-2.5 py-1 text-center text-xs font-semibold text-white transition-colors hover:border-[#62b5e5] hover:bg-[#1f5070] focus-visible:outline-[#7cc6f2] disabled:cursor-not-allowed disabled:opacity-60 lg:w-full"
       >
         {switching ? "切換中…" : isSynthetic ? "切至真實模式" : "切至合成模式"}
       </button>
@@ -186,7 +260,7 @@ function Workbench() {
       {/* 桌面版為左側深海藍指揮軌，行動版收合為精簡頂列 */}
       <header className="sticky top-0 z-20 border-b border-sounding-deep bg-sounding text-ink-inverse lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-56 lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 lg:h-full lg:flex-col lg:flex-nowrap lg:items-stretch lg:justify-start lg:gap-0 lg:px-0 lg:py-5">
-          <div className="flex shrink-0 items-center gap-2.5 lg:flex-col lg:items-start lg:gap-3 lg:px-5 lg:pb-5 lg:border-b lg:border-white/10">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 lg:flex-col lg:items-stretch lg:gap-3 lg:border-b lg:border-white/10 lg:px-4 lg:pb-5">
             <div className="flex items-center gap-2.5">
               <BrandMark />
               <h1 className="m-0 whitespace-nowrap text-[1.0625rem] leading-tight font-bold tracking-[-0.015em] text-ink-inverse lg:whitespace-normal">
@@ -198,7 +272,7 @@ function Workbench() {
 
           <nav
             aria-label="主要頁面"
-            className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-white/12 pt-2 lg:order-none lg:mt-4 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-visible lg:border-t-0 lg:px-2.5 lg:pt-0"
+            className="nav-scroll-strip order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-white/12 pt-2 lg:order-none lg:mt-4 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-visible lg:border-t-0 lg:px-2.5 lg:pt-0"
           >
             {NAV_ITEMS.map((item) => {
               const active = route.page === item.page;
@@ -209,17 +283,18 @@ function Workbench() {
                   aria-current={active ? "page" : undefined}
                   className={
                     active
-                      ? "relative inline-flex shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] border-b-2 border-[#5fb3e4] bg-white/10 px-3 py-1.5 text-[0.9375rem] font-bold text-white no-underline transition-colors hover:text-white focus-visible:outline-[#7cc6f2] lg:rounded-l-[var(--radius-badge)] lg:rounded-r-[var(--radius-control)] lg:border-b-0 lg:border-l-[3px] lg:border-[#5fb3e4] lg:px-3.5 lg:py-2"
-                      : "relative inline-flex shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] border-b-2 border-transparent px-3 py-1.5 text-[0.9375rem] font-medium text-[#c8d8e4] no-underline transition-colors hover:bg-beacon/65 hover:text-white focus-visible:outline-[#7cc6f2] lg:rounded-l-[var(--radius-badge)] lg:rounded-r-[var(--radius-control)] lg:border-b-0 lg:border-l-[3px] lg:border-transparent lg:px-3.5 lg:py-2"
+                      ? "group relative inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-[var(--radius-control)] border-b-2 border-[#5fb3e4] bg-white/12 px-3 py-1.5 text-[0.9375rem] font-bold text-white no-underline transition-colors hover:text-white focus-visible:outline-[#7cc6f2] lg:rounded-l-[var(--radius-badge)] lg:rounded-r-[var(--radius-control)] lg:border-b-0 lg:border-l-[3px] lg:border-[#5fb3e4] lg:px-3 lg:py-2"
+                      : "group relative inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-[var(--radius-control)] border-b-2 border-transparent px-3 py-1.5 text-[0.9375rem] font-medium text-[#c5d7e4] no-underline transition-colors hover:bg-beacon/65 hover:text-white focus-visible:outline-[#7cc6f2] lg:rounded-l-[var(--radius-badge)] lg:rounded-r-[var(--radius-control)] lg:border-b-0 lg:border-l-[3px] lg:border-transparent lg:px-3 lg:py-2"
                   }
                 >
+                  <NavIcon page={item.page} />
                   {item.label}
                 </a>
               );
             })}
           </nav>
 
-          <div className="lg:mt-auto lg:border-t lg:border-white/12 lg:px-5 lg:pt-4">
+          <div className="lg:mt-auto lg:border-t lg:border-white/12 lg:px-4 lg:pt-4">
             <RoleSelect />
           </div>
         </div>

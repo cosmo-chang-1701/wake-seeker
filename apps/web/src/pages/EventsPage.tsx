@@ -40,48 +40,74 @@ function EventTable({ events, selectedId, onSelect, rowButtonRef }: EventTablePr
           <th scope="col">狀態</th>
           <th scope="col">開始時間</th>
           <th scope="col">MMSI／感測站</th>
-          <th scope="col">信心值</th>
+          <th scope="col" className="num-col">
+            信心值
+          </th>
           <th scope="col">有效性</th>
           <th scope="col">操作</th>
         </tr>
       </thead>
       <tbody>
-        {events.map((event) => (
-          <tr key={event.event_id} aria-current={event.event_id === selectedId ? "true" : undefined}>
-            <td className="whitespace-nowrap">
-              <span className={`event-type-tag event-type-${event.event_type}`}>
-                {EVENT_TYPE_LABELS[event.event_type]}
-              </span>
-            </td>
-            <td className="whitespace-nowrap">
-              <span className={`status-badge status-${event.status}`}>
-                {EVENT_STATUS_LABELS[event.status]}
-              </span>
-            </td>
-            <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
-              {formatTime(event.started_at)}
-            </td>
-            <td className="whitespace-nowrap font-mono text-[0.8125rem]">
-              {event.mmsi ?? event.station_id ?? "無"}
-            </td>
-            <td className="whitespace-nowrap">{formatScore(event.confidence)}</td>
-            <td className="whitespace-nowrap">
-              {event.is_current ? "有效" : <span className="event-stale-badge">已失效</span>}
-            </td>
-            <td className="whitespace-nowrap">
-              <button
-                ref={rowButtonRef}
-                type="button"
-                className="btn py-1 text-[0.8125rem]"
-                data-event-id={event.event_id}
-                aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
-                onClick={() => onSelect(event.event_id)}
+        {events.map((event) => {
+          const identity = event.mmsi ?? event.station_id;
+          const scorePct =
+            event.confidence === null
+              ? null
+              : Math.min(100, Math.max(0, Math.round(event.confidence * 100)));
+          return (
+            <tr key={event.event_id} aria-current={event.event_id === selectedId ? "true" : undefined}>
+              <td className="whitespace-nowrap">
+                <span className={`event-type-tag event-type-${event.event_type}`}>
+                  {EVENT_TYPE_LABELS[event.event_type]}
+                </span>
+              </td>
+              <td className="whitespace-nowrap">
+                <span className={`status-badge status-${event.status}`}>
+                  {EVENT_STATUS_LABELS[event.status]}
+                </span>
+              </td>
+              <td className="whitespace-nowrap text-[0.8125rem] text-ink-muted">
+                {formatTime(event.started_at)}
+              </td>
+              <td
+                className={
+                  identity === null
+                    ? "whitespace-nowrap text-[0.8125rem] muted-value"
+                    : "whitespace-nowrap font-mono text-[0.8125rem]"
+                }
               >
-                檢視
-              </button>
-            </td>
-          </tr>
-        ))}
+                {identity ?? "無"}
+              </td>
+              <td className="num-col">
+                {scorePct === null ? (
+                  <span className="muted-value">{formatScore(event.confidence)}</span>
+                ) : (
+                  <span className="score-meter">
+                    <span className="score-meter-track" aria-hidden="true">
+                      <span className="score-meter-fill" style={{ width: `${scorePct}%` }} />
+                    </span>
+                    {formatScore(event.confidence)}
+                  </span>
+                )}
+              </td>
+              <td className="whitespace-nowrap">
+                {event.is_current ? "有效" : <span className="event-stale-badge">已失效</span>}
+              </td>
+              <td className="whitespace-nowrap">
+                <button
+                  ref={rowButtonRef}
+                  type="button"
+                  className="btn btn-sm"
+                  data-event-id={event.event_id}
+                  aria-label={`檢視 ${EVENT_TYPE_LABELS[event.event_type]} 事件 ${event.event_id}`}
+                  onClick={() => onSelect(event.event_id)}
+                >
+                  檢視
+                </button>
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -208,14 +234,14 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
     setSelectedId(null);
   }
 
+  const hasActiveFilters = type !== "" || status !== "" || includeSuperseded;
+
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+      <div className="page-header">
         <div className="min-w-0">
-          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
-            事件清單
-          </h2>
-          <p className="mt-1 mb-0 max-w-[68ch] text-sm text-ink-muted">
+          <h2 className="page-title">事件清單</h2>
+          <p className="page-subtitle">
             以下為系統提出的候選事件，處置結果一律由人員判定。
           </p>
         </div>
@@ -275,6 +301,20 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
           />
           顯示已失效事件
         </label>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="btn btn-sm ml-auto"
+            onClick={() => {
+              setType("");
+              setStatus("");
+              setIncludeSuperseded(false);
+              setOffset(0);
+            }}
+          >
+            重設篩選
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-start gap-4">

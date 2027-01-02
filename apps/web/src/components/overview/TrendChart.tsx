@@ -65,29 +65,41 @@ export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
     .filter((_, index) => index % labelEvery === 0)
     .map((bucket) => bucket.bucket_start);
   const summary = types.map((type) => `${EVENT_TYPE_LABELS[type]} ${totals[type]} 件`).join("、");
+  const totalEvents = types.reduce((sum, type) => sum + (totals[type] ?? 0), 0);
+  const peakBucket = buckets.reduce<{ time: string; count: number }>(
+    (best, bucket) => {
+      const count = types.reduce((sum, type) => sum + bucket.counts[type], 0);
+      return count > best.count ? { time: hourLabel(bucket.bucket_start), count } : best;
+    },
+    { time: "", count: 0 },
+  );
 
   return (
-    <>
-      <ul
-        className="m-0 mb-2.5 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-[0.8125rem] text-ink-muted"
-        aria-label="圖例"
-      >
-        {types.map((type) => (
-          <li key={type} className="flex items-center gap-1.5 whitespace-nowrap">
-            <span
-              className={`inline-block h-3 w-3 shrink-0 rounded-[2px] ${SWATCH_CLASSES[type]}`}
-              aria-hidden="true"
-            />
-            {EVENT_TYPE_LABELS[type]}
-          </li>
-        ))}
-      </ul>
-      <svg
-        className="block w-full max-w-full fill-ink-muted text-xs tabular-nums"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        role="img"
-        aria-label={`事件趨勢堆疊長條圖，共 ${buckets.length} 個小時區間（UTC）：${summary}`}
-      >
+    <div className="flex flex-1 flex-col">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <ul
+          className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-[0.8125rem] text-ink-muted"
+          aria-label="圖例"
+        >
+          {types.map((type) => (
+            <li key={type} className="flex items-center gap-1.5 whitespace-nowrap">
+              <span
+                className={`inline-block h-3 w-3 shrink-0 rounded-[2px] ${SWATCH_CLASSES[type]}`}
+                aria-hidden="true"
+              />
+              {EVENT_TYPE_LABELS[type]}
+              <span className="font-semibold text-ink tabular-nums">{totals[type]}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="flex flex-1 items-center">
+        <svg
+          className="block w-full max-w-full fill-ink-muted text-xs tabular-nums"
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          role="img"
+          aria-label={`事件趨勢堆疊長條圖，共 ${buckets.length} 個小時區間（UTC）：${summary}`}
+        >
         <Group left={MARGIN.left} top={MARGIN.top}>
           <GridRows scale={yScale} width={PLOT_WIDTH} tickValues={ticks} stroke="#d8e2e8" />
           <AxisLeft
@@ -165,6 +177,28 @@ export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
           事件數
         </text>
       </svg>
+      </div>
+      <dl className="m-0 mt-3 grid grid-cols-3 divide-x divide-rule-subtle rounded-[var(--radius-control)] border border-rule-subtle bg-hull-wash text-sm tabular-nums">
+        <div className="px-3 py-2">
+          <dt className="text-xs font-medium text-ink-muted">期間總件數</dt>
+          <dd className="m-0 mt-0.5 text-base font-bold text-ink">{totalEvents}</dd>
+        </div>
+        <div className="px-3 py-2">
+          <dt className="text-xs font-medium text-ink-muted">單小時高峰</dt>
+          <dd className="m-0 mt-0.5 text-base font-bold text-ink">
+            {peakBucket.count} 件
+            {peakBucket.time !== "" && (
+              <span className="ml-1.5 text-xs font-normal text-ink-muted">
+                {peakBucket.time} UTC
+              </span>
+            )}
+          </dd>
+        </div>
+        <div className="px-3 py-2">
+          <dt className="text-xs font-medium text-ink-muted">觀測區間</dt>
+          <dd className="m-0 mt-0.5 text-base font-bold text-ink">{buckets.length} 小時</dd>
+        </div>
+      </dl>
       <details className="mt-3">
         <summary>以表格檢視趨勢數據</summary>
         <div className="mt-1.5 overflow-x-auto">
@@ -174,7 +208,7 @@ export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
               <tr>
                 <th scope="col">時段開始</th>
                 {types.map((type) => (
-                  <th key={type} scope="col">
+                  <th key={type} scope="col" className="num-col">
                     {EVENT_TYPE_LABELS[type]}
                   </th>
                 ))}
@@ -185,7 +219,9 @@ export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
                 <tr key={bucket.bucket_start}>
                   <th scope="row">{formatTime(bucket.bucket_start)}</th>
                   {types.map((type) => (
-                    <td key={type}>{bucket.counts[type]}</td>
+                    <td key={type} className="num-col">
+                      {bucket.counts[type]}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -193,6 +229,6 @@ export function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
           </table>
         </div>
       </details>
-    </>
+    </div>
   );
 }

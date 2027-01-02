@@ -50,13 +50,11 @@ export function OverviewPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-rule pb-3">
+      <div className="page-header">
         <div className="min-w-0">
-          <h2 className="m-0 text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">
-            態勢總覽
-          </h2>
+          <h2 className="page-title">態勢總覽</h2>
           {summary.data !== null && summary.data.data_time !== null && (
-            <p className="mt-1 mb-0 max-w-[68ch] text-sm text-ink-muted tabular-nums">
+            <p className="page-subtitle tabular-nums">
               指標依合成資料時間 {formatTime(summary.data.data_time)} 計算。
             </p>
           )}
@@ -94,18 +92,18 @@ export function OverviewPage() {
       <div
         className={
           summary.data !== null && summary.data.data_time !== null
-            ? "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+            ? "grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
             : "flex flex-col gap-4"
         }
       >
         {summary.data !== null && summary.data.data_time !== null && (
-          <section className="surface-panel min-w-0 px-5 py-4">
+          <section className="surface-panel flex min-w-0 flex-col px-5 py-4">
             <h3 className="m-0 mb-3 text-base font-bold text-ink">事件趨勢</h3>
             <TrendChart buckets={summary.data.event_trend} />
           </section>
         )}
 
-        <section className="surface-panel min-w-0 px-5 py-4">
+        <section className="surface-panel flex min-w-0 flex-col px-5 py-4">
           <h3 className="m-0 mb-3 text-base font-bold text-ink">待處理事件</h3>
           <LoadError label="待處理事件" error={pending.error} stale={pending.data !== null} />
           {pending.data !== null && <PendingEvents events={pending.data} />}

@@ -124,11 +124,13 @@ function CoverageGrid({ coverage }: { coverage: AisCoverageResponse }) {
   ];
 
   return (
-    <div className="space-y-2.5">
-      <p className="m-0 text-sm text-ink-muted tabular-nums">
-        網格解析度：{stepDeg}° × {stepDeg}°｜總格數：{coverage.total_cells}｜有覆蓋格：
-        {coverage.covered_cells}｜無覆蓋格：{coverage.uncovered_cells}
-      </p>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[var(--radius-control)] border border-rule-subtle bg-hull-wash px-3.5 py-2 text-sm tabular-nums">
+        <p className="m-0 text-ink-muted">
+          網格解析度：{stepDeg}° × {stepDeg}°｜總格數：{coverage.total_cells}｜有覆蓋格：
+          {coverage.covered_cells}｜無覆蓋格：{coverage.uncovered_cells}
+        </p>
+      </div>
       <div className="overflow-x-auto">
         <svg
           role="img"
@@ -256,7 +258,7 @@ export function AisSourcesSection({
                 <span
                   className={
                     status.mode === "synthetic"
-                      ? "status-badge border-synthetic-border bg-synthetic-bg text-synthetic-ink"
+                      ? "status-badge status-synthetic"
                       : "status-badge status-confirmed"
                   }
                 >
@@ -267,7 +269,7 @@ export function AisSourcesSection({
                 {onSwitchMode !== undefined && (
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-sm"
                     aria-pressed={status.mode === "live"}
                     disabled={switchingMode}
                     onClick={() =>
@@ -286,7 +288,7 @@ export function AisSourcesSection({
                     <span>切換權限角色</span>
                     <select
                       aria-label="AIS 模式切換權限角色"
-                      className="rounded-[var(--radius-control)] border border-rule-strong bg-white px-2 py-1 text-xs text-ink"
+                      className="field-control py-1 text-xs font-medium text-ink"
                       value={actorRole}
                       onChange={(event) => {
                         if (isRbacRoleValue(event.target.value)) {
@@ -452,7 +454,7 @@ export function AisSourcesSection({
                       <span
                         className={
                           entry.action === "permission_denied"
-                            ? "status-badge border-danger-border bg-danger-bg text-danger-ink"
+                            ? "status-badge status-danger"
                             : "status-badge status-confirmed"
                         }
                       >
