@@ -374,7 +374,7 @@ describe("SituationMap", () => {
   it("重新載入沿用同一個標記元素，並更新標題、形狀、位置與選取狀態", () => {
     const { rerender } = render(<SituationMap {...props} events={[event]} selectedEventId="evt-1" />);
     const element = marker("evt-1");
-    // jsdom 沒有 3D 支援，Leaflet 以 top/left 定位
+    // src/test/setup.ts 設定 window.L_DISABLE_3D = true，Leaflet 以 top/left 定位
     const before = element.style.top;
     element.focus();
     rerender(
@@ -520,7 +520,7 @@ describe("SituationMap", () => {
   it("縮放動畫途中卸載不拋出錯誤", () => {
     vi.useFakeTimers();
     const { map, unmount } = renderCapturingMap();
-    // jsdom 沒有 3D 支援，按鈕縮放不會走動畫，直接呼叫內部方法
+    // src/test/setup.ts 設定 window.L_DISABLE_3D = true，按鈕縮放不會走動畫，直接呼叫內部方法
     const internals = map as unknown as {
       _animateZoom: (center: L.LatLng, zoom: number, startAnim: boolean) => void;
     };

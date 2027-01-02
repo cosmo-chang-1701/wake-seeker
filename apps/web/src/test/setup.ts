@@ -8,6 +8,13 @@ Object.defineProperty(SVGElement.prototype, "createSVGRect", {
   value: () => ({ x: 0, y: 0, width: 0, height: 0 }),
 });
 
+// jsdom 31 新增 WebKitCSSMatrix（DOMMatrix 別名）與 webkitTransition，但無真實排版與 transitionend；
+// 透過 Leaflet 官方旗標停用 3D 動畫路徑，維持同步縮放與 top/left 定位，也避免受內部 _renderingScheduler 影響
+Object.defineProperty(window, "L_DISABLE_3D", {
+  configurable: true,
+  value: true,
+});
+
 // 未啟用 Vitest globals，Testing Library 不會自動清理
 afterEach(() => {
   cleanup();
