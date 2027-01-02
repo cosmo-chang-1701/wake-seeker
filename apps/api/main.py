@@ -15,6 +15,7 @@ from api.routes import (
     detections,
     evaluation,
     events,
+    fusion,
     ingest,
     models,
     ontology,
@@ -41,6 +42,7 @@ _API_MODULES = (
     quarantine,
     ais_sources,
     ontology,
+    fusion,
 )
 
 

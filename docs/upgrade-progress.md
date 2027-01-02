@@ -12,6 +12,7 @@
 | C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
 | C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
 | C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
+| C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | Stage 1 實作完成（待 Gate 確認） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK） |
 
 ## C0 既有基線驗證結果
 
@@ -171,6 +172,30 @@
   - 後端 pytest（`test_ontology_tracks.py`、`test_openapi.py`）：`32 passed, 11 skipped in 10.68s`。
   - 前端 `generate-api-types.mjs --check`、`tsc --noEmit` 與 `vitest run`（`generate-api-types.test.mjs` 30、`client.test.ts` 23、`App.test.tsx` 28、`TrackWorkbenchSection.test.tsx` 7）：共 `88 passed`（exit 0）。
 
+## C6 Stage 1（M6 Backend）實作摘要
+
+- **雙重方言 Migration 與不可變稽核表**：
+  - `apps/api/migrations/0012_fusion_predictions.sql`：新增 `fusion_feature_records`、`fusion_inference_records`、`fusion_predictions`、`fusion_anomalies` 四表與查詢索引（SQLite + PostgreSQL 共用）。
+  - `apps/api/migrations/0013_fusion_inference_append_only.{postgresql,sqlite}.sql`：為 `fusion_inference_records` 設立不可變 trigger（阻擋 UPDATE／DELETE，PostgreSQL 另阻擋 TRUNCATE）。
+  - `apps/api/db_roles.py`：將 `fusion_inference_records` 註冊為 `_APPEND` 並納入 `_PROTECTED_TABLES`，其餘三表註冊為 `_UPSERT`。
+- **純 Python 3.12 標準函式庫融合與評估核心（`apps/api/fusion/`，零新增第三方套件）**：
+  - `features.py`：版本化特徵字典 `fusion-features-1`（涵蓋 `ais_behavior`、`rf_signal`、`station_health`、`spatiotemporal`、`freshness_provenance` 五大群組共 16 項特徵），明定 `AIS_ONLY_FEATURE_NAMES` 與 `RF_FEATURE_NAMES`；`rf_available=False` 時嚴格維持 RF 特徵為 `None`、`rf_missing=1.0`，並拒絕填入非空或合成 RF 值。
+  - `dataset.py`：確定性合成資料集產生器（`99910*` 測試 MMSI、一律標記 `data_mode="synthetic"`），提供防洩漏 `split_by_vessel`、`split_by_time` 與 `assert_no_vessel_leakage`／`assert_no_time_leakage`。
+  - `models.py`：純 Python 確定性 L2 正則化邏輯迴歸（僅使用訓練集標準化）與線性規則基線，於完全相同無洩漏測試集比較混淆矩陣、P/R/F1 與失敗案例；支援依 `fp_cost`／`fn_cost` 調整之 `cost_adjusted_threshold`。
+  - `prediction.py`：重用 `api.pipeline.geo.dead_reckon` 執行短期大圓軌跡預測與隨時間成長之不確定橢圓；AIS 中斷外推（Coasting）提供純民用海事再獲取建議。
+  - `anomalies.py`：確定性實作全部五類異常候選偵測（`ais_gap`、`abnormal_dwell`、`sudden_speed_drop`、`loitering`、`rendezvous`）。
+  - `risk.py`：輸出可解釋風險分數、貢獻因子排序、信心度與確定性 `input_hash`；`data_mode="live"` 強制 `performance_claim_allowed=False` 並附加明確免責聲明。
+  - `repository.py`：參數化 `?` 存取輔助，對 `fusion_inference_records` 僅執行純 INSERT。
+- **嚴格 REST API 與 OpenAPI 契約**：
+  - 新增 `apps/api/schemas/fusion.py`（具名 `FusionFeatureValues`，零 `additionalProperties: true`，改以 `@field_validator` 取代 `exclusiveMinimum`/`exclusiveMaximum` 以完全相容 `generate-api-types.mjs`）與 `apps/api/routes/fusion.py`（5 端點：`GET /api/fusion/feature-dictionary`、`POST /api/fusion/evaluate`、`POST /api/fusion/predict-track`、`POST /api/fusion/analyze-risk`、`GET /api/fusion/inferences`）。
+  - 註冊於 `apps/api/main.py`，更新 `apps/api/tests/test_openapi.py` 並於 Docker 內重新匯出 `apps/api/openapi.json`。
+- **基準評估指標（`seed=42`、`count=240`、`split_mode=by_vessel`、`train=174`、`test=66`、`fp_cost=1.0`、`fn_cost=2.0`、`threshold=0.3333`，合成資料）**：
+  - `full`：`logistic` `tp=32 fp=1 fn=3 tn=30 P=0.9697 R=0.9143 F1=0.9412`（failures=4）；`rule` `tp=29 fp=4 fn=6 tn=27 P=0.8788 R=0.8286 F1=0.8529`（failures=10）。
+  - `ais_only`：`logistic` `tp=32 fp=6 fn=3 tn=25 P=0.8421 R=0.9143 F1=0.8767`（failures=9）；`rule` `tp=30 fp=6 fn=5 tn=25 P=0.8333 R=0.8571 F1=0.8451`（failures=11）。
+- **驗證結果（Docker `--network none`）**：
+  - `pytest apps/api/tests/test_fusion_ml.py apps/api/tests/test_db_roles.py apps/api/tests/test_openapi.py -v -s`：`35 passed, 21 skipped in 5.02s`（exit 0；skipped 為需 PostgreSQL 之測試案例）。
+  - `node:24.24.0-alpine3.25` `generateApiTypes(openapi.json)`：`generateApiTypes OK, chars=36221, lines=1308`（exit 0）。
+
 ## 待辦與後續邊界
 
-- 另行檢查 C5 Stage 2 Gate 與後續檢查點。
+- 另行檢查 C6 Stage 1 Gate 與 Stage 2 前端串接工作。

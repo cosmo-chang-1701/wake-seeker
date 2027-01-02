@@ -206,6 +206,121 @@
         "title": "AisSourcesStatusResponse",
         "type": "object"
       },
+      "AnalyzeRiskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "data_mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
+          "features": {
+            "$ref": "#/components/schemas/FusionFeatureValues"
+          },
+          "fn_cost": {
+            "default": 2.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Fn Cost",
+            "type": "number"
+          },
+          "fp_cost": {
+            "default": 1.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Fp Cost",
+            "type": "number"
+          },
+          "high_margin": {
+            "default": 0.2,
+            "maximum": 0.5,
+            "minimum": 0.0,
+            "title": "High Margin",
+            "type": "number"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "persist": {
+            "default": false,
+            "title": "Persist",
+            "type": "boolean"
+          },
+          "position_at": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Position At",
+            "type": "string"
+          },
+          "rf_available": {
+            "title": "Rf Available",
+            "type": "boolean"
+          },
+          "source": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "required": [
+          "features",
+          "rf_available",
+          "data_mode",
+          "source",
+          "position_at"
+        ],
+        "title": "AnalyzeRiskRequest",
+        "type": "object"
+      },
       "AssetResponse": {
         "properties": {
           "asset_id": {
@@ -726,6 +841,129 @@
         "title": "BatchStage",
         "type": "object"
       },
+      "CoastingAssessmentResponse": {
+        "properties": {
+          "coasting_threshold_s": {
+            "title": "Coasting Threshold S",
+            "type": "number"
+          },
+          "gap_s": {
+            "title": "Gap S",
+            "type": "number"
+          },
+          "is_coasting": {
+            "title": "Is Coasting",
+            "type": "boolean"
+          },
+          "projected_lat": {
+            "title": "Projected Lat",
+            "type": "number"
+          },
+          "projected_lon": {
+            "title": "Projected Lon",
+            "type": "number"
+          },
+          "reacquisition_recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reacquisition Recommendations",
+            "type": "array"
+          },
+          "uncertainty_radius_m": {
+            "title": "Uncertainty Radius M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "is_coasting",
+          "gap_s",
+          "coasting_threshold_s",
+          "projected_lat",
+          "projected_lon",
+          "uncertainty_radius_m",
+          "reacquisition_recommendations"
+        ],
+        "title": "CoastingAssessmentResponse",
+        "type": "object"
+      },
+      "ComparisonReportResponse": {
+        "properties": {
+          "dataset_is_synthetic": {
+            "title": "Dataset Is Synthetic",
+            "type": "boolean"
+          },
+          "fn_cost": {
+            "title": "Fn Cost",
+            "type": "number"
+          },
+          "fp_cost": {
+            "title": "Fp Cost",
+            "type": "number"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "logistic": {
+            "$ref": "#/components/schemas/ModelEvaluationResponse"
+          },
+          "mode": {
+            "enum": [
+              "full",
+              "ais_only"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "rule_baseline": {
+            "$ref": "#/components/schemas/ModelEvaluationResponse"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "split_mode": {
+            "enum": [
+              "by_vessel",
+              "by_time"
+            ],
+            "title": "Split Mode",
+            "type": "string"
+          },
+          "test_size": {
+            "title": "Test Size",
+            "type": "integer"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "train_size": {
+            "title": "Train Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_is_synthetic",
+          "split_mode",
+          "mode",
+          "seed",
+          "train_size",
+          "test_size",
+          "fp_cost",
+          "fn_cost",
+          "threshold",
+          "logistic",
+          "rule_baseline",
+          "limitations"
+        ],
+        "title": "ComparisonReportResponse",
+        "type": "object"
+      },
       "ConfidenceCounts": {
         "properties": {
           "high": {
@@ -747,6 +985,99 @@
           "low"
         ],
         "title": "ConfidenceCounts",
+        "type": "object"
+      },
+      "ConfusionMatrixResponse": {
+        "properties": {
+          "accuracy": {
+            "title": "Accuracy",
+            "type": "number"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "tn": {
+            "title": "Tn",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tp",
+          "fp",
+          "fn",
+          "tn",
+          "total",
+          "precision",
+          "recall",
+          "f1",
+          "accuracy"
+        ],
+        "title": "ConfusionMatrixResponse",
+        "type": "object"
+      },
+      "ContributingFactorResponse": {
+        "properties": {
+          "contribution": {
+            "title": "Contribution",
+            "type": "number"
+          },
+          "factor": {
+            "title": "Factor",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor",
+          "value",
+          "weight",
+          "contribution",
+          "note"
+        ],
+        "title": "ContributingFactorResponse",
         "type": "object"
       },
       "CorrelationEvidence": {
@@ -1643,6 +1974,87 @@
         "title": "ErrorDetail",
         "type": "object"
       },
+      "EvaluateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "epochs": {
+            "default": 250,
+            "maximum": 2000.0,
+            "minimum": 10.0,
+            "title": "Epochs",
+            "type": "integer"
+          },
+          "fn_cost": {
+            "default": 2.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Fn Cost",
+            "type": "number"
+          },
+          "fp_cost": {
+            "default": 1.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Fp Cost",
+            "type": "number"
+          },
+          "l2_lambda": {
+            "default": 0.05,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "L2 Lambda",
+            "type": "number"
+          },
+          "learning_rate": {
+            "default": 0.2,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Learning Rate",
+            "type": "number"
+          },
+          "mode": {
+            "default": "full",
+            "enum": [
+              "full",
+              "ais_only"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "sample_count": {
+            "default": 240,
+            "maximum": 2000.0,
+            "minimum": 20.0,
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "split_mode": {
+            "default": "by_vessel",
+            "enum": [
+              "by_vessel",
+              "by_time"
+            ],
+            "title": "Split Mode",
+            "type": "string"
+          },
+          "test_fraction": {
+            "default": 0.3,
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "title": "Test Fraction",
+            "type": "number"
+          }
+        },
+        "title": "EvaluateRequest",
+        "type": "object"
+      },
       "EvaluationReport": {
         "properties": {
           "batch_id": {
@@ -2182,6 +2594,332 @@
         "title": "EventSummary",
         "type": "object"
       },
+      "FailureCaseResponse": {
+        "properties": {
+          "actual_label": {
+            "title": "Actual Label",
+            "type": "integer"
+          },
+          "error_type": {
+            "enum": [
+              "false_positive",
+              "false_negative"
+            ],
+            "title": "Error Type",
+            "type": "string"
+          },
+          "mmsi": {
+            "title": "Mmsi",
+            "type": "string"
+          },
+          "predicted_label": {
+            "title": "Predicted Label",
+            "type": "integer"
+          },
+          "probability": {
+            "title": "Probability",
+            "type": "number"
+          },
+          "sample_id": {
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "scenario_tag": {
+            "title": "Scenario Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "mmsi",
+          "error_type",
+          "actual_label",
+          "predicted_label",
+          "probability",
+          "scenario_tag"
+        ],
+        "title": "FailureCaseResponse",
+        "type": "object"
+      },
+      "FeatureDefinitionResponse": {
+        "properties": {
+          "ais_only_eligible": {
+            "title": "Ais Only Eligible",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "ais_behavior",
+              "rf_signal",
+              "station_health",
+              "spatiotemporal",
+              "freshness_provenance"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "leakage_risk": {
+            "title": "Leakage Risk",
+            "type": "string"
+          },
+          "missing_strategy": {
+            "title": "Missing Strategy",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "group",
+          "description",
+          "unit",
+          "missing_strategy",
+          "leakage_risk",
+          "ais_only_eligible"
+        ],
+        "title": "FeatureDefinitionResponse",
+        "type": "object"
+      },
+      "FeatureDictionaryResponse": {
+        "properties": {
+          "ais_only_feature_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ais Only Feature Names",
+            "type": "array"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureDefinitionResponse"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "full_feature_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Full Feature Names",
+            "type": "array"
+          },
+          "rf_feature_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rf Feature Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "feature_version",
+          "full_feature_names",
+          "ais_only_feature_names",
+          "rf_feature_names",
+          "features"
+        ],
+        "title": "FeatureDictionaryResponse",
+        "type": "object"
+      },
+      "FusionFeatureValues": {
+        "additionalProperties": false,
+        "description": "具名特徵輸入模型，確保 OpenAPI 契約完全定型（零 additionalProperties: true）。",
+        "properties": {
+          "ais_gap_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ais Gap Minutes"
+          },
+          "course_change_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Change Deg"
+          },
+          "distance_to_shore_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance To Shore Km"
+          },
+          "dwell_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwell Minutes"
+          },
+          "hour_cos": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour Cos"
+          },
+          "hour_sin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour Sin"
+          },
+          "is_official_source": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Official Source"
+          },
+          "position_age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Age S"
+          },
+          "rf_detection_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rf Detection Count"
+          },
+          "rf_fingerprint_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rf Fingerprint Similarity"
+          },
+          "rf_missing": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rf Missing"
+          },
+          "rf_signal_dbm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rf Signal Dbm"
+          },
+          "rf_uncertainty_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rf Uncertainty M"
+          },
+          "sog_kn": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sog Kn"
+          },
+          "speed_delta_kn": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Delta Kn"
+          },
+          "station_health_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Health Score"
+          }
+        },
+        "title": "FusionFeatureValues",
+        "type": "object"
+      },
       "GapEvidence": {
         "properties": {
           "basis": {
@@ -2275,6 +3013,144 @@
           "same_time_tolerance_m"
         ],
         "title": "ImplausibleJumpDetails",
+        "type": "object"
+      },
+      "InferenceRecordResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "contributing_factors": {
+            "items": {
+              "$ref": "#/components/schemas/ContributingFactorResponse"
+            },
+            "title": "Contributing Factors",
+            "type": "array"
+          },
+          "data_mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "inference_id": {
+            "title": "Inference Id",
+            "type": "string"
+          },
+          "inferred_at": {
+            "title": "Inferred At",
+            "type": "string"
+          },
+          "input_hash": {
+            "title": "Input Hash",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "full",
+              "ais_only"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "performance_claim_allowed": {
+            "title": "Performance Claim Allowed",
+            "type": "boolean"
+          },
+          "position_at": {
+            "title": "Position At",
+            "type": "string"
+          },
+          "rf_available": {
+            "title": "Rf Available",
+            "type": "boolean"
+          },
+          "risk_level": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk Level",
+            "type": "string"
+          },
+          "risk_score": {
+            "title": "Risk Score",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "threshold_used": {
+            "title": "Threshold Used",
+            "type": "number"
+          }
+        },
+        "required": [
+          "inference_id",
+          "model_name",
+          "model_version",
+          "feature_version",
+          "mode",
+          "data_mode",
+          "rf_available",
+          "source",
+          "station",
+          "position_at",
+          "age_s",
+          "input_hash",
+          "risk_score",
+          "risk_level",
+          "threshold_used",
+          "confidence",
+          "performance_claim_allowed",
+          "disclaimer",
+          "contributing_factors",
+          "inferred_at"
+        ],
+        "title": "InferenceRecordResponse",
         "type": "object"
       },
       "IngestResult": {
@@ -2434,6 +3310,27 @@
           "total"
         ],
         "title": "ItemList[EventSummary]",
+        "type": "object"
+      },
+      "ItemList_InferenceRecordResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceRecordResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[InferenceRecordResponse]",
         "type": "object"
       },
       "ItemList_ModelItem_": {
@@ -2895,6 +3792,118 @@
         "title": "LinkedEventItemResponse",
         "type": "object"
       },
+      "ModelContractResponse": {
+        "properties": {
+          "bias": {
+            "title": "Bias",
+            "type": "number"
+          },
+          "data_mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
+          "feature_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Feature Names",
+            "type": "array"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "means": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Means",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "full",
+              "ais_only"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "stds": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Stds",
+            "type": "array"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "weights": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Weights",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model_name",
+          "model_version",
+          "feature_version",
+          "mode",
+          "feature_names",
+          "means",
+          "stds",
+          "weights",
+          "bias",
+          "threshold",
+          "data_mode"
+        ],
+        "title": "ModelContractResponse",
+        "type": "object"
+      },
+      "ModelEvaluationResponse": {
+        "properties": {
+          "confusion": {
+            "$ref": "#/components/schemas/ConfusionMatrixResponse"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/ModelContractResponse"
+          },
+          "failure_cases": {
+            "items": {
+              "$ref": "#/components/schemas/FailureCaseResponse"
+            },
+            "title": "Failure Cases",
+            "type": "array"
+          },
+          "sample_count": {
+            "title": "Sample Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contract",
+          "confusion",
+          "failure_cases",
+          "sample_count"
+        ],
+        "title": "ModelEvaluationResponse",
+        "type": "object"
+      },
       "ModelItem": {
         "properties": {
           "avg_duration_ms": {
@@ -3142,6 +4151,290 @@
           "stale_stages"
         ],
         "title": "PipelineRunResponse",
+        "type": "object"
+      },
+      "PredictTrackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "coasting_threshold_s": {
+            "default": 1800.0,
+            "maximum": 86400.0,
+            "minimum": 0.0,
+            "title": "Coasting Threshold S",
+            "type": "number"
+          },
+          "cog_deg": {
+            "maximum": 360.0,
+            "minimum": 0.0,
+            "title": "Cog Deg",
+            "type": "number"
+          },
+          "drift_sigma_m_per_min": {
+            "default": 40.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Drift Sigma M Per Min",
+            "type": "number"
+          },
+          "horizons_s": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Horizons S",
+            "type": "array"
+          },
+          "lat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lon",
+            "type": "number"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          },
+          "persist": {
+            "default": false,
+            "title": "Persist",
+            "type": "boolean"
+          },
+          "position_at": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Position At",
+            "type": "string"
+          },
+          "sog_kn": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Sog Kn",
+            "type": "number"
+          },
+          "source": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "speed_sigma_kn": {
+            "default": 1.5,
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Speed Sigma Kn",
+            "type": "number"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "uncertainty_m": {
+            "default": 300.0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Uncertainty M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "sog_kn",
+          "cog_deg",
+          "position_at",
+          "source"
+        ],
+        "title": "PredictTrackRequest",
+        "type": "object"
+      },
+      "PredictTrackResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "coasting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoastingAssessmentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "persisted_prediction_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Persisted Prediction Ids",
+            "type": "array"
+          },
+          "position_at": {
+            "title": "Position At",
+            "type": "string"
+          },
+          "predictions": {
+            "items": {
+              "$ref": "#/components/schemas/PredictionPointResponse"
+            },
+            "title": "Predictions",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "required": [
+          "source",
+          "station",
+          "position_at",
+          "age_s",
+          "track_id",
+          "mmsi",
+          "predictions",
+          "coasting",
+          "persisted_prediction_ids"
+        ],
+        "title": "PredictTrackResponse",
+        "type": "object"
+      },
+      "PredictionPointResponse": {
+        "properties": {
+          "bearing_deg": {
+            "title": "Bearing Deg",
+            "type": "number"
+          },
+          "horizon_s": {
+            "title": "Horizon S",
+            "type": "integer"
+          },
+          "predicted_lat": {
+            "title": "Predicted Lat",
+            "type": "number"
+          },
+          "predicted_lon": {
+            "title": "Predicted Lon",
+            "type": "number"
+          },
+          "semi_major_m": {
+            "title": "Semi Major M",
+            "type": "number"
+          },
+          "semi_minor_m": {
+            "title": "Semi Minor M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "horizon_s",
+          "predicted_lat",
+          "predicted_lon",
+          "semi_major_m",
+          "semi_minor_m",
+          "bearing_deg"
+        ],
+        "title": "PredictionPointResponse",
         "type": "object"
       },
       "QualityReport": {
@@ -3679,6 +4972,163 @@
           "description"
         ],
         "title": "RegionItem",
+        "type": "object"
+      },
+      "RiskAssessmentResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "contributing_factors": {
+            "items": {
+              "$ref": "#/components/schemas/ContributingFactorResponse"
+            },
+            "title": "Contributing Factors",
+            "type": "array"
+          },
+          "data_mode": {
+            "enum": [
+              "synthetic",
+              "live"
+            ],
+            "title": "Data Mode",
+            "type": "string"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "feature_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Record Id"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "inference_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inference Id"
+          },
+          "input_hash": {
+            "title": "Input Hash",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "full",
+              "ais_only"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "performance_claim_allowed": {
+            "title": "Performance Claim Allowed",
+            "type": "boolean"
+          },
+          "position_at": {
+            "title": "Position At",
+            "type": "string"
+          },
+          "rf_available": {
+            "title": "Rf Available",
+            "type": "boolean"
+          },
+          "rf_missing": {
+            "title": "Rf Missing",
+            "type": "number"
+          },
+          "risk_level": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk Level",
+            "type": "string"
+          },
+          "risk_score": {
+            "title": "Risk Score",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "threshold_used": {
+            "title": "Threshold Used",
+            "type": "number"
+          }
+        },
+        "required": [
+          "risk_score",
+          "risk_level",
+          "threshold_used",
+          "confidence",
+          "contributing_factors",
+          "model_name",
+          "model_version",
+          "feature_version",
+          "mode",
+          "data_mode",
+          "rf_available",
+          "rf_missing",
+          "source",
+          "station",
+          "position_at",
+          "age_s",
+          "performance_claim_allowed",
+          "disclaimer",
+          "input_hash",
+          "inference_id",
+          "feature_record_id"
+        ],
+        "title": "RiskAssessmentResponse",
         "type": "object"
       },
       "RunRecord": {
@@ -7122,6 +8572,509 @@
           }
         },
         "summary": "List Gap Evidence"
+      }
+    },
+    "/api/fusion/analyze-risk": {
+      "post": {
+        "operationId": "analyze_risk_api_fusion_analyze_risk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeRiskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Analyze Risk"
+      }
+    },
+    "/api/fusion/evaluate": {
+      "post": {
+        "operationId": "evaluate_fusion_baselines_api_fusion_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Evaluate Fusion Baselines"
+      }
+    },
+    "/api/fusion/feature-dictionary": {
+      "get": {
+        "operationId": "get_feature_dictionary_api_fusion_feature_dictionary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureDictionaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Get Feature Dictionary"
+      }
+    },
+    "/api/fusion/inferences": {
+      "get": {
+        "operationId": "list_inferences_api_fusion_inferences_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_InferenceRecordResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Inferences"
+      }
+    },
+    "/api/fusion/predict-track": {
+      "post": {
+        "operationId": "predict_track_api_fusion_predict_track_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictTrackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictTrackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Predict Track"
       }
     },
     "/api/ingest/batch": {

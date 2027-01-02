@@ -60,6 +60,11 @@ _EXPECTED_ERROR_STATUSES: dict[tuple[str, str], set[str]] = {
     ("POST", "/api/ontology/associations/{association_id}/decision"): {"400", "404", "409", "422", "500", "503"},
     ("GET", "/api/ontology/emitters"): {"400", "422", "500", "503"},
     ("GET", "/api/ontology/assets"): {"400", "422", "500", "503"},
+    ("GET", "/api/fusion/feature-dictionary"): {"400", "500"},
+    ("POST", "/api/fusion/evaluate"): {"400", "422", "500"},
+    ("POST", "/api/fusion/predict-track"): {"400", "422", "500", "503"},
+    ("POST", "/api/fusion/analyze-risk"): {"400", "422", "500", "503"},
+    ("GET", "/api/fusion/inferences"): {"400", "422", "500", "503"},
 }
 
 
