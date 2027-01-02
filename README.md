@@ -13,10 +13,10 @@
 ## 資料邊界與誠實聲明
 
 - **合成／真實總開關隔離**：已移除 `AIS_MODE` 環境變數，改由左側指揮軌與「系統狀態」頁的即時切換按鈕控制並持久化至資料庫（預設 `synthetic`），且受 `X-Actor-Role` RBAC 權限檢查與不可變稽核保護（`ais_mode_audit_log`）。合成模式絕不呼叫外部 AIS API；真實模式（`live`）絕不退回或混入合成資料，若該海域無可用真實來源則回傳空批次與明確提示。
-- **真實模式不宣稱偵測效能**：缺乏獨立 ground truth 時，品質報告、風險評估與分層重播一律標記 `performance_claim_allowed = false`，不宣稱 precision／recall／F1。
-- **無 RF 資料優雅降級**：真實模式僅提供 AIS 來源時，RF 相關特徵維持 `null`，並明確列出無法偵測的事件型別（例如 `dark_target` 與依賴心跳的 `station_degraded`），不偽造缺席感測器訊號。
+- **真實模式不宣稱偵測效能**：缺乏獨立 ground truth 時，品質報告標記 `data_mode = "live"` 與 `reconciliation.status = "no_ground_truth"`，而 M6 風險評估與 M8 分層重播標記 `performance_claim_allowed = false`，不宣稱 precision／recall／F1。
+- **無 RF 資料優雅降級**：真實模式僅提供 AIS 來源時，RF 相關特徵維持 `null`，並明確列出無法偵測的三類事件型別（`dark_target`、`ais_gap`、`station_degraded`；僅 `implausible_jump` 可評估），不偽造缺席感測器訊號。
 - **時效僅採定位時間**：資料新鮮度與冷凍快照閘門僅以 `position_at` 計算年齡，避免舊快取因 `received_at` 較新而被誤判為即時資料。
-- **人工確認與不可變稽核**：關鍵資料表（`raw_messages`、`event_dispositions`、`fusion_inference_records`、`workflow_audit_log`、`track_lineage_events`、`ais_mode_audit_log`）以 append-only 限制防止覆寫與刪除；跨表統一稽核 API 依角色執行欄位遮罩。
+- **人工確認與不可變稽核**：關鍵資料表（`raw_messages`、`event_dispositions`、`fusion_inference_records`、`workflow_audit_log`、`track_lineage_events`、`ais_mode_audit_log`）以 append-only 限制防止覆寫與刪除；其中 `GET /api/audit/events` 統一查詢 4 張稽核表（`workflow_audit_log`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`）並依角色執行欄位遮罩，`ais_mode_audit_log` 由 `GET /api/ais-sources/audit` 提供，`raw_messages` 則為原始遙測原文表。
 
 <table>
   <tr>
@@ -33,7 +33,7 @@
 
 ## 核心功能與工作台導覽
 
-已完成里程碑 M1 至 M8（見 [docs/SPEC.md](docs/SPEC.md) 與 [docs/upgrade-progress.md](docs/upgrade-progress.md)）：
+已完成里程碑 M1 至 M8（基礎規格 M1–M4 見 [docs/SPEC.md](docs/SPEC.md)，M5–M8 升級實作見 [docs/upgrade-progress.md](docs/upgrade-progress.md)）：
 
 - **固定種子模擬器與五階段管線**：產生 24 小時合成感測批次與獨立對帳檔，依序執行 Landing、Normalize、Dedupe & Validate、Enrich & Correlate、Serve，異常資料隔離至 `quarantine`。
 - **候選事件與證據追溯**：提出 `dark_target`、`ais_gap`、`implausible_jump`、`station_degraded` 四類候選事件，皆可追溯至原始訊息原文。
@@ -60,7 +60,7 @@
 | 來源 | 類型 | 授權條款與 Attribution 要求 | 憑證 | 說明與限制 |
 | --- | --- | --- | --- | --- |
 | **Digitraffic**（Fintraffic） | `official_live` | **CC BY 4.0**（`Fintraffic / digitraffic.fi, CC BY 4.0`，須標註已正規化） | 免金鑰 | 涵蓋芬蘭與波羅的海／芬蘭灣沿岸；`/locations` 無 `bbox` 參數需客戶端過濾，須帶 `gzip` 與 `Digitraffic-User`。 |
-| **Open Waters**（`ais.openwaters.io`） | `volunteer_live` | 彙整上游條款（涵蓋 **ODbL 1.0 / CC0** 等；須依回應 `attribution` 字典逐字原樣保留原文） | 免金鑰 | 全球沿岸志工彙整來源；部分區域可能為單站或快照凍結，存在截斷與輪詢節流（建議間隔 ≥ 60 秒）。 |
+| **Open Waters**（`ais.openwaters.io`） | `volunteer_live` | 彙整上游條款（`Aggregated upstream terms (verbatim attribution)`；須依回應 `attribution` 字典逐字原樣保留原文） | 免金鑰 | 全球沿岸志工彙整來源；部分區域可能為單站或快照凍結，存在截斷與輪詢節流（建議間隔 ≥ 60 秒）。 |
 | **BarentsWatch**（Kystverket） | `official_live` | **NLOD**（Norwegian Licence for Open Government Data） | `BARENTSWATCH_CLIENT_ID`／`BARENTSWATCH_CLIENT_SECRET` | 涵蓋挪威沿岸與鄰近海域；採 OAuth2 `client_credentials`（`scope=ais`），未設定憑證時自動略過。 |
 | AISHub | `volunteer_live`（僅文件佔位） | Contribution-based AIS sharing | 須貢獻地面站 | 尚未實作連線。 |
 | Global Fishing Watch | `historical`（僅文件佔位） | GFW API Terms（非即時歷史圖層） | 須申請帳號 | 尚未實作連線。 |
@@ -95,11 +95,12 @@ docker compose run --rm api python -m eval.run             # 執行評估報告
 
 ### 切換真實 AIS 來源（選用設定）
 
-預設 `docker-compose.yml` 已包含 `api` 的 `egress` 網路（`AIS_MODE` 環境變數已移除），啟動後可直接從左側指揮軌或「系統狀態」頁切換合成／真實模式（切換僅更新持久化狀態與路由器開關，不會在背景自動抓取外部 API）。
+預設 `docker-compose.yml` 已包含 `api` 的 `egress` 網路與選用非模式 AIS 環境變數（`AIS_MODE` 環境變數已移除；`docker-compose.live.yml` 僅作向後相容保留），啟動後可直接從左側指揮軌或「系統狀態」頁切換合成／真實模式（切換僅更新持久化狀態與路由器開關，不會在背景自動抓取外部 API）。
 
 ```bash
 cp .env.example .env
-# 視需要調整 AIS_REGION（預設 taiwan_strait）、AIS_MERGE_MODE、DIGITRAFFIC_USER 等；
+# 視需要調整 AIS_REGION（預設 taiwan_strait）、AIS_MERGE_MODE、可選 AIS_GRID_STEP_DEG（預設 10.0）等；
+# DIGITRAFFIC_USER 與 OPEN_WATERS_USER_AGENT 留空時預設為 HarborSignalPlatform/1.0；
 # 若需啟用 BarentsWatch，請自行於 .env 填入 BARENTSWATCH_CLIENT_ID 與 BARENTSWATCH_CLIENT_SECRET。
 docker compose up --build
 ```
