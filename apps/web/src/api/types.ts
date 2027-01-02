@@ -1539,7 +1539,8 @@ export type AuditTableFilter =
   | "workflow_audit_log"
   | "event_dispositions"
   | "track_lineage_events"
-  | "fusion_inference_records";
+  | "fusion_inference_records"
+  | "ais_mode_audit_log";
 
 export interface CoaWeightsReplayInput {
   coverage_weight?: number;

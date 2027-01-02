@@ -120,7 +120,7 @@
 |---|---|---|
 | `POST /api/replay/run` | 執行可重現之合成情境重播與分層評估指標報告 | JSON：`seed`（預設 42）、`sample_count`（10–1000，預設 120）、`fp_cost`（0.01–1000.0，預設 1.0）、`fn_cost`（0.01–1000.0，預設 2.0）、`coa_weights`（選填）、`use_ml`（預設 `true`） |
 | `POST /api/replay/ab-compare` | 執行兩組閾值與 COA 權重之 A/B 比較評估 | JSON：`seed`（預設 42）、`sample_count`（10–1000，預設 120）、`threshold_a`（0.05–0.95，預設 0.35）、`threshold_b`（0.05–0.95，預設 0.65）、`coa_weights_a`（選填）、`coa_weights_b`（選填） |
-| `GET /api/audit/events` | 跨四張稽核表整合查詢並依 `X-Actor-Role` 套用遮罩（缺省 fail-closed 為 `viewer`；非法標頭回 403 `permission_denied`） | Query：`table_filter`（`all`／`workflow_audit_log`／`event_dispositions`／`track_lineage_events`／`fusion_inference_records`，預設 `all`；不含 `ais_mode_audit_log`，該表由 `GET /api/ais-sources/audit` 查詢）、`limit`（1–1000，預設 100）、`offset` |
+| `GET /api/audit/events` | 跨五張稽核表整合查詢並依 `X-Actor-Role` 套用遮罩（缺省 fail-closed 為 `viewer`；非法標頭回 403 `permission_denied`） | Query：`table_filter`（`all`／`workflow_audit_log`／`event_dispositions`／`track_lineage_events`／`fusion_inference_records`／`ais_mode_audit_log`，預設 `all`）、`limit`（1–1000，預設 100）、`offset` |
 
 ### WebSocket 即時事件（`WS /api/ws/events`）
 
@@ -295,13 +295,13 @@ curl -H 'Content-Type: application/json' \
 | `track_lineage_events` | 航跡狀態變更、合併、拆分與還原之系譜紀錄 | `GET /api/ontology/tracks/{track_id}`、`GET /api/audit/events` |
 | `fusion_inference_records` | 融合風險評分推論與解釋紀錄 | `GET /api/fusion/inferences`、`GET /api/audit/events` |
 | `workflow_audit_log` | 決策工作流操作與 `permission_denied` 紀錄 | `GET /api/workflow/audit`、`GET /api/audit/events` |
-| `ais_mode_audit_log` | AIS 資料模式切換與 `permission_denied` 紀錄 | `GET /api/ais-sources/audit`（`mode_audit` 欄位；不在 `GET /api/audit/events` 範圍內） |
+| `ais_mode_audit_log` | AIS 資料模式切換與 `permission_denied` 紀錄 | `GET /api/ais-sources/audit`（`mode_audit` 欄位，提供未遮罩之路由切換與模式切換明細）、`GET /api/audit/events`（依 `X-Actor-Role` 遮罩） |
 
 ### 統一稽核查詢與 RBAC 遮罩（`GET /api/audit/events`）
 
 實作見 [apps/api/replay/audit_masking.py](../apps/api/replay/audit_masking.py)：
 
-- **`table_filter` 範圍**：支援 `all`（預設）、`workflow_audit_log`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records` 四張表（不包含 `ais_mode_audit_log`，該表由 `GET /api/ais-sources/audit` 查詢）。
+- **`table_filter` 範圍**：支援 `all`（預設）、`workflow_audit_log`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`、`ais_mode_audit_log` 五張表（`GET /api/ais-sources/audit` 保留向後相容，提供未遮罩之路由切換與模式切換明細；`raw_messages` 為原始遙測原文表，不屬於稽核事件表）。
 - **角色解析**：缺漏或空白 `X-Actor-Role` 一律 fail-closed 退回最嚴格的 `viewer`；非法角色標頭回 403 `permission_denied`。
 - **四層遮罩規則**：
 

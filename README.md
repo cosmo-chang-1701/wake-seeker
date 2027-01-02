@@ -16,7 +16,7 @@
 - **真實模式不宣稱偵測效能**：缺乏獨立 ground truth 時，品質報告標記 `data_mode = "live"` 與 `reconciliation.status = "no_ground_truth"`，而 M6 風險評估與 M8 分層重播標記 `performance_claim_allowed = false`，不宣稱 precision／recall／F1。
 - **無 RF 資料優雅降級**：真實模式僅提供 AIS 來源時，RF 相關特徵維持 `null`，並明確列出無法偵測的三類事件型別（`dark_target`、`ais_gap`、`station_degraded`；僅 `implausible_jump` 可評估），不偽造缺席感測器訊號。
 - **時效僅採定位時間**：資料新鮮度與冷凍快照閘門僅以 `position_at` 計算年齡，避免舊快取因 `received_at` 較新而被誤判為即時資料。
-- **人工確認與不可變稽核**：關鍵資料表（`raw_messages`、`event_dispositions`、`fusion_inference_records`、`workflow_audit_log`、`track_lineage_events`、`ais_mode_audit_log`）以 append-only 限制防止覆寫與刪除；其中 `GET /api/audit/events` 統一查詢 4 張稽核表（`workflow_audit_log`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`）並依角色執行欄位遮罩，`ais_mode_audit_log` 由 `GET /api/ais-sources/audit` 提供，`raw_messages` 則為原始遙測原文表。
+- **人工確認與不可變稽核**：關鍵資料表（`raw_messages`、`event_dispositions`、`fusion_inference_records`、`workflow_audit_log`、`track_lineage_events`、`ais_mode_audit_log`）以 append-only 限制防止覆寫與刪除；其中 `GET /api/audit/events` 統一查詢 5 張稽核表（`workflow_audit_log`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`、`ais_mode_audit_log`）並依角色執行欄位遮罩，`GET /api/ais-sources/audit` 另提供未遮罩之路由切換與模式切換明細，`raw_messages` 則為原始遙測原文表。
 
 <table>
   <tr>

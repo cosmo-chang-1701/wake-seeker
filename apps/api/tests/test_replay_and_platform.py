@@ -207,10 +207,14 @@ def test_masking_helpers_edge_cases() -> None:
     assert mask_note(over_60, "admin") == over_60
 
 
-def _seed_unified_audit_rows(database: Database) -> str:
+def _seed_unified_audit_rows(database: Database) -> tuple[str, str]:
     long_reason = (
         "值班人員已與港務中心核對進出港申報紀錄，確認船位回報延遲係因岸基接收站例行維護所致，"
         "目前航跡連續性尚屬穩定，暫列為持續觀察追蹤事項並通知下班次覆核。"
+    )
+    ais_mode_reason = (
+        "系統管理與值班團隊完成離線合成測試後，切換至即時資料模式進行連線檢驗，"
+        "並確認介面已明確標示真實資料邊界、來源授權條款與無 RF 降級提示。"
     )
     with database.transaction():
         database.execute(
@@ -338,6 +342,21 @@ def _seed_unified_audit_rows(database: Database) -> str:
             ),
         )
         database.execute(
+            "INSERT INTO ais_mode_audit_log "
+            "(audit_id, action, actor, actor_role, previous_mode, new_mode, reason, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "aim-0000000000000001",
+                "mode_changed",
+                "carol.wang",
+                "operator",
+                "synthetic",
+                "live",
+                ais_mode_reason,
+                "2026-01-01T04:30:00.000Z",
+            ),
+        )
+        database.execute(
             "INSERT INTO event_dispositions "
             "(disposition_id, event_id, seq, previous_status, new_status, operator_role, note, disposed_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -352,12 +371,13 @@ def _seed_unified_audit_rows(database: Database) -> str:
                 "2026-01-01T03:30:00.000Z",
             ),
         )
-    return long_reason
+    return long_reason, ais_mode_reason
 
 
 def test_audit_events_rbac_masking_and_filters(client: TestClient, database: Database) -> None:
-    long_reason = _seed_unified_audit_rows(database)
+    long_reason, ais_mode_reason = _seed_unified_audit_rows(database)
     assert len(long_reason) > OPERATOR_NOTE_MAX_CHARS
+    assert len(ais_mode_reason) > OPERATOR_NOTE_MAX_CHARS
 
     # 省略 X-Actor-Role 時必須 fail-closed 預設為最嚴格遮罩 viewer
     omitted = client.get("/api/audit/events")
@@ -365,22 +385,31 @@ def test_audit_events_rbac_masking_and_filters(client: TestClient, database: Dat
     omitted_body = omitted.json()
     assert omitted_body["effective_role"] == "viewer"
     assert omitted_body["masking_level"] == "strict"
-    assert omitted_body["total"] == 4
+    assert omitted_body["total"] == 5
     items_v = omitted_body["items"]
     assert [row["table_name"] for row in items_v] == [
         "workflow_audit_log",
         "track_lineage_events",
+        "ais_mode_audit_log",
         "fusion_inference_records",
         "event_dispositions",
     ]
     assert items_v[0]["actor"] == "a***n"
     assert items_v[0]["note_or_reason"] == MASKED_NOTE_PLACEHOLDER
+    assert items_v[2]["audit_key"] == "ais_mode_audit_log:aim-0000000000000001"
+    assert items_v[2]["action"] == "mode_changed:synthetic->live"
+    assert items_v[2]["reference_id"] == "synthetic->live"
+    assert items_v[2]["actor"] == "c***g"
+    assert items_v[2]["actor_role"] == "operator"
+    assert items_v[2]["note_or_reason"] == MASKED_NOTE_PLACEHOLDER
 
     # viewer 明確指定
     viewer = client.get("/api/audit/events", headers={"X-Actor-Role": "viewer"}).json()
     assert viewer["masking_level"] == "strict"
     assert viewer["items"][1]["actor"] == "b***n"
     assert viewer["items"][1]["note_or_reason"] == MASKED_NOTE_PLACEHOLDER
+    assert viewer["items"][2]["actor"] == "c***g"
+    assert viewer["items"][2]["note_or_reason"] == MASKED_NOTE_PLACEHOLDER
 
     # operator 部分遮罩
     operator = client.get("/api/audit/events", headers={"X-Actor-Role": "operator"}).json()
@@ -389,17 +418,23 @@ def test_audit_events_rbac_masking_and_filters(client: TestClient, database: Dat
     assert operator["items"][0]["actor"] == "a***n"
     assert operator["items"][1]["note_or_reason"] == "人工覆核航跡確認"
     assert operator["items"][0]["note_or_reason"].endswith(SUMMARIZED_NOTE_SUFFIX)
+    assert operator["items"][2]["actor"] == "c***g"
+    assert operator["items"][2]["note_or_reason"].endswith(SUMMARIZED_NOTE_SUFFIX)
 
     # approver 與 admin 不遮罩識別碼與備註
     approver = client.get("/api/audit/events", headers={"X-Actor-Role": "approver"}).json()
     assert approver["masking_level"] == "operational"
     assert approver["items"][0]["actor"] == "alice.chen"
     assert approver["items"][0]["note_or_reason"] == long_reason
+    assert approver["items"][2]["actor"] == "carol.wang"
+    assert approver["items"][2]["note_or_reason"] == ais_mode_reason
 
     admin = client.get("/api/audit/events", headers={"X-Actor-Role": "admin"}).json()
     assert admin["masking_level"] == "full"
     assert admin["items"][0]["actor"] == "alice.chen"
     assert admin["items"][0]["note_or_reason"] == long_reason
+    assert admin["items"][2]["actor"] == "carol.wang"
+    assert admin["items"][2]["note_or_reason"] == ais_mode_reason
 
     # 篩選單一資料表與分頁
     filtered = client.get(
@@ -410,6 +445,17 @@ def test_audit_events_rbac_masking_and_filters(client: TestClient, database: Dat
     assert filtered.status_code == 200
     assert filtered.json()["total"] == 1
     assert filtered.json()["items"][0]["note_or_reason"] == "港務值班室確認異常中斷"
+
+    ais_filtered = client.get(
+        "/api/audit/events",
+        headers={"X-Actor-Role": "admin"},
+        params={"table_filter": "ais_mode_audit_log", "limit": 10, "offset": 0},
+    )
+    assert ais_filtered.status_code == 200
+    assert ais_filtered.json()["total"] == 1
+    assert ais_filtered.json()["items"][0]["table_name"] == "ais_mode_audit_log"
+    assert ais_filtered.json()["items"][0]["actor"] == "carol.wang"
+    assert ais_filtered.json()["items"][0]["note_or_reason"] == ais_mode_reason
 
     # 無效角色標頭回傳 403 permission_denied
     invalid = client.get("/api/audit/events", headers={"X-Actor-Role": "superroot"})
