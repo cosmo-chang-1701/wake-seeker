@@ -56,7 +56,7 @@ def test_run_prints_stages_and_a_matched_report(
 
     output = capsys.readouterr().out
     for expected in (
-        "合成資料",
+        "資料品質報告（合成資料）",
         "landing",
         "normalize",
         "dedupe_validate",
@@ -225,3 +225,43 @@ def test_usage_error_exits_2() -> None:
     with pytest.raises(SystemExit) as raised:
         main(["run", "--seed", "1", "--file", "batch.jsonl"])
     assert raised.value.code == 2
+
+
+def test_live_batch_report_distinguishes_mode_and_lists_limitations(
+    database_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    batch = make_batch(
+        tmp_path,
+        [
+            message(
+                "ais",
+                ais(mmsi="416000001", ais_source="digitraffic", staleness_level="stale"),
+                "2026-01-01T00:00:01.000Z",
+            ),
+            message(
+                "ais",
+                ais(mmsi="416000002", ais_source="digitraffic", staleness_level="expired"),
+                "2026-01-01T00:00:02.000Z",
+            ),
+        ],
+    )
+    truth = tmp_path / "absent"
+    assert main(["run", "--file", str(tmp_path / "batch.jsonl"), "--ground-truth-dir", str(truth)]) == 3
+    run_output = capsys.readouterr().out
+    assert "資料品質報告（真實模式・無對帳）" in run_output
+    assert "合成資料" not in run_output
+
+    assert main(["report", "--batch-id", batch.batch_id, "--ground-truth-dir", str(truth)]) == 3
+    report_output = capsys.readouterr().out
+    for expected in (
+        "資料品質報告（真實模式・無對帳）",
+        "資料模式：live",
+        "RF 資料來源：不可用",
+        "dark_target",
+        "ais_gap",
+        "station_degraded",
+        "stale 1",
+        "expired 1",
+    ):
+        assert expected in report_output
+    assert "合成資料" not in report_output

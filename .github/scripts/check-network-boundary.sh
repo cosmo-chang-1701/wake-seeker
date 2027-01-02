@@ -182,8 +182,21 @@ grep -qE '^[[:space:]]*resolver 127\.0\.0\.11[ ;]' <<< "$rendered" ||
   fail "nginx 設定缺少 Docker 內建 DNS 的 resolver"
 grep -qF 'set $api_upstream http://api:8000;' <<< "$rendered" ||
   fail "nginx 設定缺少上游變數"
-[ "$(grep -cF 'proxy_pass $api_upstream;' <<< "$rendered")" -eq 3 ] ||
-  fail "三個 API／健康檢查 location 都應以變數指定上游"
+[ "$(grep -cF 'proxy_pass $api_upstream;' <<< "$rendered")" -eq 4 ] ||
+  fail "四個 API／WebSocket／健康檢查 location 都應以變數指定上游"
+grep -qF 'map $http_upgrade $connection_upgrade' <<< "$rendered" ||
+  fail "nginx 設定缺少 \$connection_upgrade 對照"
+ws_block="$(awk '/^[[:space:]]*location = \/api\/ws\/events[[:space:]]*\{/{flag=1} flag{print} flag && /\}/{exit}' <<< "$rendered")"
+[ -n "$ws_block" ] ||
+  fail "nginx 設定缺少 location = /api/ws/events"
+grep -qF 'proxy_http_version 1.1;' <<< "$ws_block" ||
+  fail "WebSocket 代理缺少 proxy_http_version 1.1;"
+grep -qF 'proxy_set_header Upgrade $http_upgrade;' <<< "$ws_block" ||
+  fail "WebSocket 代理缺少 Upgrade 標頭設定"
+grep -qF 'proxy_set_header Connection $connection_upgrade;' <<< "$ws_block" ||
+  fail "WebSocket 代理缺少 Connection 標頭設定"
+grep -qF 'proxy_set_header Host $http_host;' <<< "$ws_block" ||
+  fail "WebSocket 代理缺少 Host 標頭設定"
 
 request "健康檢查 /healthz" 200 "$base/healthz"
 expect_security_headers

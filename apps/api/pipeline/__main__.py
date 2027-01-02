@@ -60,7 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m api.pipeline", description="合成資料的管線與品質報告"
+        prog="python -m api.pipeline", description="資料管線與品質報告"
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -175,7 +175,7 @@ def _stage_command(args: argparse.Namespace) -> int:
 
 
 def _print_stages(result: PipelineRunResult, stream: Any) -> None:
-    print(f"批次 {result.batch_id}（合成資料）", file=stream)
+    print(f"批次 {result.batch_id}", file=stream)
     for stage in result.stages:
         counts = stage.counts
         print(
@@ -196,12 +196,34 @@ def _emit(report: dict[str, Any], as_json: bool) -> int:
 def _format_report(report: dict[str, Any]) -> list[str]:
     reconciliation = report["reconciliation"]
     items = {(item["source"], item["metric"]): item for item in reconciliation["items"]}
+    raw_mode = report.get("data_mode")
+    # 兼容僅提供 synthetic 或僅提供 data_mode 的報告結構
+    is_synthetic = raw_mode != "live" and bool(report.get("synthetic", True))
+    data_mode = (
+        raw_mode
+        if isinstance(raw_mode, str) and raw_mode
+        else ("synthetic" if is_synthetic else "live")
+    )
+    title = "資料品質報告（合成資料）" if is_synthetic else "資料品質報告（真實模式・無對帳）"
     lines = [
         "",
-        "資料品質報告（合成資料）",
+        title,
         f"批次：{report['batch_id']}",
         f"內容雜湊：{report['content_sha256']}",
     ]
+    if not is_synthetic:
+        rf_text = "可用" if report.get("rf_available", True) else "不可用"
+        unavailable = list(report.get("unavailable_event_types") or ())
+        unavailable_text = "、".join(unavailable) if unavailable else "無"
+        lines += [
+            f"資料模式：{data_mode}",
+            f"RF 資料來源：{rf_text}",
+            f"不可用事件型別：{unavailable_text}",
+            (
+                f"時效統計：stale {report.get('stale_count', 0)}、"
+                f"expired {report.get('expired_count', 0)}"
+            ),
+        ]
     for source in SOURCES:
         entry = report["sources"][source]
         lines += ["", f"[{source}]"]

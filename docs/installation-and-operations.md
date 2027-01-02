@@ -12,6 +12,22 @@ WEB_PORT=9090 docker compose up --build
 
 也可將 `.env.example` 複製為 `.env` 後修改其中的值。
 
+### AIS 資料來源環境變數（選用）
+
+資料模式已移除 `AIS_MODE` 環境變數，改由前端切換按鈕與資料庫持久化控制（預設 `synthetic`，啟動時不發送任何外部請求）。以下環境變數僅用於調整真實 AIS 模式的來源與覆蓋網格設定：
+
+| 變數 | 預設值 | 說明 |
+|---|---|---|
+| `AIS_REGION` | `taiwan_strait` | 預設具名關注海域識別碼（例如 `taiwan_strait`、`gulf_of_finland`、`norway_coast`） |
+| `AIS_MERGE_MODE` | `false` | 是否啟用多來源合併去重（`true` / `false`） |
+| `AIS_GRID_STEP_DEG` | `10.0` | 全球覆蓋網格步長（單位：度，須可整除 `180` 與 `360`） |
+| `DIGITRAFFIC_USER` | `HarborSignalPlatform/1.0` | Fintraffic / Digitraffic（CC BY 4.0，免金鑰）建議填入的識別應用程式名稱 |
+| `OPEN_WATERS_USER_AGENT` | `HarborSignalPlatform/1.0` | Open Waters AIS 建議填入的 `User-Agent` |
+| `BARENTSWATCH_CLIENT_ID` | 空字串 | BarentsWatch / Kystverket（NLOD）選用 OAuth2 `client_credentials` 用戶端 ID，留空自動略過 |
+| `BARENTSWATCH_CLIENT_SECRET` | 空字串 | BarentsWatch / Kystverket（NLOD）選用 OAuth2 密鑰，留空自動略過 |
+
+`docker-compose.live.yml` 僅為相容性保留檔：`egress` 網路與上述非模式 AIS 設定已併入預設 `docker-compose.yml`（且 `docker-compose.live.yml` 的 `AIS_REGION` 預設值亦為 `taiwan_strait`），一般情況直接使用 `docker compose up --build` 即可。
+
 模擬器指令會覆寫同一種子的原始批次與對帳檔。**資料庫裡若有舊版模擬器產生的批次（其對帳檔的 `injections.dark_target` 沒有 `placement` 欄位），請不要重新產生該對帳檔**：新檔案對不上該批次（見[升級既有資料庫](#升級既有資料庫)）。
 
 ## 網路開放範圍
@@ -84,13 +100,14 @@ docker compose up --build
 
 ### 網路分隔與健康檢查
 
-Compose 將容器分為三個網路：
+Compose 將容器分為四個網路：
 
 | 網路 | 屬性 | 成員 | 用途 |
 |---|---|---|---|
 | `ingress` | 一般 | `web` | 僅供 `web` 對外發布埠 |
 | `backend` | `internal: true` | `web`、`api` | `web` 轉發請求給 `api`，不連外 |
 | `data` | `internal: true` | `db`、`db-setup`、`api`、`demo-data` | 資料庫存取專用，不連外；`web` 無法連到 `db` 或解析其名稱 |
+| `egress` | 一般（非 internal） | `api` | 僅供 `api` 在使用者從前端切至真實 AIS 模式時對外連線（預設 `synthetic` 不發送外部請求） |
 
 `web` 設定 `dns_opt: ["ndots:1"]`，並在處理請求時才向 Docker 內建 DNS 解析 `api`，只重建 `api` 容器時不必重啟 `web`，也不會把 `api` 這類單一標籤名稱轉送給外部 DNS。
 
@@ -117,7 +134,7 @@ Compose 將容器分為三個網路：
 2. 建立或修復執行期角色：重設角色屬性、角色層級設定、密碼與資料表權限，並檢查限制確實生效；檢查不通過時不套用任何角色與權限變更。
 3. 建立由執行期角色擁有的測試資料庫 `<資料庫名稱>_test`（已存在時改由它擁有）。容器內的 `pytest` 使用這個資料庫，不需要在正式資料庫建立 schema。
 
-執行期角色不能更新、刪除或清空 `raw_messages` 與 `event_dispositions`，不能停用 trigger（包括改設 `session_replication_role`），不能在正式資料庫的 schema 建立物件或改寫 migration 紀錄，也不能建立角色或資料庫、切換成管理帳號。權限依資料表授予：`schema_migrations` 只能查詢；`ingest_batches`、`pipeline_runs`、`inference_records` 只能查詢與新增；其餘資料表多數可改寫（包含事件狀態），供管線與處置使用。執行期角色仍可在 `raw_messages` 與 `event_dispositions` 新增紀錄：這項保護只阻止改寫既有紀錄，不阻止偽造的新增。
+執行期角色不能更新、刪除或清空 6 張受 trigger 保護的 append-only 資料表（`raw_messages`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records`、`workflow_audit_log`、`ais_mode_audit_log`），不能停用 trigger（包括改設 `session_replication_role`），不能在正式資料庫的 schema 建立物件或改寫 migration 紀錄，也不能建立角色或資料庫、切換成管理帳號。權限依資料表授予（見 `apps/api/db_roles.py`）：`schema_migrations` 只能查詢；共 9 張 `_APPEND` 資料表只能查詢與新增（上述 6 張受保護表加上 `ingest_batches`、`pipeline_runs`、`inference_records`）；其餘資料表依實際語句授予 `_UPSERT`、`_REPLACE` 或 `_MUTABLE`（含事件狀態與 `ais_runtime_settings`），供管線、本體、融合、工作流與處置使用。執行期角色仍可在 append-only 資料表新增紀錄：這項保護只阻止改寫既有紀錄，不阻止偽造的新增。
 
 | 變數 | 預設值 | 說明 |
 |---|---|---|
@@ -171,7 +188,7 @@ docker compose down -v
 
 本節適用於由舊版建立的資料庫（以下皆為合成資料）。凡是舊版建立的資料庫，都依下述步驟重跑即可：重跑不會產生重複的事件與資料（執行紀錄與[推論紀錄](limitations-and-ci.md#管線與執行)逐次新增），事件處置狀態與稽核紀錄保留。對帳檔 `data/ground_truth/seed-<種子>.json` 中 `injections.dark_target` 的項目沒有 `placement` 欄位（舊版產生的種子 42 原始批次，SHA-256 也與[量測結果](pipeline-and-evaluation.md#量測結果合成資料)所列不同），代表批次由舊版模擬器產生；但**有這個欄位不代表不需要重跑**。
 
-目前版本改變了時間檢核、RF-AIS 關聯、跳變與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](pipeline-and-evaluation.md#時間檢核與時鐘校正)、[RF-AIS 關聯規則](pipeline-and-evaluation.md#rf-ais-關聯規則)、[`implausible_jump` 判定規則](pipeline-and-evaluation.md#implausible_jump-判定規則)、[`ais_gap` 的 RF 佐證](pipeline-and-evaluation.md#ais_gap-的-rf-佐證)），特徵版本也改為 `rf-features-2`，只重新啟動服務不會改變既有批次的結果。若僅升級容器設定（唯讀檔案系統、三個網路與 `/readyz` 健康檢查），只需執行 `docker compose up --build` 即可；升級後若原本使用單一預設網路，可能會留下舊的 `<project>_default` 網路，可用 `docker network ls` 檢視是否不再使用。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
+目前版本改變了時間檢核、RF-AIS 關聯、跳變與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](pipeline-and-evaluation.md#時間檢核與時鐘校正)、[RF-AIS 關聯規則](pipeline-and-evaluation.md#rf-ais-關聯規則)、[`implausible_jump` 判定規則](pipeline-and-evaluation.md#implausible_jump-判定規則)、[`ais_gap` 的 RF 佐證](pipeline-and-evaluation.md#ais_gap-的-rf-佐證)），特徵版本也改為 `rf-features-2`，只重新啟動服務不會改變既有批次的結果。若僅升級容器設定（唯讀檔案系統、四個網路與 `/readyz` 健康檢查），只需執行 `docker compose up --build` 即可；升級後若原本使用單一預設網路，可能會留下舊的 `<project>_default` 網路，可用 `docker network ls` 檢視是否不再使用。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
 
 ### 示範資料：清空重來
 
@@ -184,7 +201,14 @@ docker compose up --build
 
 ### 保留既有資料：重跑管線
 
-1. 重新建置並啟動。啟動時的 `db-setup` 服務自動更新資料表結構（含新增處置證據快照欄位的 migration `0008`，以及讓每次推論各留一筆紀錄的 migration `0009`），並建立執行期角色與測試資料庫（見[資料庫帳號](#資料庫帳號)），事件處置狀態與稽核紀錄保留。`api` 沒有啟動時查看 `docker compose logs db-setup`。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
+1. 重新建置並啟動。啟動時的 `db-setup` 服務自動套用尚未執行的 migration（目前至 `0017`），並建立或更新執行期角色與測試資料庫（見[資料庫帳號](#資料庫帳號)），事件處置狀態與稽核紀錄保留：
+   - `0008`–`0009`：新增處置證據快照欄位、讓每次推論各留一筆紀錄。
+   - `0010`–`0011`：航跡本體層資料表與航跡系譜不可變保護（`track_lineage_events` trigger）。
+   - `0012`–`0013`：融合特徵、預測、異常與推論不可變保護（`fusion_inference_records` trigger）。
+   - `0014`–`0015`：工作流案件、行動方案與工作流稽核不可變保護（`workflow_audit_log` trigger）。
+   - `0016`–`0017`：AIS 執行期模式持久化（`ais_runtime_settings`）與模式切換稽核不可變保護（`ais_mode_audit_log` trigger）。
+
+   `api` 沒有啟動時查看 `docker compose logs db-setup`。後續步驟要在服務執行中進行，請以 `-d` 背景啟動（或另開第二個終端機）：
 
    ```bash
    docker compose up --build -d
@@ -217,6 +241,29 @@ docker compose up --build
 - 兩筆定位時間相同的位置跳變事件，要重跑「服務與事件」階段後才會顯示判定用的距離門檻。
 
 加入 `station_degraded` 事件之前建立的資料庫，在重跑完成前，含非 `online` 心跳的批次不會有 `station_degraded` 事件，品質報告的關聯統計顯示為無法取得，評估報告回 409。
+
+## 資料庫備份與還原
+
+專案提供 `scripts/db_backup.sh` 與 `scripts/db_restore.sh`（支援從第二個參數或 `DATABASE_URL` 環境變數讀取連線網址，不包含預設帳密或本機絕對路徑）：
+
+- **PostgreSQL**：備份使用 `pg_dump --no-owner --no-acl`；還原使用 `psql --set ON_ERROR_STOP=1 --single-transaction`，任一語句失敗即回滾整個還原交易。
+- **SQLite**：使用 Python `sqlite3.Connection.backup` 執行線上一致備份，還原時先寫入暫存檔再以 `os.replace` 原子替換目標檔案。
+
+```bash
+# 備份（以 DATABASE_URL 指定目標資料庫）
+DATABASE_URL='postgresql://<使用者>:<密碼>@<主機>:5432/<資料庫>' \
+  scripts/db_backup.sh backups/harbor.sql
+
+# 還原
+DATABASE_URL='postgresql://<使用者>:<密碼>@<主機>:5432/<資料庫>' \
+  scripts/db_restore.sh backups/harbor.sql
+
+# SQLite 線上備份與還原範例
+scripts/db_backup.sh backups/local.db sqlite:///data/local.db
+scripts/db_restore.sh backups/local.db sqlite:///data/local.db
+```
+
+備份檔含完整資料與稽核紀錄，請妥善保管並避免納入版控。
 
 ## 匯入自己的批次
 

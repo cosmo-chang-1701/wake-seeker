@@ -4,11 +4,14 @@
 
 ## 資料管線與品質報告
 
-先以標準指令產生合成資料，再執行管線。管線依序執行五個階段，並輸出品質報告（全部為合成資料）。不使用 Docker 時會先套用尚未執行的 migration；使用 Docker 時由 `db-setup` 套用。
+先以標準指令產生合成資料，再執行管線。管線依序執行五個階段，並輸出品質報告（支援合成資料與真實 AIS 模式；真實模式透過 M5 橋接函式 `ais_batch_to_raw_batch` 將外部 `AisBatch` 轉為 `RawBatch`，詳見下述）。`python -m api.pipeline` 會無條件呼叫 `apply_migrations(database)`：在 SQLite 或管理帳號下會自動套用尚未執行的 migration；在 Docker 的受限執行期角色下則不執行 DDL，僅驗證 schema 是否為最新，若結構落後會報錯並指示改以管理帳號執行 `python -m api.db_setup`。
 
-使用 Docker（連線 `db` 服務的 PostgreSQL）：
+即時與合成資料總開關 `AisMode`（`synthetic`／`live`）持久化於資料庫 `ais_runtime_settings`，可透過 `POST /api/ais-sources/mode` 切換（需 `X-Actor-Role` 為 `operator`、`approver` 或 `admin`，`viewer` 或缺漏標頭會被拒絕並寫入 `ais_mode_audit_log`）。透過 `apps/api/ais_sources/bridge.py` 的 `ais_batch_to_raw_batch` 橋接時，`raw_messages.source` 仍維持 `"ais"`，`sog`／`cog` 缺值保留 `null` 不偽造 `0.0`；整批判定為 `frozen_snapshot` 時回傳空訊息並阻擋下游寫入。
+
+使用 Docker（連線 `db` 服務的 PostgreSQL；若缺少批次檔，CLI 會拋出 `FileNotFoundError`，故須先產生合成批次）：
 
 ```bash
+docker compose run --rm api python -m simulator --seed 42
 docker compose run --rm api python -m api.pipeline run --seed 42
 ```
 
@@ -20,17 +23,21 @@ uv run --frozen python -m simulator --seed 42
 uv run --frozen python -m api.pipeline run --seed 42
 ```
 
-其他用法（`--json` 時標準輸出僅印出 JSON 報告）：
+其他用法（`--json` 時標準輸出僅印出 JSON 報告，階段進度改輸出至標準錯誤）：
 
 ```bash
-python -m api.pipeline run --file <批次檔> --json
-python -m api.pipeline report --batch-id <批次代號>
-python -m api.pipeline stage landing --seed 42
+python -m api.pipeline run --seed 42 --raw-dir <原始目錄> --ground-truth-dir <對帳目錄> --json
+python -m api.pipeline run --file <批次檔> --ground-truth-dir <對帳目錄> --json
+python -m api.pipeline report --batch-id <批次代號> --ground-truth-dir <對帳目錄> --json
+python -m api.pipeline stage landing --seed 42 --raw-dir <原始目錄>
+python -m api.pipeline stage landing --file <批次檔>
 python -m api.pipeline stage normalize --batch-id <批次代號>
 python -m api.pipeline stage dedupe_validate --batch-id <批次代號>
 python -m api.pipeline stage enrich_correlate --batch-id <批次代號>
 python -m api.pipeline stage serve --batch-id <批次代號>
 ```
+
+CLI 的文字報告標題依 `data_mode` 誠實顯示為「資料品質報告（合成資料）」或「資料品質報告（真實模式・無對帳）」；真實模式下另列出 `RF 資料來源`、`不可用事件型別` 與時效統計（`stale`／`expired`）。
 
 階段順序為 `landing` → `normalize` → `dedupe_validate` → `enrich_correlate` → `serve`。重跑某一階段後，其後各階段的結果即過期，必須依上述順序接著重跑（例如重跑 `normalize` 後，依序重跑 `dedupe_validate`、`enrich_correlate`、`serve`）。`landing` 只增不改，重跑不影響下游。重跑不產生重複的事件與資料；執行紀錄與推論紀錄則逐次新增（見[已知限制](limitations-and-ci.md#管線與執行)）。
 
@@ -54,12 +61,22 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 | `received` | 本批次的原始訊息筆數 |
 | `unique` | 本批次不同的（來源, 內容雜湊）數 |
 | `duplicate` | `received − unique` |
-| `late_arrival` | 自身收件被標記為補傳者 |
+| `late_arrival` | 自身收件被標記為補傳者（到達延遲 `>= late_arrival_threshold_s`，預設 `600` 秒即 10 分鐘，含等號；見 `[normalize]`） |
 | `missing_value` | 隔離原因含缺值的不重複訊息 |
 | `quarantined` | 進入 `quarantine` 的不重複訊息 |
 | `time_corrected` | 自身收件的時鐘校正量不為 0 者 |
 | `format_normalized` | 自身收件經格式正規化者 |
 | `valid` | 保留筆存在於該來源型別表的不重複訊息（不在對帳檔內） |
+
+品質報告頂層另包含以下模式與時效欄位（定義於 [apps/api/pipeline/quality.py](../apps/api/pipeline/quality.py)）：
+
+| 欄位 | 說明 |
+|---|---|
+| `data_mode` | `"synthetic"` 或 `"live"`（依批次內唯一 AIS 原始訊息的 `ais_source` 欄位判斷；`synthetic` 布林欄位即 `data_mode == "synthetic"`） |
+| `rf_available` | 本批次是否含 RF 偵測來源（合成模式或 `sources.rf.received > 0` 為 `true`；真實 AIS-only 批次為 `false`） |
+| `unavailable_event_types` | 因缺少來源而不可用的事件型別清單；真實 AIS-only 批次固定為 `["dark_target", "ais_gap", "station_degraded"]` |
+| `stale_count` | 批次唯一 AIS 原始訊息中 `staleness_level == "stale"` 的筆數 |
+| `expired_count` | 批次唯一 AIS 原始訊息中 `staleness_level == "expired"` 的筆數 |
 
 每個來源須滿足 `received = duplicate + valid + quarantined`。`received` 與 `unique` 比對筆數；其餘對帳指標須筆數與成員（內容雜湊）皆相同。
 
@@ -81,11 +98,49 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 - 指紋歷史由同指紋的其他偵測投票（各投給距離最近的候選船，不含自己）。只有得票最多的船唯一、總票數至少 2 且其占比至少 0.5，才視為指紋指向該船；同票時不指向任何船。信心值的指紋分數仍依各船得票占比計算。
 - 這些規則的限制（沒有指紋的偵測、指紋歷史採用較晚的偵測）見[關聯與事件](limitations-and-ci.md#關聯與事件)。
 
-以上數值在 [apps/api/config/pipeline.toml](../apps/api/config/pipeline.toml) 的 `[correlation]`。權重、中性分數、占比與信心門檻須介於 0 與 1（權重合計 1，中等級門檻不高於高等級門檻），否則無法載入設定。
+以上數值在 [apps/api/config/pipeline.toml](../apps/api/config/pipeline.toml) 的 `[correlation]`，全部預設值如下。權重、中性分數、占比與信心門檻須介於 0 與 1（四項權重合計 1，中等級門檻不高於高等級門檻），否則無法載入設定。
+
+| 參數（`[correlation]`） | 預設值 | 說明 |
+|---|---|---|
+| `time_window_s` | `120` | 關聯時間窗半寬（秒，±120 秒） |
+| `gate_base_m` | `150.0` | 關聯距離門檻基本值（公尺） |
+| `gate_uncertainty_factor` | `1.5` | 距離門檻隨 `position_uncertainty_m` 放大的倍率 |
+| `weight_spatial` | `0.40` | 空間分數權重 |
+| `weight_temporal` | `0.15` | 時間分數權重 |
+| `weight_fingerprint` | `0.30` | 指紋歷史分數權重 |
+| `weight_course` | `0.15` | 航向一致性分數權重 |
+| `neutral_score` | `0.5` | 缺乏指紋歷史或航向資訊時的中性分數 |
+| `high_threshold` | `0.8` | 信心等級 `high` 門檻 |
+| `medium_threshold` | `0.5` | 信心等級 `medium` 門檻 |
+| `fingerprint_min_support` | `2` | 指紋歷史至少需要的票數 |
+| `fingerprint_min_share` | `0.5` | 指紋歷史最高票 MMSI 至少需要的占比 |
+| `course_lookback_s` | `3600` | 航向一致性參考同指紋前次偵測的最長回看時間（秒） |
+
+`dark_target` 候選與分類器參數在同檔的 `[events]` 與 `[classifier]`（未關聯的 RF 偵測須滿足 `signal_strength_dbm > dark_signal_threshold_dbm` 且未作為 `ais_gap` 佐證）：
+
+| 區段與參數 | 預設值 | 說明 |
+|---|---|---|
+| `[events].dark_signal_threshold_dbm` | `-80.0` | 列為 `dark_target` 候選的訊號強度門檻（dBm，嚴格大於） |
+| `[events].gap_nearby_m` | `5000.0` | 無指紋偵測距推算位置的鄰近距離門檻（公尺） |
+| `[events].gap_min_rf` | `1` | 產生 `ais_gap` 事件至少需要的 RF 佐證筆數 |
+| `[events].gap_track_points` | `10` | `ais_gap` 事件附帶的中斷前、後軌跡點數上限 |
+| `[events].station_min_heartbeats` | `3` | 產生 `station_degraded` 事件至少需要的非 `online` 心跳筆數 |
+| `[classifier].noise_floor_dbm` | `-95.0` | 訊號分數為 0 的強度基準（dBm） |
+| `[classifier].strong_signal_dbm` | `-65.0` | 訊號分數為 1 的強度基準（dBm） |
 
 ### `implausible_jump` 判定規則
 
-同一 MMSI 相鄰兩筆定位的推估航速超過船型上限的 3 倍，即為跳變。兩筆時間相同時算不出航速，相距超過 `same_time_tolerance_m`（500 公尺，經驗值）同樣視為跳變，事件沒有推估航速。跳變後 1 小時內回到原軌跡不另計一次。`same_time_tolerance_m` 與倍率 `jump_speed_factor` 在 [apps/api/config/pipeline.toml](../apps/api/config/pipeline.toml) 的 `[enrichment]`。
+同一 MMSI 相鄰兩筆定位的推估航速超過船型上限的 `jump_speed_factor`（`3.0` 倍），即為跳變。兩筆時間相同時算不出航速，相距超過 `same_time_tolerance_m`（`500.0` 公尺，經驗值）同樣視為跳變，事件沒有推估航速。跳變後 `jump_return_window_s`（`3600` 秒，即 1 小時）內回到原軌跡不另計一次。未知船型採用 `default_max_speed_kn`（`30.0` 節）；已知船型上限定義於 `[enrichment.max_speed_kn]`：
+
+| 船型（`[enrichment.max_speed_kn]`） | 上限（節） |
+|---|---|
+| `cargo` | `25.0` |
+| `tanker` | `20.0` |
+| `fishing` | `20.0` |
+| `passenger` | `40.0` |
+| `tug` | `20.0` |
+
+上述參數與 `ais_gap_threshold_s`（`1800` 秒）、`heartbeat_silence_s`（`300` 秒）皆定義於 [apps/api/config/pipeline.toml](../apps/api/config/pipeline.toml) 的 `[enrichment]`。
 
 ### `station_degraded` 判定規則
 
@@ -108,6 +163,48 @@ AIS 空窗超過 30 分鐘且至少有 1 筆 RF 佐證才提出事件。偵測�
 - 訊息套用同一站台回報時間不晚於它的最近一筆有效心跳的偏移量。時鐘快超過 120 秒的站台，在第一筆有效心跳之前（依回報時間）且晚於接收時間超過 120 秒的訊息會被隔離。心跳扣除自身回報的偏移量後仍晚於接收時間超過 120 秒時，心跳本身也會被隔離。
 
 兩個門檻皆為經驗值，在 [apps/api/config/pipeline.toml](../apps/api/config/pipeline.toml) 的 `[validation]`。
+
+#### 隔離原因與 `[validation]` 邊界參數
+
+`dedupe_validate` 階段（[apps/api/pipeline/validation.py](../apps/api/pipeline/validation.py)）共可能產生 7 種隔離原因：
+
+| 隔離原因 | 觸發條件 |
+|---|---|
+| `malformed_payload` | 原始 `payload` 非合法 JSON 物件（含 `NaN`、`Infinity` 或解析失敗） |
+| `missing_value` | 必填欄位為缺漏或 `null`（`fingerprint_id` 為選填除外） |
+| `invalid_value` | 型別錯誤、空字串、含不可儲存字元、MMSI 非 9 位數字或心跳 `status` 非允許值（`online`／`degraded`／`offline`） |
+| `out_of_range` | 數值（經緯度、航速、航向、頻率、訊號強度、定位不確定度、時鐘偏移或緩衝筆數）超出合理邊界 |
+| `too_long` | 文字欄位字元數超過 `text_max_length` |
+| `invalid_timestamp` | 時間欄位無法解析為有效時間戳 |
+| `future_timestamp` | 校正後事件時間晚於接收時間超過 `future_tolerance_s` |
+
+`[normalize]` 與 `[validation]` 邊界參數預設值（[apps/api/config/pipeline.toml](../apps/api/config/pipeline.toml)）：
+
+| 參數 | 預設值 | 說明 |
+|---|---|---|
+| `coordinate_decimals` | `5` | 座標精度小數位數（`[normalize]`） |
+| `late_arrival_threshold_s` | `600` | 補傳判定門檻（秒，`[normalize]`，含等號 `>=`） |
+| `epoch_milliseconds_threshold` | `100_000_000_000` | 區分秒與毫秒 Epoch 時間戳的門檻（`[normalize]`） |
+| `latitude_min` / `latitude_max` | `-90.0` / `90.0` | 緯度合法閉區間 |
+| `longitude_min` / `longitude_max` | `-180.0` / `180.0` | 經度合法閉區間 |
+| `sog_min` / `sog_max` | `0.0` / `102.2` | AIS 航速合法閉區間（節） |
+| `cog_min` / `cog_max_exclusive` | `0.0` / `360.0` | 航向合法半開區間 `[0.0, 360.0)` |
+| `freq_mhz_min_exclusive` / `freq_mhz_max` | `0.0` / `300000.0` | RF 頻率合法區間 `(0.0, 300000.0]` MHz |
+| `signal_strength_dbm_min` / `signal_strength_dbm_max` | `-200.0` / `100.0` | 訊號強度合法閉區間（dBm） |
+| `position_uncertainty_m_min_exclusive` / `position_uncertainty_m_max` | `0.0` / `100000.0` | 定位不確定度合法區間 `(0.0, 100000.0]` 公尺 |
+| `text_max_length` | `128` | 文字欄位最大字元數 |
+| `clock_offset_max_ms` | `3_600_000` | 站台時鐘偏移絕對值上限（毫秒，1 小時） |
+| `future_tolerance_s` | `120` | 校正後事件時間允許晚於接收時間的上限（秒） |
+
+#### M5 AIS 時效分級與冷凍快照閘門（`StalenessThresholds`）
+
+外部真實 AIS 批次在進入管線前，由 [apps/api/ais_sources/staleness.py](../apps/api/ais_sources/staleness.py) 執行時效分級。**定位年齡一律僅以 `position_at` 相對於評估時刻計算**（不使用 `received_at`），避免剛擷取的舊快取被誤判為即時。
+
+| 參數（`StalenessThresholds`） | 預設值 | 說明 |
+|---|---|---|
+| `live_max_age_s` | `900.0` | `<= 15 分鐘` 歸類為 `live` |
+| `stale_max_age_s` | `3600.0` | `> 15 分鐘` 且 `<= 60 分鐘` 歸類為 `stale`；超過則為 `expired` |
+| `frozen_median_age_s` | `3600.0` | 批次年齡中位數嚴格大於 60 分鐘時標記 `frozen_snapshot`，阻擋下游即時態勢與管線橋接 |
 
 時鐘校正的限制見[資料與時間](limitations-and-ci.md#資料與時間)。
 
@@ -151,7 +248,7 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
 | 1 | 未達門檻（分母為 0 亦同） |
 | 2 | 使用或處理錯誤 |
 
-上述條件與結束代碼適用於 `python -m eval.run`，其對帳檔每次重新產生，缺少任一類注入標籤即以代碼 2 結束。`GET /api/evaluation/report` 只評單一批次，逐類型標示是否達門檻。
+上述條件與結束代碼適用於 `python -m eval.run`，其對帳檔每次重新產生，缺少任一類注入標籤即以代碼 2 結束。`GET /api/evaluation/report` 只評單一批次，逐類型標示是否達門檻。現行該端點仍固定回傳 `synthetic=True`，且不含 `unavailable_event_types` 或 `performance_claim_allowed` 欄位（缺乏對帳檔時回傳 `status="no_ground_truth"`、`scores=[]`）；真實 AIS-only 批次缺少 RF 與站台心跳所致之不可用事件清單（`dark_target`、`ais_gap`、`station_degraded`）改於 `GET /api/quality/report` 與 `GET /api/ais-sources/status` 的 `unavailable_event_types` 揭露，而 `performance_claim_allowed = false` 僅標記於 M6 風險評估與 M8 分層重播輸出。
 
 ### 無 AIS 目標的放置類別
 
@@ -208,3 +305,92 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
   - 沒有注入雜訊或虛假的 RF 偵測，每一筆都來自船舶或無 AIS 目標。
 
 系統本身的限制另見[已知限制](limitations-and-ci.md#已知限制)。
+
+## M6 融合特徵、軌跡預測與異常偵測
+
+M6 模組（`apps/api/fusion/`）提供版本化融合特徵字典、純 Python 確定性風險評分基線、短期軌跡外推與五類異常候選偵測。
+
+### 與 M1–M4 管線分類器的命名區分
+
+兩套規則基線用途、輸入特徵與版本標識彼此獨立，閱讀報告與推論紀錄時須加以區分：
+
+| 層級 | 模型名稱 | 版本 | 特徵版本 | 用途與輸出 |
+|---|---|---|---|---|
+| M1–M4 資料管線分類器（`apps/api/pipeline/classifier.py`） | `rule-baseline` | `1.0+<設定雜湊>`（現行基準 `1.0+0423ba5a`） | `rf-features-2` | 針對未關聯或已關聯 RF 偵測分類為 `known_vessel`／`unknown_target`／`noise` |
+| M6 融合風險評分基線（`apps/api/fusion/models.py`） | `rule_baseline` | `rule-1.0.0` | `fusion-features-1` | 依 16 項（或無 RF 時 12 項）融合特徵輸出線性風險機率與貢獻因子歸因 |
+| M6 融合 ML 基線（`apps/api/fusion/models.py`） | `logistic_baseline` | `logreg-1.0.0` | `fusion-features-1` | 純 Python L2 正則化邏輯迴歸（預設 `l2_lambda=0.05`、`learning_rate=0.2`、`epochs=250`） |
+
+### 特徵字典與無 RF 降級（`fusion-features-1`）
+
+`FEATURE_VERSION = "fusion-features-1"`（[apps/api/fusion/features.py](../apps/api/fusion/features.py)）共定義 16 項特徵，分為 5 群組：
+
+- **AIS 行為（`ais_behavior`，5 項）**：`sog_kn`、`speed_delta_kn`、`course_change_deg`、`dwell_minutes`、`distance_to_shore_km`
+- **RF 訊號（`rf_signal`，4 項）**：`rf_signal_dbm`、`rf_detection_count`、`rf_uncertainty_m`、`rf_fingerprint_similarity`
+- **測站健康（`station_health`，1 項）**：`station_health_score`
+- **時空上下文（`spatiotemporal`，3 項）**：`ais_gap_minutes`、`hour_sin`、`hour_cos`
+- **時效與來源（`freshness_provenance`，3 項）**：`position_age_s`、`is_official_source`、`rf_missing`
+
+在無 RF 的 `ais_only` 降級模式下，上述 4 項 RF 訊號特徵嚴格維持 `null`（JSON 中保留 `null`，禁止填入任何合成數值），並將 `rf_missing` 設為 `1.0`；`full` 模式模型拒絕接受 `rf_available=False` 的資料。評估切分支援無洩漏之 `by_vessel`（跨船驗證）與 `by_time`（前向時間外推）。
+
+### 風險閾值與真實模式聲明
+
+`cost_adjusted_threshold(fp_cost, fn_cost)` 以 `fp_cost / (fp_cost + fn_cost)` 計算決策閾值，並安全箝制於 `[0.05, 0.95]`。`RiskConfig`（[apps/api/fusion/risk.py](../apps/api/fusion/risk.py)）預設值如下：
+
+- `fp_cost = 1.0`、`fn_cost = 2.0`（對應預設閾值約 `0.333333`）
+- `high_margin = 0.2`（`high` 等級門檻為 `min(0.95, threshold_used + high_margin)`）
+- `performance_claim_allowed`：僅當 `data_mode == "synthetic"` 時為 `true`；真實模式（`live`）一律為 `false` 並附誠實聲明。
+
+### 五類異常候選偵測（`AnomalyConfig`）
+
+[apps/api/fusion/anomalies.py](../apps/api/fusion/anomalies.py) 提供五類確定性異常候選偵測（僅供人工覆核），`AnomalyConfig` 預設值如下：
+
+| 異常類型 | 預設閾值參數 |
+|---|---|
+| `ais_gap` | `ais_gap_min_s = 1800.0`（30 分鐘） |
+| `abnormal_dwell` | `abnormal_dwell_min_s = 7200.0`、`abnormal_dwell_radius_m = 500.0`、`abnormal_dwell_max_sog_kn = 1.0` |
+| `sudden_speed_drop` | `sudden_speed_drop_min_delta_kn = 8.0`、`sudden_speed_drop_max_window_s = 900.0` |
+| `loitering` | `loitering_min_duration_s = 3600.0`、`loitering_max_radius_m = 1200.0`、`loitering_min_path_to_radius_ratio = 2.0`、`loitering_min_points = 3` |
+| `rendezvous` | `rendezvous_max_distance_m = 500.0`、`rendezvous_max_time_diff_s = 600.0`、`rendezvous_max_sog_kn = 3.0` |
+
+### 短期軌跡預測與中斷外推
+
+[apps/api/fusion/prediction.py](../apps/api/fusion/prediction.py) 提供大圓航向外推與不確定橢圓半徑計算：
+
+- `predict_track_positions`：預設 `horizons_s = (300, 900, 1800)`、`speed_sigma_kn = 1.5`、`drift_sigma_m_per_min = 40.0`。
+- `assess_coasting`：預設 `coasting_threshold_s = 1800.0`、`speed_sigma_kn = 1.5`、`drift_sigma_m_per_min = 40.0`；中斷時間大於門檻時標記 `is_coasting = true` 並產生純民用海事再獲取建議。
+
+### 相關 API 端點（`/api/fusion/*`）
+
+- `GET /api/fusion/feature-dictionary`：查詢 `fusion-features-1` 完整特徵字典與 `ais_only` 資格。
+- `POST /api/fusion/evaluate`：於相同切分上比較 `logistic_baseline` 與 `rule_baseline`。
+- `POST /api/fusion/predict-track`：執行 `predict_track_positions` 與選擇性的 `assess_coasting`。
+- `POST /api/fusion/analyze-risk`：執行可解釋風險評估並選擇性寫入稽核資料表。
+- `GET /api/fusion/inferences`：分頁查詢已持久化的推論稽核紀錄。
+
+## M8 情境重播、分層評估與 A/B 比較
+
+M8 模組（`apps/api/replay/`）以確定性重播引擎串接偵測、融合、事件、人工處置、行動方案與結案六個生命週期階段，並提供分層誠實評估與三維度 A/B 比較。
+
+### 情境重播與分層指標
+
+`run_scenario_replay`（[apps/api/replay/engine.py](../apps/api/replay/engine.py)）於合成切分上依序產生 `detection` → `fusion` → `event` → `disposition` → `action_plan` → `closure` 步驟紀錄與確定性 `report_hash`（預設 `seed = 42`、`sample_count = 120`、`fp_cost = 1.0`、`fn_cost = 2.0`、`use_ml = True`）。
+
+分層評估（[apps/api/replay/metrics.py](../apps/api/replay/metrics.py)）支援 `source`、`freshness` 與 `source_and_freshness` 維度：
+
+- **時效分層閾值**（僅依據 `position_at` 年齡）：`DEFAULT_LIVE_MAX_AGE_S = 900.0`（`<= 900` 秒為 `live`）、`DEFAULT_STALE_MAX_AGE_S = 3600.0`（`<= 3600` 秒為 `stale`，其餘或缺失／負值為 `expired`）。
+- **效能宣稱閘門（`performance_claim_allowed`）**：僅當分層內全部樣本皆為 `data_mode == "synthetic"` 且 `source_layer == "synthetic"` 時為 `true`；真實資料層一律為 `false`，Markdown 報告不輸出 Precision／Recall／F1 宣稱值（標記為 `N/A`）。
+
+### 三維度 A/B 比較
+
+`run_ab_comparison`（[apps/api/replay/ab_compare.py](../apps/api/replay/ab_compare.py)）於完全相同且無船隻洩漏的測試切分上比較以下三個維度（共 6 個變體）：
+
+| 維度（`kind`） | 變體說明 | 預設參數 |
+|---|---|---|
+| `rule_vs_ml` | `rule_baseline` 對照 `ml_logistic` | 皆使用 `cost_adjusted_threshold(1.0, 2.0)` 與預設 `CoaWeights` |
+| `threshold` | 閾值 A 對照閾值 B（皆使用邏輯迴歸模型） | `threshold_a = 0.35`、`threshold_b = 0.65` |
+| `coa_weights` | 行動方案權重 A（覆蓋率優先）對照權重 B（成本／速度優先） | 欄位順序 `(coverage_weight, speed_weight, cost_weight, risk_weight)`：基準 `(0.35, 0.25, 0.20, 0.20)`；A `(0.65, 0.15, 0.05, 0.15)`；B `(0.10, 0.25, 0.45, 0.20)` |
+
+### 相關 API 端點（`/api/replay/*`）
+
+- `POST /api/replay/run`：執行 `run_scenario_replay`，回傳完整步驟、整體與分層指標、限制聲明、Markdown 報告與 `report_hash`。
+- `POST /api/replay/ab-compare`：執行 `run_ab_comparison`，回傳 6 個變體指標、`winner_by_f1` 與摘要。
