@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from api.pipeline.events import EventType
+from api.schemas.common import SourceName
 
 
 class SourceCounts(BaseModel):
@@ -73,7 +74,7 @@ class QualityReport(BaseModel):
     batch_id: str
     content_sha256: str
     synthetic: bool
-    sources: dict[str, SourceCounts]
+    sources: dict[SourceName, SourceCounts]
     total: SourceCounts
     correlation: Annotated[
         AvailableCorrelation | UnavailableCorrelation, Field(discriminator="status")

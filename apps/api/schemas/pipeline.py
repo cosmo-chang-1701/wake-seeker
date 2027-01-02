@@ -56,6 +56,9 @@ class RunRecord(BaseModel):
 
 
 class BatchStage(BaseModel):
+    # 序列化時一律輸出預設值，OpenAPI 應將這些欄位標記為必填
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     stage: StageName
     state: BatchStageState
     # 僅 not_run 沒有任何紀錄值

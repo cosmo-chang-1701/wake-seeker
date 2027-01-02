@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from api.db import Database
 from api.dependencies import get_database
+from api.errors import error_responses
 from api.schemas.common import ItemList
 from api.schemas.detections import CorrelationStatus, Detection
 from api.time_range import TimeRange, get_time_range
@@ -28,7 +29,12 @@ _COLUMNS = (
 )
 
 
-@router.get("/detections")
+@router.get(
+    "/detections",
+    responses=error_responses(
+        "host_not_allowed", "invalid_request", "internal_error", "database_unavailable"
+    ),
+)
 def list_detections(
     time_range: Annotated[TimeRange, Depends(get_time_range)],
     database: Annotated[Database, Depends(get_database, scope="function")],

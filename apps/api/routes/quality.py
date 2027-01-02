@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from api.db import Database
 from api.dependencies import get_database
-from api.errors import ApiError
+from api.errors import ApiError, error_responses
 from api.pipeline.queries import StagePrerequisiteError, require_landed_batch
 from api.pipeline.reconcile import DEFAULT_GROUND_TRUTH_DIR, GroundTruthError, build_report
 from api.schemas.pipeline import BATCH_ID_PATTERN
@@ -21,7 +21,18 @@ def get_ground_truth_dir() -> Path:
     return DEFAULT_GROUND_TRUTH_DIR
 
 
-@router.get("/quality/report")
+@router.get(
+    "/quality/report",
+    responses=error_responses(
+        "host_not_allowed",
+        "batch_not_found",
+        "stage_prerequisite",
+        "invalid_request",
+        "ground_truth_invalid",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def quality_report(
     batch_id: Annotated[str, Query(pattern=BATCH_ID_PATTERN)],
     database: Annotated[Database, Depends(get_database, scope="function")],

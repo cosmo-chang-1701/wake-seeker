@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from api.db import apply_migrations, connect, database_url_from_env
-from api.errors import register_error_handlers
+from api.errors import error_responses, register_error_handlers
 from api.hosts import HostGuardMiddleware, allowed_hosts_from_env
 from api.readiness import HealthStatus, readyz
 from api.routes import (
@@ -22,6 +22,8 @@ from api.routes import (
     stations,
     vessels,
 )
+
+APP_VERSION = "1.0.0"
 
 _API_MODULES = (
     ingest,
@@ -56,14 +58,22 @@ async def healthz() -> HealthStatus:
 
 def create_app() -> FastAPI:
     # 關閉斜線轉址：多打或少打斜線應得到統一格式的 404，而非 307
-    app = FastAPI(title="Harbor Signal Platform API", lifespan=_lifespan, redirect_slashes=False)
+    app = FastAPI(
+        title="Harbor Signal Platform API",
+        version=APP_VERSION,
+        lifespan=_lifespan,
+        redirect_slashes=False,
+    )
     register_error_handlers(app)
     # 在組裝時就讀取設定：middleware 要到第一個請求才建立，設定錯誤必須讓啟動直接失敗
     app.add_middleware(HostGuardMiddleware, allowed_hosts=allowed_hosts_from_env())
     # 供容器 healthcheck 使用；web 服務需待此端點通過後才啟動
-    app.get("/healthz")(healthz)
+    app.get("/healthz", responses=error_responses("host_not_allowed", "internal_error"))(healthz)
     # 回報資料庫是否可查詢；與僅代表行程存活的 /healthz 分開
-    app.get("/readyz")(readyz)
+    app.get(
+        "/readyz",
+        responses=error_responses("host_not_allowed", "internal_error", "database_unavailable"),
+    )(readyz)
     for module in _API_MODULES:
         app.include_router(module.router, prefix="/api")
     return app
