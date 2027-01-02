@@ -2,12 +2,39 @@
 // 請勿手動編輯；後端 schema 變更後請執行 npm --prefix apps/web run generate:api。
 
 export interface ApiSchemas {
+  AisAuditResponse: {
+    items: Array<ApiSchemas["SwitchAuditItem"]>;
+    total: number;
+  };
+  AisCoverageResponse: {
+    cells: Array<ApiSchemas["CoverageCellItem"]>;
+    covered_cells: number;
+    step_deg: number;
+    total_cells: number;
+    uncovered_cells: number;
+  };
   AisGapDetails: {
     duration_s: number;
     evidence: Array<ApiSchemas["GapEvidence"]>;
     evidence_total: number;
     kind: "ais_gap";
     threshold_s: number;
+  };
+  AisRegionsResponse: {
+    items: Array<ApiSchemas["RegionItem"]>;
+    total: number;
+  };
+  AisSourcesStatusResponse: {
+    available_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
+    is_synthetic: boolean;
+    merge_mode: boolean;
+    mode: "synthetic" | "live";
+    region_id: string;
+    region_label: string;
+    rf_available: boolean;
+    sources: Array<ApiSchemas["SourceCatalogItem"]>;
+    unavailable_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
+    unavailable_notice: string | null;
   };
   AvailableCorrelation: {
     evaluated: number;
@@ -59,6 +86,16 @@ export interface ApiSchemas {
     role: "subject" | "evidence";
     status: "matched" | "unmatched";
     time_delta_ms: number | null;
+  };
+  CoverageCellItem: {
+    best_source_type: "official_live" | "volunteer_live" | "historical" | "density" | "synthetic" | null;
+    candidate_sources: Array<string>;
+    cell_id: string;
+    has_coverage: boolean;
+    max_lat: number;
+    max_lon: number;
+    min_lat: number;
+    min_lon: number;
   };
   DarkTargetDetails: {
     candidate_count: number;
@@ -280,10 +317,15 @@ export interface ApiSchemas {
     batch_id: string;
     content_sha256: string;
     correlation: ApiSchemas["AvailableCorrelation"] | ApiSchemas["UnavailableCorrelation"];
+    data_mode: "synthetic" | "live";
+    expired_count: number;
     reconciliation: ApiSchemas["Reconciliation"];
+    rf_available: boolean;
     sources: Record<"ais" | "rf" | "heartbeat", ApiSchemas["SourceCounts"]>;
+    stale_count: number;
     synthetic: boolean;
     total: ApiSchemas["SourceCounts"];
+    unavailable_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
   };
   QualityScore: {
     quarantined: number;
@@ -343,6 +385,15 @@ export interface ApiSchemas {
     source: "ais" | "rf" | "heartbeat";
     station_id: string | null;
   };
+  RegionItem: {
+    description: string;
+    label: string;
+    max_lat: number;
+    max_lon: number;
+    min_lat: number;
+    min_lon: number;
+    region_id: string;
+  };
   RunRecord: {
     batch_id: string;
     duration_ms: number;
@@ -357,6 +408,16 @@ export interface ApiSchemas {
     name: "spatial" | "temporal" | "fingerprint" | "course";
     value: number;
     weight: number;
+  };
+  SourceCatalogItem: {
+    attribution: string;
+    configured: boolean;
+    coverage_type: "official_live" | "volunteer_live" | "historical" | "density" | "synthetic";
+    implemented: boolean;
+    license_name: string;
+    limitations: string;
+    requires_credentials: boolean;
+    source_name: string;
   };
   SourceCounts: {
     balanced: boolean;
@@ -415,6 +476,21 @@ export interface ApiSchemas {
   StationTotals: {
     healthy: number;
     total: number;
+  };
+  SwitchAuditItem: {
+    consecutive_recovery_hits: number;
+    expired_count: number | null;
+    failure_reasons: Array<string>;
+    fresh_ratio: number | null;
+    http_status: number | null;
+    live_count: number | null;
+    new_source: string | null;
+    previous_source: string | null;
+    reason: string;
+    region_key: string;
+    stale_count: number | null;
+    timestamp: string;
+    total_records: number | null;
   };
   TrackFragmentPoint: {
     cog: number;
@@ -477,6 +553,26 @@ export interface ApiSchemas {
 }
 
 export interface ApiOperations {
+  "GET /api/ais-sources/audit": {
+    query: never;
+    body: never;
+    response: ApiSchemas["AisAuditResponse"];
+  };
+  "GET /api/ais-sources/coverage": {
+    query: never;
+    body: never;
+    response: ApiSchemas["AisCoverageResponse"];
+  };
+  "GET /api/ais-sources/regions": {
+    query: never;
+    body: never;
+    response: ApiSchemas["AisRegionsResponse"];
+  };
+  "GET /api/ais-sources/status": {
+    query: never;
+    body: never;
+    response: ApiSchemas["AisSourcesStatusResponse"];
+  };
   "GET /api/batches": {
     query: {
       limit?: number;

@@ -2,12 +2,74 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 
 import type {
+  AisAuditResponse,
+  AisCoverageResponse,
+  AisSourcesStatusResponse,
   BatchItem,
   EvaluationReport,
   ModelItem,
   StationList,
 } from "../api/types";
 import { SystemPage } from "./SystemPage";
+
+const aisStatus: AisSourcesStatusResponse = {
+  mode: "synthetic",
+  is_synthetic: true,
+  region_id: "taiwan_strait",
+  region_label: "台灣海峽",
+  merge_mode: false,
+  rf_available: true,
+  available_event_types: ["dark_target", "ais_gap", "implausible_jump", "station_degraded"],
+  unavailable_event_types: [],
+  unavailable_notice: null,
+  sources: [
+    {
+      source_name: "digitraffic",
+      coverage_type: "official_live",
+      implemented: true,
+      configured: true,
+      requires_credentials: false,
+      license_name: "CC BY 4.0",
+      attribution:
+        "Fintraffic / digitraffic.fi, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — normalized",
+      limitations: "僅涵蓋波羅的海沿岸。",
+    },
+  ],
+};
+
+const aisCoverage: AisCoverageResponse = {
+  step_deg: 10,
+  total_cells: 648,
+  covered_cells: 1,
+  uncovered_cells: 647,
+  cells: [
+    {
+      cell_id: "60N_020E",
+      min_lat: 60,
+      max_lat: 70,
+      min_lon: 20,
+      max_lon: 30,
+      has_coverage: true,
+      best_source_type: "official_live",
+      candidate_sources: ["digitraffic"],
+    },
+    {
+      cell_id: "00N_150W",
+      min_lat: 0,
+      max_lat: 10,
+      min_lon: -150,
+      max_lon: -140,
+      has_coverage: false,
+      best_source_type: null,
+      candidate_sources: [],
+    },
+  ],
+};
+
+const aisAudit: AisAuditResponse = {
+  items: [],
+  total: 0,
+};
 
 const stations: StationList = {
   total: 1,
@@ -98,6 +160,9 @@ interface Handlers {
   models?: () => Response;
   batches?: () => Response;
   evaluation?: (batchId: string) => Response;
+  aisStatus?: () => Response;
+  aisCoverage?: () => Response;
+  aisAudit?: () => Response;
 }
 
 function stubApi(handlers: Handlers = {}) {
@@ -108,6 +173,12 @@ function stubApi(handlers: Handlers = {}) {
         return handlers.stations?.() ?? json(stations);
       case "/api/models":
         return handlers.models?.() ?? json({ items: [idleModel], total: 1 });
+      case "/api/ais-sources/status":
+        return handlers.aisStatus?.() ?? json(aisStatus);
+      case "/api/ais-sources/coverage":
+        return handlers.aisCoverage?.() ?? json(aisCoverage);
+      case "/api/ais-sources/audit":
+        return handlers.aisAudit?.() ?? json(aisAudit);
       case "/api/batches":
         return handlers.batches?.() ?? json({ items: [batch("batch-2")], total: 1 });
       case "/api/evaluation/report": {

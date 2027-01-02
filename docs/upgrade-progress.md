@@ -10,7 +10,7 @@
 | C1 | AIS 資料來源介面、`SyntheticAdapter`、時效與冷凍快照閘門（A-1） | 完成 | 通過 Gate 與 Reviewer 三項微調修訂 |
 | C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 待 Gate 確認；已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
 | C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
-| C4 | 管線整合與介面串接 | Stage 1 後端實作完成（待 Gate 確認） | 已完成 `merge`/`bridge`/`runtime`、跨換日線 opt-out、唯讀 `/api/ais-sources/*`、`docker-compose.live.yml` 與離線總驗收測試；`104 passed, 44 skipped`、`check-pinned-versions.sh` 通過 |
+| C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
 
 ## C0 既有基線驗證結果
 
@@ -119,6 +119,31 @@
   - **公開倉庫安全掃描（本機路徑／機密／敏感詞）**：`0 hits`。
   - **`mypy --strict`**：`wake-seeker-api:latest` 容器映像未內建 `mypy` 執行檔，此項未於容器內執行（已於前階段紀錄型別檢查基線）。
 
+## C4 Stage 2（A-4 Frontend）實作摘要
+
+- **OpenAPI 型別與 API 契約同步**：
+  - 於 Docker（`node:24.24.0-alpine3.25`、`--network none`）重新產生 `apps/web/src/api/schema.generated.ts`。
+  - 於 `apps/web/src/api/types.ts` 新增 `AisMode`、`AisCoverageType`、`AisSourceCatalogItem`、`AisSourcesStatusResponse`、`CoverageCellItem`、`AisCoverageResponse`、`RegionItem`、`AisRegionsResponse`、`SwitchAuditItem`、`AisAuditResponse`，並將 `QualityReport` 同步擴充為包含 `data_mode`、`rf_available`、`unavailable_event_types`、`stale_count`、`expired_count`。
+  - 於 `apps/web/src/api/client.ts` 新增 `fetchAisSourcesStatus`、`fetchAisCoverage`、`fetchAisRegions`、`fetchAisAudit`（僅呼叫後端 `/api/ais-sources/*`，絕無前端外部 AIS 請求）。
+  - 於 `apps/web/src/api/contract.ts` 登錄 4 個新端點，維持 `allOperationsCovered` 與 `StrictEquals` 編譯期對齊。
+- **系統狀態頁面 AIS 來源與覆蓋區塊（`apps/web/src/components/system/AisSourcesSection.tsx`、`apps/web/src/pages/SystemPage.tsx`）**：
+  - 獨立透過 `useApiData` 載入 `/api/ais-sources/{status,coverage,audit}` 並重用既有 `SourceStatus` 元件與 Tailwind 設計代幣。
+  - 明確區分「合成資料（不代表真實船舶）」與「真實模式（無 ground truth 對帳）」徽章；顯示關注海域、合併模式／單一來源、RF 可用狀態；當 `!rf_available` 時列出 `unavailable_event_types`（含中文標籤與代號），並以 `role="status"` 警示橫幅呈現 `unavailable_notice`。
+  - 來源目錄表顯示覆蓋類型、狀態（`已啟用`／`未設定憑證`／`未實作（僅文件）`）、授權與限制說明；`digitraffic` 提供安全外部 `CC BY 4.0` 連結（`target="_blank" rel="noopener noreferrer"`）並註明已正規化；`open_waters` 與 `barentswatch` 以純 React 文字原樣保留歸屬聲明（未使用原始 HTML 注入）。
+  - 全球 10°×10° 覆蓋網格 SVG（`36 × 18`、緯度北至南、經度 −180 至 180）僅對 `has_coverage === true` 的格位依 `best_source_type` 著色，無覆蓋格維持透明框線（`fill="transparent"`）並以圖例明確標示「無覆蓋格（未提供即時資料，不繪製為有資料）」。
+  - 來源切換稽核表以 `formatTime` 顯示 UTC 時間，並處理空清單與 `null` 來源（顯示「無」）。
+- **測試（`AisSourcesSection.test.tsx`、`SystemPage.test.tsx`）**：
+  - 更新 `SystemPage.test.tsx` `stubApi` 回應 `/api/ais-sources/{status,coverage,audit}` 以維持既有 24 項測試全數通過。
+  - 新增 `AisSourcesSection.test.tsx`（5 項），驗證合成／真實徽章、`unavailable_notice`、無 RF 事件類型、Digitraffic CC BY 4.0 外連、Open Waters／BarentsWatch 純文字原文（防 HTML 注入）、覆蓋／無覆蓋網格區分與稽核表空值／UTC 格式。
+- **驗證結果（Docker `node:24.24.0-alpine3.25`、`--network none`）**：
+  - `node apps/web/scripts/generate-api-types.mjs --check`：通過（exit 0）。
+  - 更新 `apps/web/src/pages/PipelinePage.test.tsx` 內 `QualityReport` 測試夾具，補齊 5 個新增必填欄位（`data_mode`、`rf_available`、`unavailable_event_types`、`stale_count`、`expired_count`）。
+  - `tsc --noEmit`（唯讀掛載既有 `apps/web/node_modules`）：**通過（exit 0，零錯誤）**，含 `contract.ts` `ApiContractChecks` 與所有前端檔案。
+  - `vitest run`（唯讀掛載既有 `apps/web/node_modules` + `nginx.conf` + `--tmpfs .vite-temp`）：
+    - 前批 5 檔通過（`136 tests`）：`client.test.ts`（23）、`generate-api-types.test.mjs`（30）、`AisSourcesSection.test.tsx`（5）、`render-nginx-conf.test.mjs`（54）、`SystemPage.test.tsx`（24）。
+    - 補齊 `PipelinePage.test.tsx` 後複驗 3 檔通過（`72 tests`）：`AisSourcesSection.test.tsx`（5）、`SystemPage.test.tsx`（24）、`PipelinePage.test.tsx`（43）。
+  - `oxlint`：未執行（既有 `node_modules/.bin` 未安裝 `oxlint`，且工作樹未安裝 `node_modules`）。
+
 ## 待辦與後續邊界
 
-- C4 Stage 2（前端介面整合）與後續檢查點尚未開始，不在 C4 Stage 1 範圍內。
+- 另行檢查 C4 Stage 2 Gate 與後續檢查點。

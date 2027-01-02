@@ -1,7 +1,15 @@
 import { useState } from "react";
 
-import { fetchBatches, fetchModels, fetchStations } from "../api/client";
+import {
+  fetchAisAudit,
+  fetchAisCoverage,
+  fetchAisSourcesStatus,
+  fetchBatches,
+  fetchModels,
+  fetchStations,
+} from "../api/client";
 import { useApiData } from "../api/useApiData";
+import { AisSourcesSection } from "../components/system/AisSourcesSection";
 import { loadEvaluation } from "../components/system/evaluation";
 import { EvaluationSection } from "../components/system/EvaluationSection";
 import { ModelSection } from "../components/system/ModelSection";
@@ -13,6 +21,9 @@ const BATCH_LIMIT = 200;
 export function SystemPage() {
   const stations = useApiData("stations", fetchStations);
   const models = useApiData("models", fetchModels);
+  const aisStatus = useApiData("ais-sources-status", fetchAisSourcesStatus);
+  const aisCoverage = useApiData("ais-sources-coverage", fetchAisCoverage);
+  const aisAudit = useApiData("ais-sources-audit", fetchAisAudit);
   const batches = useApiData("batches", (signal) => fetchBatches({ limit: BATCH_LIMIT }, signal));
 
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -24,7 +35,7 @@ export function SystemPage() {
     batchId === null ? null : loadEvaluation(batchId, signal),
   );
 
-  const sources = [stations, models, batches, evaluation];
+  const sources = [stations, models, aisStatus, aisCoverage, aisAudit, batches, evaluation];
 
   return (
     <section className="space-y-4">
@@ -47,6 +58,11 @@ export function SystemPage() {
       </div>
       <StationSection stations={stations} />
       <ModelSection models={models} />
+      <AisSourcesSection
+        aisStatus={aisStatus}
+        aisCoverage={aisCoverage}
+        aisAudit={aisAudit}
+      />
       <EvaluationSection
         batches={batches}
         evaluation={evaluation}

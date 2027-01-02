@@ -3,6 +3,10 @@
 // 若後端改欄位、改為可空、增刪選填欄位、改動 readonly、擴充回應列舉或出現 any，
 // typecheck 必須立即失敗直到 types.ts 同步更新。
 import type {
+  fetchAisAudit,
+  fetchAisCoverage,
+  fetchAisRegions,
+  fetchAisSourcesStatus,
   fetchBatches,
   fetchDashboardSummary,
   fetchDetections,
@@ -202,6 +206,18 @@ type ClientOperationContracts = {
   "GET /api/evaluation/report": {
     response: Awaited<ReturnType<typeof fetchEvaluationReport>>;
     query: { batch_id: Parameters<typeof fetchEvaluationReport>[0] };
+  };
+  "GET /api/ais-sources/status": {
+    response: Awaited<ReturnType<typeof fetchAisSourcesStatus>>;
+  };
+  "GET /api/ais-sources/coverage": {
+    response: Awaited<ReturnType<typeof fetchAisCoverage>>;
+  };
+  "GET /api/ais-sources/regions": {
+    response: Awaited<ReturnType<typeof fetchAisRegions>>;
+  };
+  "GET /api/ais-sources/audit": {
+    response: Awaited<ReturnType<typeof fetchAisAudit>>;
   };
 };
 

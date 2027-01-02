@@ -53,6 +53,11 @@ const report: QualityReport = {
   batch_id: NEW_ID,
   content_sha256: "sha",
   synthetic: true,
+  data_mode: "synthetic",
+  rf_available: true,
+  unavailable_event_types: [],
+  stale_count: 0,
+  expired_count: 0,
   sources: { ais: counts, rf: counts, heartbeat: counts },
   total: counts,
   correlation: {

@@ -1,4 +1,8 @@
 import type {
+  AisAuditResponse,
+  AisCoverageResponse,
+  AisRegionsResponse,
+  AisSourcesStatusResponse,
   ApiErrorBody,
   BatchItem,
   BatchQuery,
@@ -250,4 +254,20 @@ export function fetchEvaluationReport(
   signal?: AbortSignal,
 ): Promise<EvaluationReport> {
   return get(withQuery("/api/evaluation/report", { batch_id: batchId }), signal);
+}
+
+export function fetchAisSourcesStatus(signal?: AbortSignal): Promise<AisSourcesStatusResponse> {
+  return get("/api/ais-sources/status", signal);
+}
+
+export function fetchAisCoverage(signal?: AbortSignal): Promise<AisCoverageResponse> {
+  return get("/api/ais-sources/coverage", signal);
+}
+
+export function fetchAisRegions(signal?: AbortSignal): Promise<AisRegionsResponse> {
+  return get("/api/ais-sources/regions", signal);
+}
+
+export function fetchAisAudit(signal?: AbortSignal): Promise<AisAuditResponse> {
+  return get("/api/ais-sources/audit", signal);
 }

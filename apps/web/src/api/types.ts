@@ -478,11 +478,109 @@ export type QualityCorrelation =
     }
   | { status: "not_available"; success_rate: null; reason: string };
 
+export type AisMode = "synthetic" | "live";
+
+export type AisCoverageType =
+  | "official_live"
+  | "volunteer_live"
+  | "historical"
+  | "density"
+  | "synthetic";
+
+/** GET /api/ais-sources/status 的單一來源項目 */
+export interface AisSourceCatalogItem {
+  source_name: string;
+  coverage_type: AisCoverageType;
+  implemented: boolean;
+  configured: boolean;
+  requires_credentials: boolean;
+  license_name: string;
+  attribution: string;
+  limitations: string;
+}
+
+/** GET /api/ais-sources/status */
+export interface AisSourcesStatusResponse {
+  mode: AisMode;
+  is_synthetic: boolean;
+  region_id: string;
+  region_label: string;
+  merge_mode: boolean;
+  rf_available: boolean;
+  available_event_types: EventType[];
+  unavailable_event_types: EventType[];
+  unavailable_notice: string | null;
+  sources: AisSourceCatalogItem[];
+}
+
+export interface CoverageCellItem {
+  cell_id: string;
+  min_lat: number;
+  max_lat: number;
+  min_lon: number;
+  max_lon: number;
+  has_coverage: boolean;
+  best_source_type: AisCoverageType | null;
+  candidate_sources: string[];
+}
+
+/** GET /api/ais-sources/coverage */
+export interface AisCoverageResponse {
+  step_deg: number;
+  total_cells: number;
+  covered_cells: number;
+  uncovered_cells: number;
+  cells: CoverageCellItem[];
+}
+
+export interface RegionItem {
+  region_id: string;
+  label: string;
+  min_lat: number;
+  min_lon: number;
+  max_lat: number;
+  max_lon: number;
+  description: string;
+}
+
+/** GET /api/ais-sources/regions */
+export interface AisRegionsResponse {
+  items: RegionItem[];
+  total: number;
+}
+
+export interface SwitchAuditItem {
+  timestamp: string;
+  region_key: string;
+  previous_source: string | null;
+  new_source: string | null;
+  reason: string;
+  consecutive_recovery_hits: number;
+  total_records: number | null;
+  live_count: number | null;
+  stale_count: number | null;
+  expired_count: number | null;
+  fresh_ratio: number | null;
+  http_status: number | null;
+  failure_reasons: string[];
+}
+
+/** GET /api/ais-sources/audit */
+export interface AisAuditResponse {
+  items: SwitchAuditItem[];
+  total: number;
+}
+
 /** GET /api/quality/report */
 export interface QualityReport {
   batch_id: string;
   content_sha256: string;
   synthetic: boolean;
+  data_mode: AisMode;
+  rf_available: boolean;
+  unavailable_event_types: EventType[];
+  stale_count: number;
+  expired_count: number;
   sources: Record<MessageSource, SourceCounts>;
   total: SourceCounts;
   correlation: QualityCorrelation;
