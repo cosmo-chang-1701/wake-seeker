@@ -1,5 +1,8 @@
 ## 6. REST API 規格
 
+> **歷史基線聲明**：本文件為 v1（M1–M4）凍結規格，保留原條文供歷史追溯；現行 M1–M8 實作請參閱 [升級進度紀錄](../upgrade-progress.md) 與對應現行文件。
+> **演進摘要**：現行 API 契約（`apps/api/openapi.json`）共涵蓋 56 條路徑／57 個 HTTP 操作，另提供 `WS /api/ws/events` 即時推送端點（詳見 [API 參考](../api-reference.md)）。
+
 回應格式統一為 JSON；錯誤格式統一為 `{"error": {"code": "...", "message": "..."}}`。
 
 | Method & Path | 說明 |

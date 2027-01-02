@@ -1,5 +1,8 @@
 ## 2. 技術架構與部署
 
+> **歷史基線聲明**：本文件為 v1（M1–M4）凍結規格，保留原條文供歷史追溯；現行 M1–M8 實作請參閱 [升級進度紀錄](../upgrade-progress.md) 與對應現行文件。
+> **演進摘要**：Docker Compose 現為 5 服務（`db`、`db-setup`、`api`、`demo-data`、`web`）、4 網路（`ingress`、`backend`、`data`、`egress`），`api` 健康檢查端點為 `GET /readyz`（詳見 [系統架構](../architecture.md)）。
+
 ### Monorepo 結構
 - `apps/web`：React + Vite + TypeScript（strict mode）+ Tailwind CSS v4 + visx + Leaflet
 - `apps/api`：Python 3.12 + FastAPI + Pydantic
