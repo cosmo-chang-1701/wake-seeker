@@ -12,7 +12,7 @@
 docker compose run --rm api python -m api.pipeline run --seed 42
 ```
 
-不使用 Docker（以 SQLite 檔案保存）：
+不使用 Docker（以 SQLite 檔案保存；本機可使用 `--frozen`，CI 與 API 映像則使用 `--locked` 強制驗證 `uv.lock`）：
 
 ```bash
 export PYTHONPATH=.:apps DATABASE_URL=sqlite:///data/local.db
@@ -70,7 +70,7 @@ python -m api.pipeline stage serve --batch-id <批次代號>
 - 分母 `evaluated`：本批次內容中通過驗證的 RF 偵測數（含由其他批次持有的重複內容）。
 - 分子 `matched`：其中現行 RF-AIS 關聯為已配對者。`success_rate = matched ÷ evaluated`。
 - 沒有可評估的偵測（`evaluated` 為 0）時，`success_rate` 為 `null`。
-- 無法取得時 `correlation.status` 為 `not_available`，`success_rate` 為 `null`，`reason` 說明原因：`normalize` 至 `serve` 有階段尚未成功或已過期、有 RF 偵測缺少現行關聯，或站台事件尚未完成現行處理。
+- 無法取得時 `correlation.status` 為 `not_available`，`success_rate` 為 `null`，`reason` 說明原因：`normalize` 至 `serve` 有階段尚未成功或已過期、有 RF 偵測缺少現行關聯或關聯到已移出的 AIS 定位，或站台事件尚未完成現行處理。
 
 這是配對到 AIS 的比例，不是配對正確率；沒有發送 AIS 的目標本來就不應配對。系統偵測不到的情形見[尚未偵測的情況](limitations-and-ci.md#尚未偵測的情況)。
 
@@ -143,7 +143,7 @@ PYTHONPATH=.:apps uv run --frozen python -m eval.run --seeds 3 5 8 --json --outp
 
 - 四種事件的彙總 precision 與 recall 皆達門檻。
 - `dark_target` 在每一個種子的 precision 與 recall 皆達門檻。
-- 每個種子的每一筆現行事件都能經 `subject` 關聯與正規化紀錄追溯到原始訊息。
+- 每個種子的每一筆現行事件都能經 `subject` 關聯與正規化紀錄追溯到原始訊息；`ais_gap` 事件還必須能經 `evidence`（RF 佐證）關聯與正規化紀錄追溯到原始訊息。
 
 | 結束代碼 | 意義 |
 |---|---|
