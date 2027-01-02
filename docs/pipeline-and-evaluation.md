@@ -26,7 +26,8 @@ uv run --frozen python -m api.pipeline run --seed 42
 其他用法（`--json` 時標準輸出僅印出 JSON 報告，階段進度改輸出至標準錯誤）：
 
 ```bash
-python -m api.pipeline run --file <批次檔> --raw-dir <原始目錄> --ground-truth-dir <對帳目錄> --json
+python -m api.pipeline run --seed 42 --raw-dir <原始目錄> --ground-truth-dir <對帳目錄> --json
+python -m api.pipeline run --file <批次檔> --ground-truth-dir <對帳目錄> --json
 python -m api.pipeline report --batch-id <批次代號> --ground-truth-dir <對帳目錄> --json
 python -m api.pipeline stage landing --seed 42 --raw-dir <原始目錄>
 python -m api.pipeline stage landing --file <批次檔>
@@ -387,7 +388,7 @@ M8 模組（`apps/api/replay/`）以確定性重播引擎串接偵測、融合�
 |---|---|---|
 | `rule_vs_ml` | `rule_baseline` 對照 `ml_logistic` | 皆使用 `cost_adjusted_threshold(1.0, 2.0)` 與預設 `CoaWeights` |
 | `threshold` | 閾值 A 對照閾值 B（皆使用邏輯迴歸模型） | `threshold_a = 0.35`、`threshold_b = 0.65` |
-| `coa_weights` | 行動方案權重 A（覆蓋率優先）對照權重 B（成本／速度優先） | 基準 `(0.35, 0.25, 0.20, 0.20)`；A `(0.65, 0.15, 0.05, 0.15)`；B `(0.10, 0.25, 0.45, 0.20)` |
+| `coa_weights` | 行動方案權重 A（覆蓋率優先）對照權重 B（成本／速度優先） | 欄位順序 `(coverage_weight, speed_weight, cost_weight, risk_weight)`：基準 `(0.35, 0.25, 0.20, 0.20)`；A `(0.65, 0.15, 0.05, 0.15)`；B `(0.10, 0.25, 0.45, 0.20)` |
 
 ### 相關 API 端點（`/api/replay/*`）
 

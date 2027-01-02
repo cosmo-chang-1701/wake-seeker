@@ -91,9 +91,9 @@
 | 方法與路徑 | 說明 | 參數／請求本文 |
 |---|---|---|
 | `GET /api/fusion/feature-dictionary` | 查詢融合特徵字典、版本與 `full`／`ais_only`／RF 特徵清單 | 無 |
-| `POST /api/fusion/evaluate` | 以合成資料執行邏輯迴歸與規則基線比較評估 | JSON：`split_mode`（`by_vessel`／`by_time`）、`mode`（`full`／`ais_only`）、`seed`（0–1000000，預設 42）、`sample_count`（20–2000，預設 240）、`test_fraction`（0.05–0.95，預設 0.3）、`fp_cost`（0.0–1000.0，預設 1.0）、`fn_cost`（0.0–1000.0，預設 2.0）、`l2_lambda`（0.0–10.0，預設 0.05）、`learning_rate`（0.0–2.0，預設 0.2）、`epochs`（10–2000，預設 250） |
-| `POST /api/fusion/predict-track` | 執行短期航跡預測與 coasting 評估，可選擇落地保存預測點 | JSON：`lat`、`lon`、`sog_kn`（0–100）、`cog_deg`（0–360）、`position_at`、`source`（皆必填）；選填：`station`、`age_s`、`uncertainty_m`（預設 300.0）、`track_id`、`mmsi`、`horizons_s`、`speed_sigma_kn`（預設 1.5）、`drift_sigma_m_per_min`（預設 40.0）、`now`、`coasting_threshold_s`（預設 1800.0）、`persist`（預設 `false`） |
-| `POST /api/fusion/analyze-risk` | 執行單筆融合風險評分與貢獻因子說明，可選擇寫入 `fusion_inference_records` | JSON：`data_mode`（`synthetic`／`live`）、`rf_available`、`source`、`position_at`、`features`（16 項數值／`null` 特徵物件）（皆必填）；選填：`station`、`age_s`、`track_id`、`mmsi`、`fp_cost`（預設 1.0）、`fn_cost`（預設 2.0）、`high_margin`（0.0–0.5，預設 0.2）、`persist`（預設 `false`） |
+| `POST /api/fusion/evaluate` | 以合成資料執行邏輯迴歸與規則基線比較評估 | JSON：`split_mode`（`by_vessel`／`by_time`）、`mode`（`full`／`ais_only`）、`seed`（0–1000000，預設 42）、`sample_count`（20–2000，預設 240）、`test_fraction`（0.05–0.95，驗證器要求嚴格 `0.05 < x < 0.95`，預設 0.3）、`fp_cost`（0.0–1000.0，驗證器要求嚴格 `> 0.0`，預設 1.0）、`fn_cost`（0.0–1000.0，驗證器要求嚴格 `> 0.0`，預設 2.0）、`l2_lambda`（0.0–10.0，預設 0.05）、`learning_rate`（0.0–2.0，驗證器要求嚴格 `> 0.0`，預設 0.2）、`epochs`（10–2000，預設 250）；上述浮點參數皆須為有限數值 |
+| `POST /api/fusion/predict-track` | 執行短期航跡預測與 coasting 評估，可選擇落地保存預測點 | JSON：`lat`、`lon`、`sog_kn`（0–100）、`cog_deg`（0–360）、`position_at`、`source`（皆必填）；選填：`station`、`age_s`、`uncertainty_m`（預設 300.0）、`track_id`、`mmsi`、`horizons_s`、`speed_sigma_kn`（預設 1.5）、`drift_sigma_m_per_min`（預設 40.0）、`now`、`coasting_threshold_s`（0.0–86400.0，驗證器要求嚴格 `> 0.0` 且為有限數值，預設 1800.0）、`persist`（預設 `false`） |
+| `POST /api/fusion/analyze-risk` | 執行單筆融合風險評分與貢獻因子說明，可選擇寫入 `fusion_inference_records` | JSON：`data_mode`（`synthetic`／`live`）、`rf_available`、`source`、`position_at`、`features`（16 項數值／`null` 特徵物件）（皆必填）；選填：`station`、`age_s`、`track_id`、`mmsi`、`fp_cost`（0.0–1000.0，驗證器要求嚴格 `> 0.0` 且為有限數值，預設 1.0）、`fn_cost`（0.0–1000.0，驗證器要求嚴格 `> 0.0` 且為有限數值，預設 2.0）、`high_margin`（0.0–0.5，預設 0.2）、`persist`（預設 `false`） |
 | `GET /api/fusion/inferences` | 查詢已保存之融合風險推論稽核紀錄 | Query：`limit`（1–1000，預設 100）、`offset` |
 
 ### 決策工作流與 RBAC（M7）
