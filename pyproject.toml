@@ -1,6 +1,6 @@
 [project]
 name = "harbor-signal-platform"
-version = "1.0.2"
+version = "1.1.0"
 description = "海事感測資料平台（全合成資料）"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
