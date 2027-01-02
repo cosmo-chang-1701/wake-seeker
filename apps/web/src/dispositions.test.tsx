@@ -71,7 +71,15 @@ function startServer() {
     timeout: (index = 0) =>
       act(async () =>
         held[index].resolve(
-          json({ error: { code: "upstream_timeout", message: "後端處理逾時。" } }, 504),
+          json(
+            {
+              error: {
+                code: "upstream_timeout",
+                message: "後端處理逾時，操作可能仍在執行；重送前請先確認結果。",
+              },
+            },
+            504,
+          ),
         ),
       ),
   };

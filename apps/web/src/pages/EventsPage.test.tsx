@@ -325,9 +325,12 @@ describe("事件清單", () => {
       "upstream_timeout",
       () =>
         Promise.resolve(
-          new Response('{"error":{"code":"upstream_timeout","message":"後端處理逾時。"}}', {
-            status: 504,
-          }),
+          new Response(
+            '{"error":{"code":"upstream_timeout","message":"後端處理逾時，操作可能仍在執行；重送前請先確認結果。"}}',
+            {
+              status: 504,
+            },
+          ),
         ),
     ],
     [
