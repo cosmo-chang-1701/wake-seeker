@@ -13,7 +13,7 @@
 | C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
 | C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
 | C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | Stage 1 實作完成（待 Gate 確認） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK） |
-| C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | Stage 1 實作完成（待 Gate 確認） | 雙重方言 migration（`0014` + `0015` append-only）、4 角色 RBAC 與獨立提交 `permission_denied` 稽核、硬核准規則、CAS 併發防護、10 路徑／11 端點 `/api/workflow/*` 嚴格 OpenAPI（Docker `--network none` `35 passed, 26 skipped`、`generateApiTypes` OK） |
+| C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0014` + `0015` append-only、Round-2 `67 passed` SQLite+Postgres／`38 passed, 29 skipped` 離線）；Stage 2 嚴格 OpenAPI 型別同步（含 C6 5 端點 + C7 11 端點）、RBAC 切換器、三視圖同步連動 `WorkflowWorkbenchSection`、`WorkflowPage`（`#/workflow`）與測試通過 |
 
 ## C0 既有基線驗證結果
 
@@ -213,10 +213,25 @@
   - `apps/api/schemas/workflow.py` & `apps/api/routes/workflow.py`：暴露 10 條路徑／11 個操作（`/api/workflow/rbac/matrix`、`/cases`、`/cases/escalate-sla`、`/cases/{case_id}`、`/cases/{case_id}/transition`、`/cases/{case_id}/plans/recommend`、`/plans/{plan_id}/approve`、`/plans/{plan_id}/reject`、`/tasks/{task_id}/execution`、`/audit`），改自 FastAPI `Request` 讀取 `X-Actor-Role` 以避免 OpenAPI 產生 `in: "header"` 參數，全程零 `additionalProperties: true` 且未使用 `exclusiveMinimum`/`exclusiveMaximum`。
   - 註冊於 `apps/api/main.py`、更新 `apps/api/tests/test_openapi.py` 並於 Docker 內重新匯出 `apps/api/openapi.json`。
 - **驗證結果（Docker `--network none`）**：
-  - `pytest apps/api/tests/test_workflow_coa.py apps/api/tests/test_db_roles.py apps/api/tests/test_openapi.py -v`：`35 passed, 26 skipped in 6.59s`（exit 0；skipped 為需 PostgreSQL 之測試案例）。
+  - `pytest apps/api/tests/test_workflow_coa.py apps/api/tests/test_db_roles.py apps/api/tests/test_openapi.py -v`（Round-2）：SQLite + PostgreSQL **`67 passed`**／離線 **`38 passed, 29 skipped`**（exit 0；skipped 為需 PostgreSQL 之測試案例）。
   - `node:24.24.0-alpine3.25` `generateApiTypes(openapi.json)`：`generateApiTypes OK, chars=44993, lines=1573`（exit 0）。
   - 安全與民用詞彙掃描（本機路徑／機密／敏感詞）：`security_and_civilian_scan_hits=0`。
 
+## C7 Stage 2（M7 Frontend）實作摘要
+
+- **OpenAPI 型別與 API 契約同步（`apps/web/src/api/{schema.generated,types,client,contract}.ts`）**：
+  - 於 Docker `node:24.24.0-alpine3.25`（`--network none`）重新產生 `schema.generated.ts`。
+  - 補齊 M6 `/api/fusion/*` 全部 5 個端點與 M7 `/api/workflow/*` 全部 11 個端點的嚴格 TypeScript 型別（零 `any`、零 `@ts-*`）、客戶端函式與 `contract.ts` `ClientOperationContracts`（通過 `allOperationsCovered` 與 `StrictEquals`）。
+  - 所有 `/api/workflow/*` 客戶端函式支援選填 `actorRole?: RbacRole` 參數，指定時自動帶上 `X-Actor-Role` HTTP 標頭。
+- **三視圖同步決策工作台（`WorkflowWorkbenchSection.tsx`、`WorkflowPage.tsx`、`#/workflow`）**：
+  - 於 `App.tsx`／`App.test.tsx` 掛載第 7 個導覽項 `#/workflow`（`工作流與方案`），既有 M1–M5 頁面完全未更動。
+  - 提供開發／測試用 RBAC 角色切換器（`viewer`／`operator`／`approver`／`admin`），切換後即時重抓矩陣／案件／明細；前端不隱藏受限按鈕，由後端強制攔截並於 `role="alert"` 顯示 `403 permission_denied`。
+  - 同步連動三視圖：（1）**六欄看板**（`new`／`triaged`／`assigned`／`monitoring`／`resolved`／`dismissed`，高亮 `sla_overdue` 與 `escalated` 高嚴重度案件）；（2）**輕量 SVG 空間位置分布圖**（僅繪製有效 `lat`/`lon`，點擊標記同步選取案件，並顯示無座標案件數）；（3）**案件明細／COA 行動方案／任務執行回填／不可變稽核時間軸**（`dismissed` 強制選擇 `dismissal_reason_code`、4 項可調整權重與 5 個民用方案之因子明細、`核准`/`否決` 按鈕與 `formatTime` UTC 稽核時間軸）。
+- **測試與驗證結果（Docker `node:24.24.0-alpine3.25`、`--network none`）**：
+  - `node scripts/generate-api-types.mjs --check`：**OK（exit 0）**。
+  - `./node_modules/.bin/tsc --noEmit`：**OK（exit 0）**。
+  - `./node_modules/.bin/vitest run src/components/workflow/WorkflowWorkbenchSection.test.tsx src/App.test.tsx src/api/client.test.ts`：**`3 passed (59 tests)`**（`client.test.ts` 23、`App.test.tsx` 28、`WorkflowWorkbenchSection.test.tsx` 8）。
+
 ## 待辦與後續邊界
 
-- 另行檢查 C6／C7 Stage 1 Gate 與對應 Stage 2 前端串接工作。
+- 另行檢查 C6 Stage 2（融合評估／預測前端）與 C7 Gate 驗收。

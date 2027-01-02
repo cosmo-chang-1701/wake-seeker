@@ -70,6 +70,7 @@ vi.mock("./pages/OverviewPage", () => ({ OverviewPage: () => <p>假總覽頁</p>
 vi.mock("./pages/TracksPage", () => ({ TracksPage: () => <p>假航跡本體頁</p> }));
 vi.mock("./pages/PipelinePage", () => ({ PipelinePage: () => <p>假管線頁</p> }));
 vi.mock("./pages/SystemPage", () => ({ SystemPage: () => <p>假系統頁</p> }));
+vi.mock("./pages/WorkflowPage", () => ({ WorkflowPage: () => <p>假工作流頁</p> }));
 
 const currentLinks = () =>
   screen
@@ -89,7 +90,7 @@ describe("工作台外框", () => {
     expect(currentLinks()).toEqual(["態勢總覽"]);
   });
 
-  it("六個頁面依序列於導覽，皆標示合成資料且只標記目前頁面", async () => {
+  it("七個頁面依序列於導覽，皆標示合成資料且只標記目前頁面", async () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Harbor Signal Platform" })).toBeDefined();
     const pages = [
@@ -98,6 +99,7 @@ describe("工作台外框", () => {
       ["事件清單", "#/events", /假事件頁/],
       ["資料管線", "#/pipeline", /假管線頁/],
       ["系統狀態", "#/system", /假系統頁/],
+      ["工作流與方案", "#/workflow", /假工作流頁/],
       ["態勢總覽", "#/overview", /假總覽頁/],
     ] as const;
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
@@ -107,6 +109,7 @@ describe("工作台外框", () => {
       "事件清單",
       "資料管線",
       "系統狀態",
+      "工作流與方案",
     ]);
 
     for (const [label, hash, content] of pages) {

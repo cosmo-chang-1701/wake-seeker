@@ -1,14 +1,20 @@
 import type {
+  ActionPlan,
   AisAuditResponse,
   AisCoverageResponse,
   AisRegionsResponse,
   AisSourcesStatusResponse,
+  AnalyzeRiskRequest,
   ApiErrorBody,
+  ApprovePlanRequest,
+  ApprovePlanResponse,
   AssetItem,
   AssociationDecisionRequest,
   BatchItem,
   BatchQuery,
+  ComparisonReportResponse,
   CorrelationEvidence,
+  CreateWorkflowCaseRequest,
   DashboardSummary,
   Detection,
   DetectionQuery,
@@ -16,11 +22,17 @@ import type {
   DispositionRequest,
   DispositionResult,
   EmitterItem,
+  EscalateSlaRequest,
+  EscalateSlaResponse,
+  EvaluateRequest,
   EvaluationReport,
   EventDetail,
   EventQuery,
   EventSummary,
+  FeatureDictionaryResponse,
   GapEvidence,
+  InferenceRecord,
+  InferencesQuery,
   ItemList,
   LineageEvent,
   LineageRevertRequest,
@@ -32,10 +44,18 @@ import type {
   OntologyTracksQuery,
   PipelineRunQuery,
   PipelineRunResponse,
+  PredictTrackRequest,
+  PredictTrackResponse,
   ProcessingStage,
   QualityReport,
   QuarantineItem,
   QuarantineQuery,
+  RbacMatrixResponse,
+  RbacRole,
+  RecommendPlansRequest,
+  RecommendPlansResponse,
+  RejectPlanRequest,
+  RiskAssessmentResponse,
   RunRecord,
   StationList,
   TrackAssociation,
@@ -49,9 +69,17 @@ import type {
   TrackStatusRequest,
   TrackSummary,
   TrackTimelineResponse,
+  TransitionCaseRequest,
+  UpdateTaskExecutionRequest,
   Vessel,
   VesselTrack,
   VersionedItemList,
+  WorkflowAuditEntry,
+  WorkflowAuditQuery,
+  WorkflowCase,
+  WorkflowCaseDetailResponse,
+  WorkflowCasesQuery,
+  WorkflowTask,
 } from "./types";
 
 export class ApiError extends Error {
@@ -142,17 +170,26 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return body as T;
 }
 
-function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return request<T>(path, { signal, headers: { Accept: "application/json" } });
+function get<T>(path: string, signal?: AbortSignal, extraHeaders?: Record<string, string>): Promise<T> {
+  return request<T>(path, { signal, headers: { Accept: "application/json", ...extraHeaders } });
 }
 
-function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+function post<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
   return request<T>(path, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify(body),
     signal,
   });
+}
+
+function roleHeaders(actorRole?: RbacRole): Record<string, string> | undefined {
+  return actorRole !== undefined ? { "X-Actor-Role": actorRole } : undefined;
 }
 
 export function fetchVessels(signal?: AbortSignal): Promise<ItemList<Vessel>> {
@@ -380,4 +417,163 @@ export function fetchOntologyAssets(
   signal?: AbortSignal,
 ): Promise<ItemList<AssetItem>> {
   return get(withQuery("/api/ontology/assets", { ...query }), signal);
+}
+
+// ── M6 融合特徵、基線評估、預測與風險評估 ──────────────────────────
+
+export function fetchFusionFeatureDictionary(
+  signal?: AbortSignal,
+): Promise<FeatureDictionaryResponse> {
+  return get("/api/fusion/feature-dictionary", signal);
+}
+
+export function evaluateFusionBaselines(
+  payload: EvaluateRequest,
+  signal?: AbortSignal,
+): Promise<ComparisonReportResponse> {
+  return post("/api/fusion/evaluate", payload, signal);
+}
+
+export function predictFusionTrack(
+  payload: PredictTrackRequest,
+  signal?: AbortSignal,
+): Promise<PredictTrackResponse> {
+  return post("/api/fusion/predict-track", payload, signal);
+}
+
+export function analyzeFusionRisk(
+  payload: AnalyzeRiskRequest,
+  signal?: AbortSignal,
+): Promise<RiskAssessmentResponse> {
+  return post("/api/fusion/analyze-risk", payload, signal);
+}
+
+export function fetchFusionInferences(
+  query: InferencesQuery = {},
+  signal?: AbortSignal,
+): Promise<ItemList<InferenceRecord>> {
+  return get(withQuery("/api/fusion/inferences", { ...query }), signal);
+}
+
+// ── M7 輕量 RBAC、決策工作流與民用行動方案（COA） ──────────────────
+
+export function fetchWorkflowRbacMatrix(
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<RbacMatrixResponse> {
+  return get("/api/workflow/rbac/matrix", signal, roleHeaders(actorRole));
+}
+
+export function createWorkflowCase(
+  payload: CreateWorkflowCaseRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<WorkflowCase> {
+  return post("/api/workflow/cases", payload, signal, roleHeaders(actorRole));
+}
+
+export function fetchWorkflowCases(
+  query: WorkflowCasesQuery = {},
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<ItemList<WorkflowCase>> {
+  return get(withQuery("/api/workflow/cases", { ...query }), signal, roleHeaders(actorRole));
+}
+
+export function escalateWorkflowSla(
+  payload: EscalateSlaRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<EscalateSlaResponse> {
+  return post("/api/workflow/cases/escalate-sla", payload, signal, roleHeaders(actorRole));
+}
+
+export function fetchWorkflowCaseDetail(
+  caseId: string,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<WorkflowCaseDetailResponse> {
+  return get(
+    `/api/workflow/cases/${encodeURIComponent(caseId)}`,
+    signal,
+    roleHeaders(actorRole),
+  );
+}
+
+export function transitionWorkflowCase(
+  caseId: string,
+  payload: TransitionCaseRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<WorkflowCase> {
+  return post(
+    `/api/workflow/cases/${encodeURIComponent(caseId)}/transition`,
+    payload,
+    signal,
+    roleHeaders(actorRole),
+  );
+}
+
+export function recommendWorkflowPlans(
+  caseId: string,
+  payload: RecommendPlansRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<RecommendPlansResponse> {
+  return post(
+    `/api/workflow/cases/${encodeURIComponent(caseId)}/plans/recommend`,
+    payload,
+    signal,
+    roleHeaders(actorRole),
+  );
+}
+
+export function approveWorkflowPlan(
+  planId: string,
+  payload: ApprovePlanRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<ApprovePlanResponse> {
+  return post(
+    `/api/workflow/plans/${encodeURIComponent(planId)}/approve`,
+    payload,
+    signal,
+    roleHeaders(actorRole),
+  );
+}
+
+export function rejectWorkflowPlan(
+  planId: string,
+  payload: RejectPlanRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<ActionPlan> {
+  return post(
+    `/api/workflow/plans/${encodeURIComponent(planId)}/reject`,
+    payload,
+    signal,
+    roleHeaders(actorRole),
+  );
+}
+
+export function updateWorkflowTaskExecution(
+  taskId: string,
+  payload: UpdateTaskExecutionRequest,
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<WorkflowTask> {
+  return post(
+    `/api/workflow/tasks/${encodeURIComponent(taskId)}/execution`,
+    payload,
+    signal,
+    roleHeaders(actorRole),
+  );
+}
+
+export function fetchWorkflowAudit(
+  query: WorkflowAuditQuery = {},
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<ItemList<WorkflowAuditEntry>> {
+  return get(withQuery("/api/workflow/audit", { ...query }), signal, roleHeaders(actorRole));
 }

@@ -14,9 +14,10 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { PipelinePage } from "./pages/PipelinePage";
 import { SystemPage } from "./pages/SystemPage";
 import { TracksPage } from "./pages/TracksPage";
+import { WorkflowPage } from "./pages/WorkflowPage";
 import { RoleProvider, useRole } from "./role";
 
-type Page = "overview" | "map" | "tracks" | "events" | "pipeline" | "system";
+type Page = "overview" | "map" | "tracks" | "events" | "pipeline" | "system" | "workflow";
 
 /** 依導覽顯示順序排列 */
 const NAV_ITEMS: { page: Page; label: string }[] = [
@@ -26,6 +27,7 @@ const NAV_ITEMS: { page: Page; label: string }[] = [
   { page: "events", label: "事件清單" },
   { page: "pipeline", label: "資料管線" },
   { page: "system", label: "系統狀態" },
+  { page: "workflow", label: "工作流與方案" },
 ];
 
 const TITLE_SUFFIX = "Harbor Signal Platform（合成資料）";
@@ -65,6 +67,8 @@ function CurrentPage({ page, eventId, status }: Route) {
       return <PipelinePage />;
     case "system":
       return <SystemPage />;
+    case "workflow":
+      return <WorkflowPage />;
   }
 }
 

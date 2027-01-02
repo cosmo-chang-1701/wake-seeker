@@ -2,6 +2,29 @@
 // 請勿手動編輯；後端 schema 變更後請執行 npm --prefix apps/web run generate:api。
 
 export interface ApiSchemas {
+  ActionPlanResponse: {
+    action_type: "increase_sampling" | "dispatch_uav" | "notify_patrol_vessel" | "contact_port" | "continue_monitoring";
+    approval_level: "low" | "medium" | "high";
+    case_id: string;
+    coverage_gain: number;
+    decided_at: string | null;
+    decided_by: string | null;
+    decided_role: string | null;
+    decision_reason: string | null;
+    factors: Array<ApiSchemas["PlanFactorResponse"]>;
+    is_synthetic: boolean;
+    label: string;
+    plan_id: string;
+    proposed_at: string;
+    proposed_by: string;
+    risk_score: number;
+    status: "proposed" | "approved" | "rejected";
+    synthetic_cost: number;
+    task_id: string | null;
+    time_to_effect_min: number;
+    total_score: number;
+    weights: ApiSchemas["CoaWeightsResponse"];
+  };
   AisAuditResponse: {
     items: Array<ApiSchemas["SwitchAuditItem"]>;
     total: number;
@@ -35,6 +58,30 @@ export interface ApiSchemas {
     sources: Array<ApiSchemas["SourceCatalogItem"]>;
     unavailable_event_types: Array<"dark_target" | "ais_gap" | "implausible_jump" | "station_degraded">;
     unavailable_notice: string | null;
+  };
+  AnalyzeRiskRequest: {
+    age_s?: number | null;
+    data_mode: "synthetic" | "live";
+    features: ApiSchemas["FusionFeatureValues"];
+    fn_cost?: number;
+    fp_cost?: number;
+    high_margin?: number;
+    mmsi?: string | null;
+    persist?: boolean;
+    position_at: string;
+    rf_available: boolean;
+    source: string;
+    station?: string | null;
+    track_id?: string | null;
+  };
+  ApprovePlanRequest: {
+    actor: string;
+    assignee?: string | null;
+    reason: string;
+  };
+  ApprovePlanResponse: {
+    plan: ApiSchemas["ActionPlanResponse"];
+    task: ApiSchemas["WorkflowTaskResponse"];
   };
   AssetResponse: {
     asset_id: string;
@@ -105,10 +152,63 @@ export interface ApiSchemas {
     stage: "landing" | "normalize" | "dedupe_validate" | "enrich_correlate" | "serve";
     state: "success" | "failed" | "stale" | "not_run";
   };
+  CoaWeightsInput: {
+    cost_weight?: number;
+    coverage_weight?: number;
+    risk_weight?: number;
+    speed_weight?: number;
+  };
+  CoaWeightsResponse: {
+    cost_weight: number;
+    coverage_weight: number;
+    risk_weight: number;
+    speed_weight: number;
+  };
+  CoastingAssessmentResponse: {
+    coasting_threshold_s: number;
+    gap_s: number;
+    is_coasting: boolean;
+    projected_lat: number;
+    projected_lon: number;
+    reacquisition_recommendations: Array<string>;
+    uncertainty_radius_m: number;
+  };
+  ComparisonReportResponse: {
+    dataset_is_synthetic: boolean;
+    fn_cost: number;
+    fp_cost: number;
+    limitations: Array<string>;
+    logistic: ApiSchemas["ModelEvaluationResponse"];
+    mode: "full" | "ais_only";
+    rule_baseline: ApiSchemas["ModelEvaluationResponse"];
+    seed: number;
+    split_mode: "by_vessel" | "by_time";
+    test_size: number;
+    threshold: number;
+    train_size: number;
+  };
   ConfidenceCounts: {
     high: number;
     low: number;
     medium: number;
+  };
+  ConfusionMatrixResponse: {
+    accuracy: number;
+    f1: number;
+    fn: number;
+    fp: number;
+    precision: number;
+    recall: number;
+    tn: number;
+    total: number;
+    tp: number;
+  };
+  ContributingFactorResponse: {
+    contribution: number;
+    factor: string;
+    note: string;
+    value: number | null;
+    weight: number;
   };
   CorrelationEvidence: {
     anchor: ApiSchemas["RecordTrace"];
@@ -139,6 +239,21 @@ export interface ApiSchemas {
     max_lon: number;
     min_lat: number;
     min_lon: number;
+  };
+  CreateWorkflowCaseRequest: {
+    actor: string;
+    age_s?: number | null;
+    assignee?: string | null;
+    event_id?: string | null;
+    lat?: number | null;
+    lon?: number | null;
+    position_at?: string | null;
+    severity: "low" | "medium" | "high";
+    sla_due_at?: string | null;
+    source: string;
+    station?: string | null;
+    title: string;
+    track_id?: string | null;
   };
   DarkTargetDetails: {
     candidate_count: number;
@@ -237,6 +352,27 @@ export interface ApiSchemas {
     code: string;
     message: string;
   };
+  EscalateSlaRequest: {
+    actor: string;
+    now?: string | null;
+    reason?: string;
+  };
+  EscalateSlaResponse: {
+    cases: Array<ApiSchemas["WorkflowCaseResponse"]>;
+    escalated_count: number;
+  };
+  EvaluateRequest: {
+    epochs?: number;
+    fn_cost?: number;
+    fp_cost?: number;
+    l2_lambda?: number;
+    learning_rate?: number;
+    mode?: "full" | "ais_only";
+    sample_count?: number;
+    seed?: number;
+    split_mode?: "by_vessel" | "by_time";
+    test_fraction?: number;
+  };
   EvaluationReport: {
     batch_id: string;
     dark_targets_found: number | null;
@@ -307,6 +443,49 @@ export interface ApiSchemas {
     station_id: string | null;
     status: "pending" | "confirmed" | "false_positive" | "monitoring";
   };
+  FailureCaseResponse: {
+    actual_label: number;
+    error_type: "false_positive" | "false_negative";
+    mmsi: string;
+    predicted_label: number;
+    probability: number;
+    sample_id: string;
+    scenario_tag: string;
+  };
+  FeatureDefinitionResponse: {
+    ais_only_eligible: boolean;
+    description: string;
+    group: "ais_behavior" | "rf_signal" | "station_health" | "spatiotemporal" | "freshness_provenance";
+    leakage_risk: string;
+    missing_strategy: string;
+    name: string;
+    unit: string;
+  };
+  FeatureDictionaryResponse: {
+    ais_only_feature_names: Array<string>;
+    feature_version: string;
+    features: Array<ApiSchemas["FeatureDefinitionResponse"]>;
+    full_feature_names: Array<string>;
+    rf_feature_names: Array<string>;
+  };
+  FusionFeatureValues: {
+    ais_gap_minutes?: number | null;
+    course_change_deg?: number | null;
+    distance_to_shore_km?: number | null;
+    dwell_minutes?: number | null;
+    hour_cos?: number | null;
+    hour_sin?: number | null;
+    is_official_source?: number | null;
+    position_age_s?: number | null;
+    rf_detection_count?: number | null;
+    rf_fingerprint_similarity?: number | null;
+    rf_missing?: number | null;
+    rf_signal_dbm?: number | null;
+    rf_uncertainty_m?: number | null;
+    sog_kn?: number | null;
+    speed_delta_kn?: number | null;
+    station_health_score?: number | null;
+  };
   GapEvidence: {
     basis: "fingerprint" | "nearby";
     detection_id: string;
@@ -322,6 +501,28 @@ export interface ApiSchemas {
     kind: "implausible_jump";
     same_time_tolerance_m: number | null;
     speed_limit_kn: number;
+  };
+  InferenceRecordResponse: {
+    age_s: number | null;
+    confidence: number;
+    contributing_factors: Array<ApiSchemas["ContributingFactorResponse"]>;
+    data_mode: "synthetic" | "live";
+    disclaimer: string;
+    feature_version: string;
+    inference_id: string;
+    inferred_at: string;
+    input_hash: string;
+    mode: "full" | "ais_only";
+    model_name: string;
+    model_version: string;
+    performance_claim_allowed: boolean;
+    position_at: string;
+    rf_available: boolean;
+    risk_level: "low" | "medium" | "high";
+    risk_score: number;
+    source: string;
+    station: string | null;
+    threshold_used: number;
   };
   IngestResult: {
     batch_id: string;
@@ -354,6 +555,10 @@ export interface ApiSchemas {
     items: Array<ApiSchemas["EventSummary"]>;
     total: number;
   };
+  ItemList_InferenceRecordResponse_: {
+    items: Array<ApiSchemas["InferenceRecordResponse"]>;
+    total: number;
+  };
   ItemList_ModelItem_: {
     items: Array<ApiSchemas["ModelItem"]>;
     total: number;
@@ -372,6 +577,14 @@ export interface ApiSchemas {
   };
   ItemList_Vessel_: {
     items: Array<ApiSchemas["Vessel"]>;
+    total: number;
+  };
+  ItemList_WorkflowAuditEntryResponse_: {
+    items: Array<ApiSchemas["WorkflowAuditEntryResponse"]>;
+    total: number;
+  };
+  ItemList_WorkflowCaseResponse_: {
+    items: Array<ApiSchemas["WorkflowCaseResponse"]>;
     total: number;
   };
   LabelCounts: {
@@ -430,6 +643,25 @@ export interface ApiSchemas {
     started_at: string;
     status: string;
   };
+  ModelContractResponse: {
+    bias: number;
+    data_mode: "synthetic" | "live";
+    feature_names: Array<string>;
+    feature_version: string;
+    means: Array<number>;
+    mode: "full" | "ais_only";
+    model_name: string;
+    model_version: string;
+    stds: Array<number>;
+    threshold: number;
+    weights: Array<number>;
+  };
+  ModelEvaluationResponse: {
+    confusion: ApiSchemas["ConfusionMatrixResponse"];
+    contract: ApiSchemas["ModelContractResponse"];
+    failure_cases: Array<ApiSchemas["FailureCaseResponse"]>;
+    sample_count: number;
+  };
   ModelItem: {
     avg_duration_ms: number | null;
     detection_count: number;
@@ -469,6 +701,52 @@ export interface ApiSchemas {
     stages: Array<ApiSchemas["StageSummary"]>;
     stale_stages: Array<"normalize" | "dedupe_validate" | "enrich_correlate" | "serve">;
   };
+  PlanFactorResponse: {
+    contribution: number;
+    name: string;
+    normalized_value: number;
+    note: string;
+    raw_value: number;
+    weight: number;
+  };
+  PredictTrackRequest: {
+    age_s?: number | null;
+    coasting_threshold_s?: number;
+    cog_deg: number;
+    drift_sigma_m_per_min?: number;
+    horizons_s?: Array<number>;
+    lat: number;
+    lon: number;
+    mmsi?: string | null;
+    now?: string | null;
+    persist?: boolean;
+    position_at: string;
+    sog_kn: number;
+    source: string;
+    speed_sigma_kn?: number;
+    station?: string | null;
+    track_id?: string | null;
+    uncertainty_m?: number;
+  };
+  PredictTrackResponse: {
+    age_s: number | null;
+    coasting: ApiSchemas["CoastingAssessmentResponse"] | null;
+    mmsi: string | null;
+    persisted_prediction_ids: Array<string>;
+    position_at: string;
+    predictions: Array<ApiSchemas["PredictionPointResponse"]>;
+    source: string;
+    station: string | null;
+    track_id: string | null;
+  };
+  PredictionPointResponse: {
+    bearing_deg: number;
+    horizon_s: number;
+    predicted_lat: number;
+    predicted_lon: number;
+    semi_major_m: number;
+    semi_minor_m: number;
+  };
   QualityReport: {
     batch_id: string;
     content_sha256: string;
@@ -500,6 +778,18 @@ export interface ApiSchemas {
   QuarantineReason: {
     field: string;
     reason: string;
+  };
+  RbacMatrixResponse: {
+    all_permissions: Array<"workflow:read" | "workflow:triage" | "workflow:assign" | "workflow:monitor" | "workflow:resolve" | "workflow:dismiss" | "workflow:escalate" | "coa:propose" | "coa:approve_low" | "coa:approve_medium" | "coa:approve_high" | "task:execute" | "audit:read">;
+    roles: Array<ApiSchemas["RolePermissionsResponse"]>;
+  };
+  RecommendPlansRequest: {
+    actor: string;
+    weights?: ApiSchemas["CoaWeightsInput"];
+  };
+  RecommendPlansResponse: {
+    case_id: string;
+    plans: Array<ApiSchemas["ActionPlanResponse"]>;
   };
   Reconciliation: {
     events: Array<ApiSchemas["ReconciliationEvent"]>;
@@ -549,6 +839,37 @@ export interface ApiSchemas {
     min_lat: number;
     min_lon: number;
     region_id: string;
+  };
+  RejectPlanRequest: {
+    actor: string;
+    reason: string;
+  };
+  RiskAssessmentResponse: {
+    age_s: number | null;
+    confidence: number;
+    contributing_factors: Array<ApiSchemas["ContributingFactorResponse"]>;
+    data_mode: "synthetic" | "live";
+    disclaimer: string;
+    feature_record_id: string | null;
+    feature_version: string;
+    inference_id: string | null;
+    input_hash: string;
+    mode: "full" | "ais_only";
+    model_name: string;
+    model_version: string;
+    performance_claim_allowed: boolean;
+    position_at: string;
+    rf_available: boolean;
+    rf_missing: number;
+    risk_level: "low" | "medium" | "high";
+    risk_score: number;
+    source: string;
+    station: string | null;
+    threshold_used: number;
+  };
+  RolePermissionsResponse: {
+    permissions: Array<"workflow:read" | "workflow:triage" | "workflow:assign" | "workflow:monitor" | "workflow:resolve" | "workflow:dismiss" | "workflow:escalate" | "coa:propose" | "coa:approve_low" | "coa:approve_medium" | "coa:approve_high" | "task:execute" | "audit:read">;
+    role: "viewer" | "operator" | "approver" | "admin";
   };
   RunRecord: {
     batch_id: string;
@@ -647,6 +968,16 @@ export interface ApiSchemas {
     stale_count: number | null;
     timestamp: string;
     total_records: number | null;
+  };
+  TaskApprovalRecordResponse: {
+    action_type?: string | null;
+    approval_level?: string | null;
+    case_id?: string | null;
+    decided_at?: string | null;
+    decided_by?: string | null;
+    decided_role?: string | null;
+    decision_reason?: string | null;
+    plan_id?: string | null;
   };
   TimelineEntryDetailsResponse: {
     confidence?: number | null;
@@ -772,6 +1103,14 @@ export interface ApiSchemas {
     total: number;
     track_id: string;
   };
+  TransitionCaseRequest: {
+    actor: string;
+    assignee?: string | null;
+    dismissal_reason_code?: "false_alarm" | "known_traffic" | "sensor_artifact" | "duplicate_event" | "other" | null;
+    expected_status?: "new" | "triaged" | "assigned" | "monitoring" | "resolved" | "dismissed" | null;
+    reason: string;
+    target_status: "triaged" | "assigned" | "monitoring" | "resolved" | "dismissed";
+  };
   TrendBucket: {
     bucket_start: string;
     counts: ApiSchemas["EventCounts"];
@@ -785,6 +1124,12 @@ export interface ApiSchemas {
     bearing_deg: number;
     semi_major_m: number;
     semi_minor_m: number;
+  };
+  UpdateTaskExecutionRequest: {
+    actor: string;
+    assignee?: string | null;
+    result_summary: string;
+    status: "draft" | "approved" | "in_progress" | "completed" | "cancelled";
   };
   VersionedItemList_CorrelationEvidence_: {
     data_version: number;
@@ -811,6 +1156,77 @@ export interface ApiSchemas {
     mmsi: string;
     points: Array<ApiSchemas["TrackPoint"]>;
     total: number;
+  };
+  WorkflowAuditDetailsResponse: {
+    action_type?: string | null;
+    approval_level?: string | null;
+    assignee?: string | null;
+    dismissal_reason_code?: string | null;
+    execution_status?: string | null;
+    operation?: string | null;
+    raw_role?: string | null;
+    required_permission?: string | null;
+    result_summary?: string | null;
+    severity?: string | null;
+    sla_due_at?: string | null;
+    total_score?: number | null;
+  };
+  WorkflowAuditEntryResponse: {
+    action: "case_created" | "status_transition" | "sla_escalated" | "plan_proposed" | "plan_approved" | "plan_rejected" | "task_execution_updated" | "permission_denied";
+    actor: string;
+    actor_role: string;
+    audit_id: string;
+    case_id: string | null;
+    created_at: string;
+    details: ApiSchemas["WorkflowAuditDetailsResponse"];
+    new_status: string | null;
+    plan_id: string | null;
+    previous_status: string | null;
+    reason: string;
+    task_id: string | null;
+  };
+  WorkflowCaseDetailResponse: {
+    audit: Array<ApiSchemas["WorkflowAuditEntryResponse"]>;
+    case: ApiSchemas["WorkflowCaseResponse"];
+    plans: Array<ApiSchemas["ActionPlanResponse"]>;
+    tasks: Array<ApiSchemas["WorkflowTaskResponse"]>;
+  };
+  WorkflowCaseResponse: {
+    age_s: number | null;
+    assignee: string | null;
+    case_id: string;
+    created_at: string;
+    created_by: string;
+    dismissal_reason_code: "false_alarm" | "known_traffic" | "sensor_artifact" | "duplicate_event" | "other" | null;
+    escalated: boolean;
+    escalated_at: string | null;
+    event_id: string | null;
+    lat: number | null;
+    lon: number | null;
+    position_at: string | null;
+    severity: "low" | "medium" | "high";
+    sla_due_at: string;
+    sla_due_at_ms: number;
+    sla_overdue: boolean;
+    source: string;
+    station: string | null;
+    status: "new" | "triaged" | "assigned" | "monitoring" | "resolved" | "dismissed";
+    title: string;
+    track_id: string | null;
+    updated_at: string;
+  };
+  WorkflowTaskResponse: {
+    approval_record: ApiSchemas["TaskApprovalRecordResponse"] | null;
+    asset_id: string | null;
+    assignee: string | null;
+    created_at: string;
+    created_by: string;
+    event_id: string | null;
+    reason: string;
+    schema_version: number;
+    status: "draft" | "approved" | "in_progress" | "completed" | "cancelled";
+    task_id: string;
+    updated_at: string;
   };
 }
 
@@ -908,6 +1324,34 @@ export interface ApiOperations {
     };
     body: never;
     response: ApiSchemas["VersionedItemList_GapEvidence_"];
+  };
+  "POST /api/fusion/analyze-risk": {
+    query: never;
+    body: ApiSchemas["AnalyzeRiskRequest"];
+    response: ApiSchemas["RiskAssessmentResponse"];
+  };
+  "POST /api/fusion/evaluate": {
+    query: never;
+    body: ApiSchemas["EvaluateRequest"];
+    response: ApiSchemas["ComparisonReportResponse"];
+  };
+  "GET /api/fusion/feature-dictionary": {
+    query: never;
+    body: never;
+    response: ApiSchemas["FeatureDictionaryResponse"];
+  };
+  "GET /api/fusion/inferences": {
+    query: {
+      limit?: number;
+      offset?: number;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_InferenceRecordResponse_"];
+  };
+  "POST /api/fusion/predict-track": {
+    query: never;
+    body: ApiSchemas["PredictTrackRequest"];
+    response: ApiSchemas["PredictTrackResponse"];
   };
   "POST /api/ingest/batch": {
     query: {
@@ -1048,6 +1492,72 @@ export interface ApiOperations {
     };
     body: never;
     response: ApiSchemas["VesselTrack"];
+  };
+  "GET /api/workflow/audit": {
+    query: {
+      action?: "case_created" | "status_transition" | "sla_escalated" | "plan_proposed" | "plan_approved" | "plan_rejected" | "task_execution_updated" | "permission_denied" | null;
+      case_id?: string | null;
+      limit?: number;
+      offset?: number;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_WorkflowAuditEntryResponse_"];
+  };
+  "GET /api/workflow/cases": {
+    query: {
+      escalated_only?: boolean;
+      limit?: number;
+      offset?: number;
+      severity?: "high" | "medium" | "low" | null;
+      status?: "new" | "triaged" | "assigned" | "monitoring" | "resolved" | "dismissed" | null;
+    };
+    body: never;
+    response: ApiSchemas["ItemList_WorkflowCaseResponse_"];
+  };
+  "POST /api/workflow/cases": {
+    query: never;
+    body: ApiSchemas["CreateWorkflowCaseRequest"];
+    response: ApiSchemas["WorkflowCaseResponse"];
+  };
+  "POST /api/workflow/cases/escalate-sla": {
+    query: never;
+    body: ApiSchemas["EscalateSlaRequest"];
+    response: ApiSchemas["EscalateSlaResponse"];
+  };
+  "GET /api/workflow/cases/{case_id}": {
+    query: never;
+    body: never;
+    response: ApiSchemas["WorkflowCaseDetailResponse"];
+  };
+  "POST /api/workflow/cases/{case_id}/plans/recommend": {
+    query: never;
+    body: ApiSchemas["RecommendPlansRequest"];
+    response: ApiSchemas["RecommendPlansResponse"];
+  };
+  "POST /api/workflow/cases/{case_id}/transition": {
+    query: never;
+    body: ApiSchemas["TransitionCaseRequest"];
+    response: ApiSchemas["WorkflowCaseResponse"];
+  };
+  "POST /api/workflow/plans/{plan_id}/approve": {
+    query: never;
+    body: ApiSchemas["ApprovePlanRequest"];
+    response: ApiSchemas["ApprovePlanResponse"];
+  };
+  "POST /api/workflow/plans/{plan_id}/reject": {
+    query: never;
+    body: ApiSchemas["RejectPlanRequest"];
+    response: ApiSchemas["ActionPlanResponse"];
+  };
+  "GET /api/workflow/rbac/matrix": {
+    query: never;
+    body: never;
+    response: ApiSchemas["RbacMatrixResponse"];
+  };
+  "POST /api/workflow/tasks/{task_id}/execution": {
+    query: never;
+    body: ApiSchemas["UpdateTaskExecutionRequest"];
+    response: ApiSchemas["WorkflowTaskResponse"];
   };
   "GET /healthz": {
     query: never;

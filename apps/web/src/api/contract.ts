@@ -3,7 +3,12 @@
 // 若後端改欄位、改為可空、增刪選填欄位、改動 readonly、擴充回應列舉或出現 any，
 // typecheck 必須立即失敗直到 types.ts 同步更新。
 import type {
+  analyzeFusionRisk,
+  approveWorkflowPlan,
+  createWorkflowCase,
   decideOntologyAssociation,
+  escalateWorkflowSla,
+  evaluateFusionBaselines,
   fetchAisAudit,
   fetchAisCoverage,
   fetchAisRegions,
@@ -17,6 +22,8 @@ import type {
   fetchEventDisposition,
   fetchEventEvidence,
   fetchEvents,
+  fetchFusionFeatureDictionary,
+  fetchFusionInferences,
   fetchModels,
   fetchOntologyAssets,
   fetchOntologyAssociations,
@@ -30,13 +37,22 @@ import type {
   fetchStations,
   fetchVesselTrack,
   fetchVessels,
+  fetchWorkflowAudit,
+  fetchWorkflowCaseDetail,
+  fetchWorkflowCases,
+  fetchWorkflowRbacMatrix,
   mergeOntologyTracks,
+  predictFusionTrack,
+  recommendWorkflowPlans,
+  rejectWorkflowPlan,
   revertOntologyLineage,
   runPipeline,
   splitOntologyTrack,
   submitDisposition,
   syncOntology,
   transitionOntologyTrackStatus,
+  transitionWorkflowCase,
+  updateWorkflowTaskExecution,
 } from "./client";
 import type { ApiOperations, ApiSchemas } from "./schema.generated";
 import type { ApiErrorBody } from "./types";
@@ -276,6 +292,67 @@ type ClientOperationContracts = {
   "GET /api/ontology/assets": {
     response: Awaited<ReturnType<typeof fetchOntologyAssets>>;
     query: NonNullable<Parameters<typeof fetchOntologyAssets>[0]>;
+  };
+  "GET /api/fusion/feature-dictionary": {
+    response: Awaited<ReturnType<typeof fetchFusionFeatureDictionary>>;
+  };
+  "POST /api/fusion/evaluate": {
+    response: Awaited<ReturnType<typeof evaluateFusionBaselines>>;
+    body: Parameters<typeof evaluateFusionBaselines>[0];
+  };
+  "POST /api/fusion/predict-track": {
+    response: Awaited<ReturnType<typeof predictFusionTrack>>;
+    body: Parameters<typeof predictFusionTrack>[0];
+  };
+  "POST /api/fusion/analyze-risk": {
+    response: Awaited<ReturnType<typeof analyzeFusionRisk>>;
+    body: Parameters<typeof analyzeFusionRisk>[0];
+  };
+  "GET /api/fusion/inferences": {
+    response: Awaited<ReturnType<typeof fetchFusionInferences>>;
+    query: NonNullable<Parameters<typeof fetchFusionInferences>[0]>;
+  };
+  "GET /api/workflow/rbac/matrix": {
+    response: Awaited<ReturnType<typeof fetchWorkflowRbacMatrix>>;
+  };
+  "POST /api/workflow/cases": {
+    response: Awaited<ReturnType<typeof createWorkflowCase>>;
+    body: Parameters<typeof createWorkflowCase>[0];
+  };
+  "GET /api/workflow/cases": {
+    response: Awaited<ReturnType<typeof fetchWorkflowCases>>;
+    query: NonNullable<Parameters<typeof fetchWorkflowCases>[0]>;
+  };
+  "POST /api/workflow/cases/escalate-sla": {
+    response: Awaited<ReturnType<typeof escalateWorkflowSla>>;
+    body: Parameters<typeof escalateWorkflowSla>[0];
+  };
+  "GET /api/workflow/cases/{case_id}": {
+    response: Awaited<ReturnType<typeof fetchWorkflowCaseDetail>>;
+  };
+  "POST /api/workflow/cases/{case_id}/transition": {
+    response: Awaited<ReturnType<typeof transitionWorkflowCase>>;
+    body: Parameters<typeof transitionWorkflowCase>[1];
+  };
+  "POST /api/workflow/cases/{case_id}/plans/recommend": {
+    response: Awaited<ReturnType<typeof recommendWorkflowPlans>>;
+    body: Parameters<typeof recommendWorkflowPlans>[1];
+  };
+  "POST /api/workflow/plans/{plan_id}/approve": {
+    response: Awaited<ReturnType<typeof approveWorkflowPlan>>;
+    body: Parameters<typeof approveWorkflowPlan>[1];
+  };
+  "POST /api/workflow/plans/{plan_id}/reject": {
+    response: Awaited<ReturnType<typeof rejectWorkflowPlan>>;
+    body: Parameters<typeof rejectWorkflowPlan>[1];
+  };
+  "POST /api/workflow/tasks/{task_id}/execution": {
+    response: Awaited<ReturnType<typeof updateWorkflowTaskExecution>>;
+    body: Parameters<typeof updateWorkflowTaskExecution>[1];
+  };
+  "GET /api/workflow/audit": {
+    response: Awaited<ReturnType<typeof fetchWorkflowAudit>>;
+    query: NonNullable<Parameters<typeof fetchWorkflowAudit>[0]>;
   };
 };
 

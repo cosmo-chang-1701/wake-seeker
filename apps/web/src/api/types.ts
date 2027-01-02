@@ -942,3 +942,551 @@ export interface AssetItem {
   updated_at: string;
   schema_version: number;
 }
+
+// ── M6 融合特徵、預測、異常偵測與風險評估 ──────────────────────────
+
+export type FeatureGroup =
+  | "ais_behavior"
+  | "rf_signal"
+  | "station_health"
+  | "spatiotemporal"
+  | "freshness_provenance";
+export type FeatureMode = "full" | "ais_only";
+export type DataMode = "synthetic" | "live";
+export type SplitMode = "by_vessel" | "by_time";
+export type RiskLevel = "low" | "medium" | "high";
+export type ErrorType = "false_positive" | "false_negative";
+
+export interface FeatureDefinition {
+  name: string;
+  group: FeatureGroup;
+  description: string;
+  unit: string;
+  missing_strategy: string;
+  leakage_risk: string;
+  ais_only_eligible: boolean;
+}
+
+/** GET /api/fusion/feature-dictionary */
+export interface FeatureDictionaryResponse {
+  feature_version: string;
+  full_feature_names: string[];
+  ais_only_feature_names: string[];
+  rf_feature_names: string[];
+  features: FeatureDefinition[];
+}
+
+/** POST /api/fusion/evaluate */
+export interface EvaluateRequest {
+  split_mode?: SplitMode;
+  mode?: FeatureMode;
+  seed?: number;
+  sample_count?: number;
+  test_fraction?: number;
+  fp_cost?: number;
+  fn_cost?: number;
+  l2_lambda?: number;
+  learning_rate?: number;
+  epochs?: number;
+}
+
+export interface ConfusionMatrix {
+  tp: number;
+  fp: number;
+  fn: number;
+  tn: number;
+  total: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  accuracy: number;
+}
+
+export interface ModelContract {
+  model_name: string;
+  model_version: string;
+  feature_version: string;
+  mode: FeatureMode;
+  feature_names: string[];
+  means: number[];
+  stds: number[];
+  weights: number[];
+  bias: number;
+  threshold: number;
+  data_mode: DataMode;
+}
+
+export interface FailureCase {
+  sample_id: string;
+  mmsi: string;
+  error_type: ErrorType;
+  actual_label: number;
+  predicted_label: number;
+  probability: number;
+  scenario_tag: string;
+}
+
+export interface ModelEvaluation {
+  contract: ModelContract;
+  confusion: ConfusionMatrix;
+  failure_cases: FailureCase[];
+  sample_count: number;
+}
+
+export interface ComparisonReportResponse {
+  dataset_is_synthetic: boolean;
+  split_mode: SplitMode;
+  mode: FeatureMode;
+  seed: number;
+  train_size: number;
+  test_size: number;
+  fp_cost: number;
+  fn_cost: number;
+  threshold: number;
+  logistic: ModelEvaluation;
+  rule_baseline: ModelEvaluation;
+  limitations: string[];
+}
+
+/** POST /api/fusion/predict-track */
+export interface PredictTrackRequest {
+  lat: number;
+  lon: number;
+  sog_kn: number;
+  cog_deg: number;
+  position_at: string;
+  source: string;
+  station?: string | null;
+  age_s?: number | null;
+  uncertainty_m?: number;
+  track_id?: string | null;
+  mmsi?: string | null;
+  horizons_s?: number[];
+  speed_sigma_kn?: number;
+  drift_sigma_m_per_min?: number;
+  now?: string | null;
+  coasting_threshold_s?: number;
+  persist?: boolean;
+}
+
+export interface PredictionPoint {
+  horizon_s: number;
+  predicted_lat: number;
+  predicted_lon: number;
+  semi_major_m: number;
+  semi_minor_m: number;
+  bearing_deg: number;
+}
+
+export interface CoastingAssessment {
+  is_coasting: boolean;
+  gap_s: number;
+  coasting_threshold_s: number;
+  projected_lat: number;
+  projected_lon: number;
+  uncertainty_radius_m: number;
+  reacquisition_recommendations: string[];
+}
+
+export interface PredictTrackResponse {
+  source: string;
+  station: string | null;
+  position_at: string;
+  age_s: number | null;
+  track_id: string | null;
+  mmsi: string | null;
+  predictions: PredictionPoint[];
+  coasting: CoastingAssessment | null;
+  persisted_prediction_ids: string[];
+}
+
+export interface FusionFeatureValues {
+  sog_kn?: number | null;
+  speed_delta_kn?: number | null;
+  course_change_deg?: number | null;
+  dwell_minutes?: number | null;
+  distance_to_shore_km?: number | null;
+  rf_signal_dbm?: number | null;
+  rf_detection_count?: number | null;
+  rf_uncertainty_m?: number | null;
+  rf_fingerprint_similarity?: number | null;
+  station_health_score?: number | null;
+  ais_gap_minutes?: number | null;
+  hour_sin?: number | null;
+  hour_cos?: number | null;
+  position_age_s?: number | null;
+  is_official_source?: number | null;
+  rf_missing?: number | null;
+}
+
+/** POST /api/fusion/analyze-risk */
+export interface AnalyzeRiskRequest {
+  features: FusionFeatureValues;
+  rf_available: boolean;
+  data_mode: DataMode;
+  source: string;
+  station?: string | null;
+  position_at: string;
+  age_s?: number | null;
+  track_id?: string | null;
+  mmsi?: string | null;
+  fp_cost?: number;
+  fn_cost?: number;
+  high_margin?: number;
+  persist?: boolean;
+}
+
+export interface ContributingFactor {
+  factor: string;
+  value: number | null;
+  weight: number;
+  contribution: number;
+  note: string;
+}
+
+export interface RiskAssessmentResponse {
+  risk_score: number;
+  risk_level: RiskLevel;
+  threshold_used: number;
+  confidence: number;
+  contributing_factors: ContributingFactor[];
+  model_name: string;
+  model_version: string;
+  feature_version: string;
+  mode: FeatureMode;
+  data_mode: DataMode;
+  rf_available: boolean;
+  rf_missing: number;
+  source: string;
+  station: string | null;
+  position_at: string;
+  age_s: number | null;
+  performance_claim_allowed: boolean;
+  disclaimer: string;
+  input_hash: string;
+  inference_id: string | null;
+  feature_record_id: string | null;
+}
+
+/** GET /api/fusion/inferences */
+export interface InferenceRecord {
+  inference_id: string;
+  model_name: string;
+  model_version: string;
+  feature_version: string;
+  mode: FeatureMode;
+  data_mode: DataMode;
+  rf_available: boolean;
+  source: string;
+  station: string | null;
+  position_at: string;
+  age_s: number | null;
+  input_hash: string;
+  risk_score: number;
+  risk_level: RiskLevel;
+  threshold_used: number;
+  confidence: number;
+  performance_claim_allowed: boolean;
+  disclaimer: string;
+  contributing_factors: ContributingFactor[];
+  inferred_at: string;
+}
+
+export interface InferencesQuery {
+  limit?: number;
+  offset?: number;
+}
+
+// ── M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） ─────────────
+
+export type RbacRole = "viewer" | "operator" | "approver" | "admin";
+export type ApprovalLevel = "low" | "medium" | "high";
+export type WorkflowPermission =
+  | "workflow:read"
+  | "workflow:triage"
+  | "workflow:assign"
+  | "workflow:monitor"
+  | "workflow:resolve"
+  | "workflow:dismiss"
+  | "workflow:escalate"
+  | "coa:propose"
+  | "coa:approve_low"
+  | "coa:approve_medium"
+  | "coa:approve_high"
+  | "task:execute"
+  | "audit:read";
+
+export type WorkflowStatus =
+  | "new"
+  | "triaged"
+  | "assigned"
+  | "monitoring"
+  | "resolved"
+  | "dismissed";
+export type WorkflowTransitionTarget = Exclude<WorkflowStatus, "new">;
+export type WorkflowSeverity = "low" | "medium" | "high";
+export type DismissalReasonCode =
+  | "false_alarm"
+  | "known_traffic"
+  | "sensor_artifact"
+  | "duplicate_event"
+  | "other";
+export type TaskExecutionStatus =
+  | "draft"
+  | "approved"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+export type ActionType =
+  | "increase_sampling"
+  | "dispatch_uav"
+  | "notify_patrol_vessel"
+  | "contact_port"
+  | "continue_monitoring";
+export type PlanStatus = "proposed" | "approved" | "rejected";
+export type AuditAction =
+  | "case_created"
+  | "status_transition"
+  | "sla_escalated"
+  | "plan_proposed"
+  | "plan_approved"
+  | "plan_rejected"
+  | "task_execution_updated"
+  | "permission_denied";
+
+export interface RolePermissions {
+  role: RbacRole;
+  permissions: WorkflowPermission[];
+}
+
+/** GET /api/workflow/rbac/matrix */
+export interface RbacMatrixResponse {
+  roles: RolePermissions[];
+  all_permissions: WorkflowPermission[];
+}
+
+export interface CoaWeightsInput {
+  coverage_weight?: number;
+  speed_weight?: number;
+  cost_weight?: number;
+  risk_weight?: number;
+}
+
+export interface CoaWeights {
+  coverage_weight: number;
+  speed_weight: number;
+  cost_weight: number;
+  risk_weight: number;
+}
+
+export interface PlanFactor {
+  name: string;
+  raw_value: number;
+  normalized_value: number;
+  weight: number;
+  contribution: number;
+  note: string;
+}
+
+/** POST /api/workflow/cases */
+export interface CreateWorkflowCaseRequest {
+  title: string;
+  severity: WorkflowSeverity;
+  source: string;
+  actor: string;
+  event_id?: string | null;
+  track_id?: string | null;
+  assignee?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  station?: string | null;
+  position_at?: string | null;
+  age_s?: number | null;
+  sla_due_at?: string | null;
+}
+
+export interface WorkflowCase {
+  case_id: string;
+  event_id: string | null;
+  track_id: string | null;
+  title: string;
+  severity: WorkflowSeverity;
+  status: WorkflowStatus;
+  assignee: string | null;
+  dismissal_reason_code: DismissalReasonCode | null;
+  lat: number | null;
+  lon: number | null;
+  source: string;
+  station: string | null;
+  position_at: string | null;
+  age_s: number | null;
+  sla_due_at: string;
+  sla_due_at_ms: number;
+  sla_overdue: boolean;
+  escalated: boolean;
+  escalated_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowCasesQuery {
+  status?: WorkflowStatus | null;
+  severity?: WorkflowSeverity | null;
+  escalated_only?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+/** POST /api/workflow/cases/{case_id}/transition */
+export interface TransitionCaseRequest {
+  target_status: WorkflowTransitionTarget;
+  actor: string;
+  reason: string;
+  expected_status?: WorkflowStatus | null;
+  assignee?: string | null;
+  dismissal_reason_code?: DismissalReasonCode | null;
+}
+
+/** POST /api/workflow/cases/escalate-sla */
+export interface EscalateSlaRequest {
+  actor: string;
+  reason?: string;
+  now?: string | null;
+}
+
+export interface EscalateSlaResponse {
+  escalated_count: number;
+  cases: WorkflowCase[];
+}
+
+/** POST /api/workflow/cases/{case_id}/plans/recommend */
+export interface RecommendPlansRequest {
+  actor: string;
+  weights?: CoaWeightsInput;
+}
+
+export interface ActionPlan {
+  plan_id: string;
+  case_id: string;
+  action_type: ActionType;
+  label: string;
+  time_to_effect_min: number;
+  coverage_gain: number;
+  synthetic_cost: number;
+  risk_score: number;
+  total_score: number;
+  approval_level: ApprovalLevel;
+  status: PlanStatus;
+  weights: CoaWeights;
+  factors: PlanFactor[];
+  is_synthetic: boolean;
+  proposed_by: string;
+  proposed_at: string;
+  decided_by: string | null;
+  decided_role: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  task_id: string | null;
+}
+
+export interface RecommendPlansResponse {
+  case_id: string;
+  plans: ActionPlan[];
+}
+
+/** POST /api/workflow/plans/{plan_id}/approve */
+export interface ApprovePlanRequest {
+  actor: string;
+  reason: string;
+  assignee?: string | null;
+}
+
+/** POST /api/workflow/plans/{plan_id}/reject */
+export interface RejectPlanRequest {
+  actor: string;
+  reason: string;
+}
+
+export interface TaskApprovalRecord {
+  case_id?: string | null;
+  plan_id?: string | null;
+  action_type?: string | null;
+  approval_level?: string | null;
+  decided_by?: string | null;
+  decided_role?: string | null;
+  decided_at?: string | null;
+  decision_reason?: string | null;
+}
+
+export interface WorkflowTask {
+  task_id: string;
+  event_id: string | null;
+  asset_id: string | null;
+  assignee: string | null;
+  status: TaskExecutionStatus;
+  approval_record: TaskApprovalRecord | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  reason: string;
+  schema_version: number;
+}
+
+export interface ApprovePlanResponse {
+  plan: ActionPlan;
+  task: WorkflowTask;
+}
+
+/** POST /api/workflow/tasks/{task_id}/execution */
+export interface UpdateTaskExecutionRequest {
+  status: TaskExecutionStatus;
+  actor: string;
+  result_summary: string;
+  assignee?: string | null;
+}
+
+export interface WorkflowAuditDetails {
+  operation?: string | null;
+  raw_role?: string | null;
+  required_permission?: string | null;
+  severity?: string | null;
+  sla_due_at?: string | null;
+  assignee?: string | null;
+  dismissal_reason_code?: string | null;
+  action_type?: string | null;
+  approval_level?: string | null;
+  total_score?: number | null;
+  execution_status?: string | null;
+  result_summary?: string | null;
+}
+
+export interface WorkflowAuditEntry {
+  audit_id: string;
+  case_id: string | null;
+  plan_id: string | null;
+  task_id: string | null;
+  action: AuditAction;
+  actor: string;
+  actor_role: string;
+  previous_status: string | null;
+  new_status: string | null;
+  reason: string;
+  details: WorkflowAuditDetails;
+  created_at: string;
+}
+
+export interface WorkflowAuditQuery {
+  case_id?: string | null;
+  action?: AuditAction | null;
+  limit?: number;
+  offset?: number;
+}
+
+/** GET /api/workflow/cases/{case_id} */
+export interface WorkflowCaseDetailResponse {
+  case: WorkflowCase;
+  plans: ActionPlan[];
+  tasks: WorkflowTask[];
+  audit: WorkflowAuditEntry[];
+}
