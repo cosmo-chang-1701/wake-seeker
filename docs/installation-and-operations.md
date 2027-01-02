@@ -70,15 +70,35 @@ docker compose up --build
 
 ## 容器限制
 
-`docker-compose.yml` 為各容器設定資源上限：
+`docker-compose.yml` 為各容器設定資源上限與唯讀根檔案系統（`read_only: true`），只對需要暫存的路徑掛載 `tmpfs`：
 
-| 服務 | 記憶體 | 行程與執行緒數 |
-|---|---|---|
-| `api`、`demo-data`、`db-setup` | 2 GiB | 256 |
-| `db` | 1 GiB | 200 |
-| `web` | 256 MiB | 512 |
+| 服務 | 記憶體 | 行程與執行緒數 | `tmpfs` 掛載（經驗值） |
+|---|---|---|---|
+| `api`、`demo-data`、`db-setup` | 2 GiB | 256 | `/tmp`（1 GiB） |
+| `db` | 1 GiB | 200 | `/var/run/postgresql`（16 MiB）、`/tmp`（64 MiB） |
+| `web` | 512 MiB | 512 | `/tmp`（192 MiB）、`/etc/nginx/conf.d`（1 MiB） |
 
-`docker compose run` 啟動的 `api` 容器套用相同上限。所有容器另移除全部 Linux capability 並啟用 `no-new-privileges`。上限用來避免單一容器耗盡主機資源，不保證任何負載都足夠。`web` 在處理請求時才向 Docker 內建 DNS 解析 `api`，只重建 `api` 容器時不必重啟 `web`。
+`web` 的 `tmpfs` 用量會計入 `mem_limit`，加上多筆 50 MiB 上傳緩衝空間，因此記憶體上限為 512 MiB（經驗值）。在根檔案系統唯讀的情況下，**寫入 `data/` 掛載目錄（`db` 為 `db-data` volume）以外的檔案，不是被拒絕就是隨容器結束而遺失（`tmpfs`）。**
+
+`docker compose run` 啟動的 `api` 容器套用相同上限。所有容器另移除全部 Linux capability 並啟用 `no-new-privileges`。上限用來避免單一容器耗盡主機資源，不保證任何負載都足夠。
+
+### 網路分隔與健康檢查
+
+Compose 將容器分為三個網路：
+
+| 網路 | 屬性 | 成員 | 用途 |
+|---|---|---|---|
+| `ingress` | 一般 | `web` | 僅供 `web` 對外發布埠 |
+| `backend` | `internal: true` | `web`、`api` | `web` 轉發請求給 `api`，不連外 |
+| `data` | `internal: true` | `db`、`db-setup`、`api`、`demo-data` | 資料庫存取專用，不連外；`web` 無法連到 `db` 或解析其名稱 |
+
+`web` 設定 `dns_opt: ["ndots:1"]`，並在處理請求時才向 Docker 內建 DNS 解析 `api`，只重建 `api` 容器時不必重啟 `web`，也不會把 `api` 這類單一標籤名稱轉送給外部 DNS。
+
+各常駐服務的健康檢查：
+
+- `api`：檢查 `/readyz`（探測資料庫是否可查詢；單次上限約 7 秒並以單一連線序列化，故 `timeout` 為 10 秒、`interval` 為 15 秒、`start_period` 為 30 秒、`retries` 為 3，經驗值）。資料庫中斷或無法連線時，`api` 會轉為 `unhealthy`。
+- `web`：檢查靜態首頁 `/` 而非 `/healthz`，避免後端中斷時把 `web` 一併標記為不健康（`interval: 5s`、`timeout: 3s`、`start_period: 10s`、`retries: 3`）。
+- `db`：以 TCP 連線執行 `pg_isready`（`interval: 5s`、`timeout: 3s`、`retries: 20`）。
 
 ## 資料目錄
 
@@ -151,7 +171,7 @@ docker compose down -v
 
 本節適用於由舊版建立的資料庫（以下皆為合成資料）。凡是舊版建立的資料庫，都依下述步驟重跑即可：重跑不會產生重複的事件與資料（執行紀錄與[推論紀錄](limitations-and-ci.md#管線與執行)逐次新增），事件處置狀態與稽核紀錄保留。對帳檔 `data/ground_truth/seed-<種子>.json` 中 `injections.dark_target` 的項目沒有 `placement` 欄位（舊版產生的種子 42 原始批次，SHA-256 也與[量測結果](pipeline-and-evaluation.md#量測結果合成資料)所列不同），代表批次由舊版模擬器產生；但**有這個欄位不代表不需要重跑**。
 
-目前版本改變了時間檢核、RF-AIS 關聯、跳變與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](pipeline-and-evaluation.md#時間檢核與時鐘校正)、[RF-AIS 關聯規則](pipeline-and-evaluation.md#rf-ais-關聯規則)、[`implausible_jump` 判定規則](pipeline-and-evaluation.md#implausible_jump-判定規則)、[`ais_gap` 的 RF 佐證](pipeline-and-evaluation.md#ais_gap-的-rf-佐證)），特徵版本也改為 `rf-features-2`，只重新啟動服務不會改變既有批次的結果。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
+目前版本改變了時間檢核、RF-AIS 關聯、跳變與 `ais_gap` 佐證規則（見[時間檢核與時鐘校正](pipeline-and-evaluation.md#時間檢核與時鐘校正)、[RF-AIS 關聯規則](pipeline-and-evaluation.md#rf-ais-關聯規則)、[`implausible_jump` 判定規則](pipeline-and-evaluation.md#implausible_jump-判定規則)、[`ais_gap` 的 RF 佐證](pipeline-and-evaluation.md#ais_gap-的-rf-佐證)），特徵版本也改為 `rf-features-2`，只重新啟動服務不會改變既有批次的結果。若僅升級容器設定（唯讀檔案系統、三個網路與 `/readyz` 健康檢查），只需執行 `docker compose up --build` 即可；升級後若原本使用單一預設網路，可能會留下舊的 `<project>_default` 網路，可用 `docker network ls` 檢視是否不再使用。另外，舊版的 `web` 發布在所有網路介面，目前版本預設只綁 `127.0.0.1`；原本從區網使用的人，需依[網路開放範圍](#網路開放範圍)設定 `WEB_BIND` 與 `EXTRA_ALLOWED_HOSTS`。
 
 ### 示範資料：清空重來
 
@@ -261,12 +281,15 @@ uv run --frozen --group typing mypy
 PYTHONPATH=.:apps uv run --frozen python -m simulator --seed 42
 PYTHONPATH=.:apps uv run --frozen python -m eval.run
 
-# 前端型別檢查與建置
+# 前端型別檢查、lint、測試與建置
 npm --prefix apps/web ci
+npm --prefix apps/web run lint
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run test
 npm --prefix apps/web run build
 ```
+
+本機指令使用 `uv run --frozen`（不檢查也不更新 `uv.lock`）；CI 與 `apps/api/Dockerfile` 則使用 `--locked`，`uv.lock` 與 `pyproject.toml` 不一致時會直接失敗。
 
 PostgreSQL 案例會建立的物件：
 

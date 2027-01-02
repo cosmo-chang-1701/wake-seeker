@@ -10,7 +10,7 @@
 
 - 沒有帳號、登入與權限控管；示範角色只記錄在稽核紀錄中。開放到本機以外前請先閱讀[網路開放範圍](installation-and-operations.md#網路開放範圍)的警告。
 - 資料庫帳號分離只阻止改寫既有的原始資料與稽核紀錄，不阻止偽造的新增，且防不了知道管理密碼的人（見[資料庫帳號](installation-and-operations.md#資料庫帳號)）。
-- 主機 CPU 超過約 150 個時，`web` 的 nginx 依 CPU 數啟動的 worker 可能超出 256 MiB 記憶體上限（推估值，未實測）。
+- 主機 CPU 超過約 150 個時，`web` 的 nginx 依 CPU 數啟動的 worker 行程與暫存檔仍可能逼近 512 MiB 記憶體上限（推估值，未實測；該上限同時涵蓋 `tmpfs` 上傳緩衝空間）。
 
 ### 管線與執行
 
@@ -19,6 +19,7 @@
 - `data_version` 不分批次，執行無關批次的管線也會要求重新載入事件明細。單一證據快照收錄全部關聯，大小仍隨關聯筆數成長。
 - 從開啟明細到送出處置之間若管線重跑，系統不會偵測。送出時只檢查事件仍為現行且狀態等於 `expected_status`，快照保存的是寫入當下的證據，未必是操作員看到的內容。
 - 證據快照不保存同時刻跳變的距離門檻（`same_time_tolerance_m`），只有門檻改變時不會顯示「處置後證據已變更」。此門檻在 `enrich_correlate` 用於判定、由 `serve` 記錄，調整設定後兩個階段都須重跑。
+- 關聯過期檢查（`stale_rf_owner`）只偵測「缺少現行關聯」與「關聯到已被移出的 AIS 定位」。**若某筆 AIS 定位在之後的重跑才變成有效或改變了事件時間**，不會觸發這項檢查；而且最終結果取決於各批次執行 `serve` 的先後順序。調整設定後必須**依落地順序（由舊到新）**重跑各批次，否則較晚的批次可能因較早的持有批次之後才移出定位，而再次符合「關聯到已移出定位」的條件並被標記為過期。
 - 推論紀錄和 `pipeline_runs` 一樣是執行紀錄：每次成功的 `serve` 依[規格](spec/05-correlation-events-ml.md)為每次推論（本批次持有的每筆 RF 偵測各一次）新增一筆，事件與其他資料重跑仍不產生重複。
   - 紀錄不會清除，筆數隨每次重跑增加。
   - `serve` 失敗時，該次的推論紀錄一併回滾。
@@ -63,29 +64,46 @@
 
 ## 持續整合
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 與 pull request 時執行（資料皆為合成資料）：
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 與 pull request 時執行（資料皆為合成資料）。CI 與 `apps/api/Dockerfile` 皆使用 `uv ... --locked`（確保 `uv.lock` 與 `pyproject.toml` 一致）；本機範例則多使用 `--frozen`。
 
-- `backend`：分三個分片平行執行 `pytest`，每個分片都帶 PostgreSQL 服務，工作上限 6 分鐘。
+- `backend`：分三個分片平行執行 `uv run --locked pytest`，每個分片都帶 PostgreSQL 服務，工作上限 6 分鐘。
   - `core`：排除另外兩個分片後的所有測試。
   - `reconcile`：`apps/api/tests/test_reconcile.py`。
-  - `simulator-eval`：`apps/simulator` 與 `eval` 的測試，並執行 `python -m eval.run` 多種子關卡。
-- `typing`：以 `uv run --frozen --group typing mypy` 對後端、模擬器與評估腳本做嚴格型別檢查（不含測試碼），工作上限 5 分鐘。
-- `frontend`：型別檢查、測試與建置，工作上限 6 分鐘。
-- `images`：啟動完整系統後依序檢查，工作上限 15 分鐘；失敗時印出 Compose 日誌。
-  1. `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件出現，確認該批次對帳結果為 `matched` 且首頁可開啟，`demo-data` 以非零代碼結束時立即失敗（步驟上限 3 分鐘，含建置）。
-  2. [check-network-boundary.sh](../.github/scripts/check-network-boundary.sh)（上限 2 分鐘）：只有 `web` 發布埠且僅在 `127.0.0.1`、`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限、`web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`；各容器設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`；`web` 在處理請求時解析 `api`。
+  - `simulator-eval`：`apps/simulator` 與 `eval` 的測試，並以 `uv run --locked python -m eval.run` 執行多種子關卡。
+- `typing`：以 `uv run --locked --group typing mypy` 對後端、模擬器與評估腳本做嚴格型別檢查（不含測試碼），工作上限 5 分鐘。
+- `frontend`：依序執行 `npm ci`、`npm run lint`（`oxlint`）、`npm run typecheck`、`npm test` 與 `npm run build`，工作上限 6 分鐘。
+- `pins`：執行 [check-pinned-versions.sh](../.github/scripts/check-pinned-versions.sh)，檢查映像 `@sha256` digest、action 40 碼 SHA 與版本註解、`postgres` 引用、`uv==` 版本與 Node／Python 版本在各處一致，工作上限 2 分鐘。
+- `images`：啟動完整系統後依序檢查，工作上限 17 分鐘；失敗時印出 Compose 日誌。
+  1. `docker compose up --build --detach`，經 `web` 的 port 等到示範資料的事件與 `serve` 成功紀錄出現，確認該批次對帳結果為 `matched`、評估報告在 PostgreSQL 上 `status == "available"` 且四類事件全部通過且 `untraceable_events == 0`，以及首頁含 `id="root"`，`demo-data` 以非零代碼結束時立即失敗（步驟上限 3 分鐘，含建置）。
+  2. [check-network-boundary.sh](../.github/scripts/check-network-boundary.sh)（上限 2 分鐘）：只有 `web` 發布埠且僅在 `127.0.0.1`、後端服務僅連 `internal: true` 網路、`web` 與 `db` 不共用網路且 `web` 無法解析 `db`、所有容器啟用 `read_only: true` 且設有記憶體與行程數上限、移除全部 capability 且未加回、非特權模式、啟用 `no-new-privileges`；`/healthz` 回 200、`/readyz`／`/docs`／缺少的靜態檔回 404、`bad_request`／`uri_too_long` 回統一 JSON；`web` 與 `api` 拒絕不認得的 Host、安全標頭、請求大小上限、`web` 拒絕不合法的 `EXTRA_ALLOWED_HOSTS`，並在處理請求時解析 `api`（含 `ndots:1`）。
   3. [check-database-privileges.sh](../.github/scripts/check-database-privileges.sh)（上限 2 分鐘）：`api` 與 `demo-data` 未持有管理帳號的帳密，且從 `api` 容器實際嘗試改寫受保護資料表、停用 trigger、切換角色、建立資料表等操作，全部須以權限不足被拒絕。
   4. 在容器內以執行期角色對測試資料庫執行 `test_db.py` 與 `test_api_dispositions.py`（上限 2 分鐘）。
-  5. `docker compose build`。
+  5. 在容器內產生種子 `7` 的合成資料並確認檔案存在，另執行 `python -m eval.run --seeds 505`（上限 3 分鐘）。
+  6. `docker compose build`（上限 3 分鐘）。
 
 ### 固定版本的更新
 
-Docker 基底映像以「版本標籤加 digest」固定，GitHub Actions 固定到 commit SHA（行尾註明版本）；專案沒有設定自動更新，需手動修改：
+Docker 基底映像以「版本標籤加 digest」固定，GitHub Actions 固定到 commit SHA（行尾註明版本）。專案透過 [.github/dependabot.yml](../.github/dependabot.yml) 每月自動建立更新 PR（將 `minor` 與 `patch` 群組化，含 7 天 `cooldown` 避開剛發布版本，為經驗值；未被忽略的主版本更新仍可能各自開出獨立 PR），涵蓋五個 ecosystem：
 
-- 映像引用位於 [apps/api/Dockerfile](../apps/api/Dockerfile)、[apps/web/Dockerfile](../apps/web/Dockerfile)、[docker-compose.yml](../docker-compose.yml) 與 CI 工作流程。以 `docker buildx imagetools inspect <映像>:<標籤>` 查出新的 digest，標籤與 digest 一起更新。
-- `docker-compose.yml` 與 CI 工作流程的 `postgres` 引用必須完全相同，測試用的資料庫才與實際執行一致。
-- Action 以 `git ls-remote https://github.com/<擁有者>/<名稱> 'refs/tags/<版本>*'` 查出標籤指向的 commit（附註標籤取 `^{}` 那一列），SHA 與行尾版本一起更新。
-- `uv` 的版本寫在 `apps/api/Dockerfile` 與 CI 工作流程；Python 與 npm 相依分別由 `uv.lock` 與 `package-lock.json` 鎖定。
+- `github-actions`（`/`）
+- `docker`（`/apps/api`、`/apps/web`）：忽略 `python` 主／次版本（受 `requires-python <3.13` 限制）、`node` 主版本（未必為 LTS，且需人工評估與 CI 同步），以及 `nginxinc/nginx-unprivileged` 次版本（偶數為 stable、奇數為 mainline）。
+- `docker-compose`（`/`）：忽略 `postgres` 主版本（避免資料目錄格式不相容）。
+- `uv`（`/`）
+- `npm`（`/apps/web`）
+
+下列項目不在 Dependabot 更新範圍，仍須手動處理：
+
+- **`uv==` 版本**：寫在 [apps/api/Dockerfile](../apps/api/Dockerfile) 與 [.github/workflows/ci.yml](../.github/workflows/ci.yml)，須同步更新為同一版。
+- **CI 的 `postgres` 引用**：`docker-compose.yml` 與 `.github/workflows/ci.yml` 的 `postgres` 映像標籤與 `@sha256` digest 必須完全相同，測試用的資料庫才與實際執行一致。Dependabot 會更新 `docker-compose.yml` 的 `postgres`（`minor`／`patch` 未忽略）而不會同步更新 `.github/workflows/ci.yml`，因此該 PR 會讓 `pins` 工作失敗，直到手動同步 `.github/workflows/ci.yml` 為止。
+- **跨檔案的 Node／Python 版本**：`pins` 工作會比對 Dockerfile 與 `.github/workflows/ci.yml` 的 Node **主版本**與 Python **次版本**是否一致（Dependabot 已忽略 Node 主版本與 Python 主／次版本）。若手動或經其他 PR 只修改其中一邊，須將兩邊對齊才能通過 `pins`。
+- **API 契約再生**：修改後端 schema 或 FastAPI 路由後，須依序重新產生 [apps/api/openapi.json](../apps/api/openapi.json) 與前端 API 型別並一併提交：
+  ```bash
+  PYTHONPATH=.:apps uv run --frozen python -m api.openapi_export
+  npm --prefix apps/web run generate:api
+  ```
+- 若需手動查詢其他版本：Docker 映像可用 `docker buildx imagetools inspect <映像>:<標籤>` 查出新的 digest（標籤與 digest 一起更新）；Action 可用 `git ls-remote https://github.com/<擁有者>/<名稱> 'refs/tags/<版本>*'` 查出 commit SHA（附註標籤取 `^{}` 那一列，SHA 與行尾版本一起更新）。
+
+Python 與 npm 相依分別由 `uv.lock` 與 `apps/web/package-lock.json` 鎖定。
 
 ## 第三方授權
 
