@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 
 from api.db import Database
 from api.dependencies import get_database, get_service_config
+from api.errors import error_responses
 from api.pipeline.timeutil import format_ms
 from api.schemas.dashboard import (
     DashboardSummary,
@@ -28,7 +29,10 @@ _DATA_TIMES = (
 )
 
 
-@router.get("/dashboard/summary")
+@router.get(
+    "/dashboard/summary",
+    responses=error_responses("host_not_allowed", "internal_error", "database_unavailable"),
+)
 def dashboard_summary(
     database: Annotated[Database, Depends(get_database, scope="function")],
     config: Annotated[ServiceConfig, Depends(get_service_config)],

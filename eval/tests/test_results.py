@@ -8,7 +8,7 @@ import pytest
 from api.db import Database, apply_migrations, connect
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.runner import run_pipeline
-from api.tests.factories import heartbeat, make_batch, message, rf
+from api.tests.factories import ais, heartbeat, make_batch, message, rf
 from eval.metrics import PlacementRecall, SeedResult
 from eval.results import collect_result
 
@@ -51,6 +51,28 @@ def test_event_without_links_is_untraceable(database: Database, tmp_path: Path) 
         database.execute(
             "DELETE FROM event_correlations WHERE event_id = ?", (events[0]["event_id"],)
         )
+
+    assert untraceable() == 1
+
+
+def test_gap_without_evidence_links_is_untraceable(database: Database, tmp_path: Path) -> None:
+    received_at = "2026-01-01T06:00:00.000Z"
+    messages = [
+        message("ais", ais(timestamp="2026-01-01T00:00:00Z"), received_at),
+        message("ais", ais(timestamp="2026-01-01T00:31:00Z"), received_at),
+        message("rf", rf(timestamp="2026-01-01T00:15:00Z"), received_at),
+    ]
+    batch = make_batch(tmp_path, messages)
+    run_pipeline(database, batch, load_pipeline_config())
+
+    def untraceable() -> int:
+        result = collect_result(database, batch.batch_id, 1, _NO_INJECTIONS, 0.5)
+        return result.untraceable_events
+
+    assert database.fetch_all("SELECT event_type FROM events") == [{"event_type": "ais_gap"}]
+    assert untraceable() == 0
+    with database.transaction():
+        database.execute("DELETE FROM event_correlations WHERE role = 'evidence'")
 
     assert untraceable() == 1
 

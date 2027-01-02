@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from api.db import Database
 from api.dependencies import get_database
-from api.errors import ApiError
+from api.errors import ApiError, error_responses
 from api.schemas.common import ItemList
 from api.schemas.vessels import TrackPoint, Vessel, VesselTrack
 from api.time_range import TimeRange, get_time_range
@@ -36,7 +36,12 @@ _SELECT_TRACK = (
 _HAS_POSITION = "SELECT 1 AS found FROM ais_positions WHERE mmsi = ? LIMIT 1"
 
 
-@router.get("/vessels")
+@router.get(
+    "/vessels",
+    responses=error_responses(
+        "host_not_allowed", "invalid_request", "internal_error", "database_unavailable"
+    ),
+)
 def list_vessels(
     database: Annotated[Database, Depends(get_database, scope="function")],
     limit: _Limit = _MAX_LIMIT,
@@ -49,7 +54,16 @@ def list_vessels(
     return ItemList[Vessel](items=[Vessel(**row) for row in rows], total=total)
 
 
-@router.get("/vessels/{mmsi}/track")
+@router.get(
+    "/vessels/{mmsi}/track",
+    responses=error_responses(
+        "host_not_allowed",
+        "vessel_not_found",
+        "invalid_request",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def get_vessel_track(
     mmsi: Annotated[str, Path(pattern=r"^[0-9]{9}$")],
     time_range: Annotated[TimeRange, Depends(get_time_range)],

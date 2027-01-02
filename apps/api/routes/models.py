@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 
 from api.db import Database
 from api.dependencies import get_database, get_pipeline_config
+from api.errors import error_responses
 from api.pipeline.classifier import Classifier, RuleBaselineClassifier
 from api.pipeline.config import PipelineConfig
 from api.schemas.models import LabelCounts, ModelItem, ModelList
@@ -32,7 +33,10 @@ _MODEL_STATS = (
 _ModelKey = tuple[str, str, str]
 
 
-@router.get("/models")
+@router.get(
+    "/models",
+    responses=error_responses("host_not_allowed", "internal_error", "database_unavailable"),
+)
 def list_models(
     database: Annotated[Database, Depends(get_database, scope="function")],
     config: Annotated[PipelineConfig, Depends(get_pipeline_config)],

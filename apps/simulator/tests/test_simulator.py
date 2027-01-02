@@ -567,6 +567,16 @@ def test_raw_file_reveals_no_labels(load) -> None:
     batch = load(42)
     keys = {key for r in batch.records for key in r.payload}
     assert keys == {key for names in PAYLOAD_KEYS.values() for key in names}
+    injections = batch.truth["injections"]
+    labels = {
+        *(target["target_id"] for target in injections["dark_target"]),
+        *(target["placement"] for target in injections["dark_target"]),
+        *injections,
+        *(name for members in batch.truth["members"].values() for name in members),
+    }
+    # clock_offset_ms 是心跳的正式欄位名稱，先移除才不會與注入類型 clock_offset 混淆
+    raw = batch.raw.replace(b"clock_offset_ms", b"")
+    assert [label for label in sorted(labels) if label.encode() in raw] == []
 
 
 def rf_by_emitter(seed: int) -> dict[str, list[Message]]:
@@ -616,7 +626,7 @@ def test_dark_fingerprints_are_not_the_highest() -> None:
         vessels = [v for e, v in fingerprints.items() if not e.startswith("DT")]
         return min(dark) < max(vessels)
 
-    assert any(mixed(seed) for seed in TYPE_SEEDS)
+    assert [seed for seed in ALL_SEEDS if not mixed(seed)] == []
 
 
 @pytest.mark.parametrize("seed", MAIN_SEEDS)

@@ -9,9 +9,11 @@
   },
   "scripts": {
     "dev": "vite",
+    "generate:api": "node scripts/generate-api-types.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives src scripts vite.config.ts"
   },
   "dependencies": {
     "@visx/axis": "^4.0.0",
@@ -32,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^29.1.1",
+    "oxlint": "^1.100.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

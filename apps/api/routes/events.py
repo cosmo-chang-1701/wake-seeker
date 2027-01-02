@@ -8,6 +8,7 @@ from api import event_queries
 from api.db import Database
 from api.dependencies import get_database
 from api.dispositions import disposition_not_found, event_not_found, record_disposition
+from api.errors import error_responses
 from api.schemas.common import EventStatus, EventTypeName, ItemList
 from api.schemas.events import (
     CorrelationEvidence,
@@ -31,7 +32,12 @@ _PageLimit = Annotated[int, Query(ge=1, le=event_queries.MAX_CORRELATIONS)]
 _PageOffset = Annotated[int, Query(ge=0, le=_MAX_OFFSET)]
 
 
-@router.get("/events")
+@router.get(
+    "/events",
+    responses=error_responses(
+        "host_not_allowed", "invalid_request", "internal_error", "database_unavailable"
+    ),
+)
 def list_events(
     database: _DatabaseDependency,
     status: EventStatus | None = None,
@@ -52,7 +58,16 @@ def list_events(
     )
 
 
-@router.get("/events/{event_id}")
+@router.get(
+    "/events/{event_id}",
+    responses=error_responses(
+        "host_not_allowed",
+        "event_not_found",
+        "invalid_request",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def get_event(database: _DatabaseDependency, event_id: _EventId) -> EventDetail:
     detail = event_queries.get_event_detail(database, event_id)
     if detail is None:
@@ -60,7 +75,16 @@ def get_event(database: _DatabaseDependency, event_id: _EventId) -> EventDetail:
     return detail
 
 
-@router.get("/events/{event_id}/correlations")
+@router.get(
+    "/events/{event_id}/correlations",
+    responses=error_responses(
+        "host_not_allowed",
+        "event_not_found",
+        "invalid_request",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def list_correlations(
     database: _DatabaseDependency,
     event_id: _EventId,
@@ -73,7 +97,16 @@ def list_correlations(
     return page
 
 
-@router.get("/events/{event_id}/evidence")
+@router.get(
+    "/events/{event_id}/evidence",
+    responses=error_responses(
+        "host_not_allowed",
+        "event_not_found",
+        "invalid_request",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def list_gap_evidence(
     database: _DatabaseDependency,
     event_id: _EventId,
@@ -86,7 +119,17 @@ def list_gap_evidence(
     return page
 
 
-@router.get("/events/{event_id}/dispositions/{disposition_id}")
+@router.get(
+    "/events/{event_id}/dispositions/{disposition_id}",
+    responses=error_responses(
+        "host_not_allowed",
+        "event_not_found",
+        "disposition_not_found",
+        "invalid_request",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def get_disposition(
     database: _DatabaseDependency, event_id: _EventId, disposition_id: _DispositionId
 ) -> DispositionRecord:
@@ -98,7 +141,19 @@ def get_disposition(
     return record
 
 
-@router.post("/events/{event_id}/disposition", status_code=201)
+@router.post(
+    "/events/{event_id}/disposition",
+    status_code=201,
+    responses=error_responses(
+        "host_not_allowed",
+        "event_not_found",
+        "event_not_current",
+        "event_status_conflict",
+        "invalid_request",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def create_disposition(
     database: _DatabaseDependency, event_id: _EventId, request: DispositionRequest
 ) -> DispositionResult:

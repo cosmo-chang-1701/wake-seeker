@@ -22,6 +22,10 @@ _SAMPLE_LIMIT = 10
 DEFAULT_GROUND_TRUTH_DIR = Path(__file__).resolve().parents[3] / "data" / "ground_truth"
 
 
+class GroundTruthError(ValueError):
+    """對帳檔本身有問題；呼叫端依此與程式錯誤區分。"""
+
+
 def build_report(database: Database, batch_id: str, ground_truth_dir: Path) -> dict[str, Any]:
     quality = measure_batch(database, batch_id)
     return {**quality.to_report(), "reconciliation": reconcile(quality, ground_truth_dir)}
@@ -37,30 +41,95 @@ def reconcile(quality: BatchQuality, ground_truth_dir: Path) -> dict[str, Any]:
             "events": [],
             "unreadable_files": unreadable,
         }
-    try:
-        items = [
-            _compare(quality, truth, source, metric)
-            for source in SOURCES
-            for metric in RECONCILED_METRICS
-        ]
-        events = [
-            _compare_events(quality, truth, event_type)
-            for event_type in EVENT_TYPES
-            if not _predates_labels(truth, event_type)
-        ]
-        seed = truth["seed"]
-    except (KeyError, TypeError) as error:
-        raise ValueError(f"對帳檔結構不符，缺少或無法解讀欄位：{error}") from error
+    _validate_truth(truth)
+    items = [
+        _compare(quality, truth, source, metric)
+        for source in SOURCES
+        for metric in RECONCILED_METRICS
+    ]
+    events = [
+        _compare_events(quality, truth, event_type)
+        for event_type in EVENT_TYPES
+        if not _predates_labels(truth, event_type)
+    ]
     matched = all(item["matched"] for item in items) and all(
         source.balanced for source in quality.sources.values()
     )
     return {
         "status": "matched" if matched else "mismatched",
-        "seed": seed,
+        "seed": truth["seed"],
         "items": items,
         "events": events,
         "unreadable_files": [],
     }
+
+
+def _validate_truth(truth: dict[str, Any]) -> None:
+    """比對前一次驗完結構與型別：之後的任何例外都是程式錯誤，不可歸咎於對帳檔。"""
+    _require(_is_int(truth.get("seed")), "seed")
+    counts = _object(truth.get("counts"), "counts")
+    members = _object(truth.get("members"), "members")
+    for source in SOURCES:
+        source_counts = _object(counts.get(source), f"counts.{source}")
+        source_members = _object(members.get(source), f"members.{source}")
+        for metric in RECONCILED_METRICS:
+            _require(_is_int(source_counts.get(metric)), f"counts.{source}.{metric}")
+            if metric in _COUNT_ONLY:
+                continue
+            field = f"members.{source}.{metric}"
+            if metric == "duplicate":
+                # 鍵是訊息雜湊，屬檔案內容，欄位名稱只報到上一層
+                copies = _object(source_members.get(metric), field)
+                _require(all(map(_is_int, copies.values())), field)
+            else:
+                _strings(source_members.get(metric), field)
+    _validate_injections(truth)
+
+
+def _validate_injections(truth: dict[str, Any]) -> None:
+    injections = _object(truth.get("injections"), "injections")
+    for event_type in EVENT_TYPES:
+        if _predates_labels(truth, event_type):
+            continue
+        entries = _objects(injections.get(event_type), f"injections.{event_type}")
+        if event_type == "dark_target":
+            for field, target in entries:
+                _strings(target.get("rf_event_ids"), f"{field}.rf_event_ids")
+    if "clock_offset" in injections:
+        for field, entry in _objects(injections["clock_offset"], "injections.clock_offset"):
+            _require(isinstance(entry.get("station_id"), str), f"{field}.station_id")
+            _require(_is_int(entry.get("offset_ms")), f"{field}.offset_ms")
+
+
+def _require(valid: bool, field: str) -> None:
+    # 只報欄位名稱：對帳檔的值不得回顯到回應
+    if not valid:
+        raise GroundTruthError(f"對帳檔結構不符，欄位缺少或型別錯誤：{field}")
+
+
+def _is_int(value: object) -> bool:
+    # bool 是 int 的子類別，須另外排除
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _object(value: object, field: str) -> dict[str, Any]:
+    _require(isinstance(value, dict), field)
+    assert isinstance(value, dict)
+    return value
+
+
+def _objects(value: object, field: str) -> list[tuple[str, dict[str, Any]]]:
+    """回傳各元素與其欄位位置。"""
+    _require(isinstance(value, list), field)
+    assert isinstance(value, list)
+    return [
+        (f"{field}[{index}]", _object(entry, f"{field}[{index}]"))
+        for index, entry in enumerate(value)
+    ]
+
+
+def _strings(value: object, field: str) -> None:
+    _require(isinstance(value, list) and all(isinstance(item, str) for item in value), field)
 
 
 def _predates_labels(truth: dict[str, Any], event_type: EventType) -> bool:

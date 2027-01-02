@@ -15,6 +15,7 @@ import { formatScore } from "../components/events/format";
 import { lastValidOffset, Pager } from "../components/Pager";
 import { useDispositionChanges, useDispositions, useOpenEventRequest } from "../dispositions";
 import { EVENT_STATUS_LABELS, EVENT_TYPE_LABELS, formatTime, isEventStatus } from "../labels";
+import { StatusText } from "../components/StatusText";
 
 /** 與 API 預設筆數相同（經驗值） */
 const PAGE_SIZE = 200;
@@ -162,7 +163,7 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
     }
   }, [viewCount]);
 
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement>(null);
   const focusRowOrList = useCallback((eventId: string | null) => {
     const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-event-id]");
     const row = Array.from(buttons ?? []).find((button) => button.dataset.eventId === eventId);
@@ -277,14 +278,13 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
-        <div
+        <section
           ref={listRef}
           className="surface-panel min-w-0 flex-[1.35_1_36rem] overflow-x-auto px-4 py-3.5 focus:outline-none"
-          role="region"
           aria-label="事件列表"
           tabIndex={-1}
         >
-          <p role="status" className="font-semibold tabular-nums">
+          <StatusText className="font-semibold tabular-nums">
             {loading && "事件清單載入中…"}
             {!loading &&
               data !== null &&
@@ -294,7 +294,7 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
                   data.total > data.items.length
                   ? `顯示 ${data.items.length} 筆，共 ${data.total} 筆`
                   : `共 ${data.total} 筆`)}
-          </p>
+          </StatusText>
           {error !== null && (
             <p role="alert">
               無法載入事件清單：{error.message}
@@ -320,7 +320,7 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
             loading={loading}
             onChange={setOffset}
           />
-        </div>
+        </section>
         {selectedId !== null && (
           <EventDetailPanel
             ref={attachPanel}

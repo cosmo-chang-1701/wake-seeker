@@ -67,6 +67,7 @@ export function StageSection({ batchId, batch, running, outcome, onRun }: StageS
         </button>
       </div>
       {/* live region 必須先存在於畫面，之後填入的訊息才會被讀出 */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> 是行內片語元素，不能容納段落，樣式也以 role 選取 */}
       <div role="status">
         {running !== null && (
           <p className="mb-2 text-sm text-ink-muted">

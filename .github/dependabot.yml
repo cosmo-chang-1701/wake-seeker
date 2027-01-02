@@ -1,0 +1,80 @@
+# 每月更新相依套件。cooldown 避開剛發布、尚可能撤回的版本（7 天為經驗值）。
+# uv== 與 ci.yml 的 postgres、Node、Python 版本不在 Dependabot 更新範圍，
+# 須手動同步；.github/scripts/check-pinned-versions.sh 會擋下不一致。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      github-actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/apps/api, /apps/web]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # pyproject.toml 限定 requires-python <3.13，換 Python 次版本或主版本會無法安裝
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # 新的主版本未必是 LTS（奇數版永遠不是），且 ci.yml 的 node-version 不會同步更新，須人工評估
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      # nginx 偶數次版本是 stable、奇數是 mainline，自動升次版本會換到 mainline
+      - dependency-name: nginxinc/nginx-unprivileged
+        update-types: [version-update:semver-minor]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      docker-compose-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # PostgreSQL 主版本的資料目錄格式不相容，既有的 volume 會無法啟動
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      uv-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]

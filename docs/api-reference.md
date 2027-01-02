@@ -4,11 +4,12 @@
 
 ## REST API
 
-路徑以 `/api` 開頭者由 `web` 服務反向代理到後端。回應為 JSON。標示「擴充」的八個端點不在 [docs/spec/06-rest-api.md](spec/06-rest-api.md) 的清單中。
+路徑以 `/api` 開頭者以及 `/healthz` 由 `web` 服務反向代理到後端。回應為 JSON。完整機器可讀契約見 [apps/api/openapi.json](../apps/api/openapi.json)。標示「擴充」的九個端點不在 [docs/spec/06-rest-api.md](spec/06-rest-api.md) 的清單中。
 
 | 方法與路徑 | 說明 | 參數 |
 |---|---|---|
-| `GET /healthz` | 健康檢查（僅在 `api` 服務上，`web` 不代理） | |
+| `GET /healthz` | 存活檢查（經 `web` 代理，僅檢查行程存活，不查資料庫） | |
+| `GET /readyz`（擴充） | 就緒檢查（僅在 `api` 服務上，`web` 不代理，回 404）；開新連線執行 `SELECT 1`（單一探測名額序列化，語句與鎖等待期限 2 秒、連線期限 5 秒），失敗回 503 `database_unavailable` | |
 | `POST /api/ingest/batch` | 匯入原始訊息批次（只做落地），回傳 `batch_id` | 內容為 JSONL，`Content-Type: application/x-ndjson`，上限 50 MiB；`source_name` |
 | `POST /api/pipeline/run` | 對已匯入的批次執行管線，回傳 `run_id` | JSON：`batch_id`、`stage`（選填） |
 | `GET /api/pipeline/runs` | 管線執行紀錄與各階段筆數、耗時；失敗訊息僅回傳可公開的內容 | `batch_id`、`limit`（1–200，預設 20）、`offset` |
@@ -77,31 +78,49 @@ curl -H 'Content-Type: application/json' \
 - 上傳：上限 50 MiB，每個 `api` 行程同時只接收一個；讀完上傳內容的期限 60 秒。經 `web` 時，nginx 先收完整個內容才轉給 `api`，這 60 秒只涵蓋 nginx 到 `api` 的傳送；直接連 `api`（或經前端開發伺服器）時則涵蓋呼叫端的整個上傳。
 - 資料庫連線：每個 `api` 行程至多同時使用 20 個請求連線，超出的請求排隊等待。
 - PostgreSQL：API 請求的語句期限 30 秒、鎖等待期限 10 秒；匯入與管線執行不限語句時間，鎖等待期限仍適用。建立連線期限 5 秒（資料庫網址或 `PG*` 環境變數有指定時以指定值為準）。SQLite 沒有語句期限，鎖等待 5 秒。
-- `web`：連到 `api` 的期限 5 秒，等待回應的期限 300 秒。超過 300 秒時回 504 `upstream_timeout`，但管線可能仍在執行並完成；重跑前先查看執行紀錄（資料管線頁或 `GET /api/pipeline/runs`）。尚未結束的階段不會出現在紀錄中，因此執行中的紀錄也可能顯示為成功；完整執行須看到 `serve` 才算完成。仍在執行時再送出會回 409 `pipeline_busy`。
+- `web`：連到 `api` 的期限 5 秒，等待回應的期限 300 秒。超過 300 秒時回 504 `upstream_timeout`（訊息：「後端處理逾時，操作可能仍在執行；重送前請先確認結果。」），管線可能仍在執行並完成；重跑前先查看執行紀錄（資料管線頁或 `GET /api/pipeline/runs`）。尚未結束的階段不會出現在紀錄中，因此執行中的紀錄也可能顯示為成功；完整執行須看到 `serve` 才算完成。仍在執行時再送出會回 409 `pipeline_busy`。
+- 未知路徑：前端採 hash 路由，只有根路徑 `/` 回傳 `index.html`；經 `web` 存取 `/api/` 以外的未知路徑（包含未開放的 `/readyz`、`/docs` 或缺少的靜態檔）一律回 404 頁面（不回退到 SPA 首頁）。未知的 `/api/` 路徑（無論經 `web` 轉發或直接連 `api`）以及直接連 `api` 的其他未知路徑，則回統一 JSON 格式的 404 `not_found`。
 
 上傳的大小上限與期限、連線數上限，以及 PostgreSQL 的語句與鎖等待期限，設定於 [apps/api/config/service.toml](../apps/api/config/service.toml)。
 
 ### 錯誤格式
 
 ```json
-{"error": {"code": "pipeline_busy", "message": "另一個管線正在執行中，請稍後再試"}}
+{"error": {"code": "pipeline_busy", "message": "另一個批次或管線作業正在執行中，請稍後再試"}}
 ```
 
-| HTTP 狀態 | `code` |
-|---|---|
-| 400 | `host_not_allowed`（見[網路開放範圍](installation-and-operations.md#網路開放範圍)）、`upload_incomplete`（上傳途中連線中斷，批次未匯入；通常只在不經 `web`、直接連 `api` 時發生，呼叫端多半收不到此回應） |
-| 404 | `not_found`、`batch_not_found`、`vessel_not_found`、`event_not_found` |
-| 405 | `method_not_allowed` |
-| 408 | `upload_timeout` |
-| 409 | `pipeline_busy`、`stage_prerequisite`、`event_status_conflict`、`event_not_current` |
-| 413 | `payload_too_large` |
-| 415 | `unsupported_media_type` |
-| 422 | `invalid_request`、`invalid_batch` |
-| 500 | `pipeline_failed`、`ground_truth_invalid`、`internal_error` |
-| 502、503、504 | `upstream_unavailable`、`database_unavailable`、`upstream_timeout` |
-| 其他 HTTP 錯誤 | `http_error` |
+下表列出 `api.errors.ERROR_CATALOG` 的全部錯誤代碼，以及僅由 `web`（nginx）反向代理層產生的四個代碼（標示「僅 nginx」）。`host_not_allowed`、`payload_too_large`、`internal_error` 在請求尚未送到 `api` 時也可能由 nginx 以相同 JSON 格式直接回應。
 
-`GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；或持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](installation-and-operations.md#升級既有資料庫)）。503 `database_unavailable` 除了無法連線資料庫，也可能是資料庫忙碌：SQLite 鎖等待逾時，或 PostgreSQL 的鎖等待、語句逾時，稍後重送即可（重複上傳不新增資料，重跑不產生重複的事件與資料；[推論紀錄](limitations-and-ci.md#管線與執行)與 `pipeline_runs` 是執行紀錄，會逐次新增）。管線各階段分別提交，`POST /api/pipeline/run` 回 503 時較早的階段可能已經寫入。
+| HTTP 狀態 | `code` | 來源／說明 |
+|---|---|---|
+| 400 | `host_not_allowed` | Host 不在允許清單（見[網路開放範圍](installation-and-operations.md#網路開放範圍)）；`api` 與 nginx 都會檢查 |
+| 400 | `upload_incomplete` | 上傳途中連線中斷，批次未匯入（通常只在不經 `web`、直接連 `api` 時發生，呼叫端多半收不到此回應） |
+| 400 | `bad_request` | 僅 nginx：解析 Host 前的請求格式錯誤，或標頭過大（nginx 內部 494 轉為 400） |
+| 404 | `not_found` | 找不到指定的路徑或資源 |
+| 404 | `batch_not_found` | 找不到指定的批次 |
+| 404 | `vessel_not_found` | 找不到此船舶的定位資料 |
+| 404 | `event_not_found` | 找不到指定的事件 |
+| 404 | `disposition_not_found` | 找不到指定的處置紀錄，或該紀錄不屬於指定的事件 |
+| 405 | `method_not_allowed` | 此路徑不支援所用的 HTTP 方法 |
+| 408 | `upload_timeout` | 上傳逾時，請重新上傳 |
+| 409 | `pipeline_busy` | 另一個批次或管線作業正在執行中 |
+| 409 | `stage_prerequisite` | 管線階段前置條件尚未滿足、結果已過期，或相關資料須先重跑 |
+| 409 | `event_status_conflict` | 事件狀態已被更新，請重新整理後再處置 |
+| 409 | `event_not_current` | 此事件已不是現行事件，無法處置 |
+| 413 | `payload_too_large` | 上傳內容超過大小上限；`api` 與 nginx 都會檢查 |
+| 414 | `uri_too_long` | 僅 nginx：請求網址過長 |
+| 415 | `unsupported_media_type` | `Content-Type` 必須是 `application/x-ndjson` |
+| 422 | `invalid_request` | 請求參數或欄位不符規定（含未定義的欄位） |
+| 422 | `invalid_batch` | 批次檔格式不符規定或沒有任何訊息 |
+| 500 | `pipeline_failed` | 管線執行失敗，詳情請查看管線執行紀錄 |
+| 500 | `ground_truth_invalid` | 對帳檔無法使用 |
+| 500 | `internal_error` | 伺服器發生未預期的錯誤；`api` 與 nginx 都會使用 |
+| 502 | `upstream_unavailable` | 僅 nginx：後端服務暫時無法連線 |
+| 503 | `database_unavailable` | 目前無法連線資料庫或資料庫忙碌中，請稍後再試 |
+| 504 | `upstream_timeout` | 僅 nginx：後端處理逾時（訊息：「後端處理逾時，操作可能仍在執行；重送前請先確認結果。」） |
+| 其他 HTTP 錯誤 | `http_error` | 框架例外的備援代碼，狀態碼沿用原例外 |
+
+`GET /api/evaluation/report` 在下列情況回 409 `stage_prerequisite`：該批次的管線階段尚未全部成功或已過期；持有該批次部分內容的其他批次有同樣情形；持有非 `online` 心跳的批次缺少現行站台關聯（見[升級既有資料庫](installation-and-operations.md#升級既有資料庫)）；或本批次內容中由某批次持有的 RF 偵測缺少現行關聯，或仍關聯到已被移出（例如重跑後移入隔離區）的 AIS 定位（須對該持有批次依序執行 `enrich_correlate` 與 `serve`）。503 `database_unavailable` 除了無法連線資料庫，也可能是資料庫忙碌：SQLite 鎖等待逾時，或 PostgreSQL 的鎖等待、語句逾時，稍後重送即可（重複上傳不新增資料，重跑不產生重複的事件與資料；[推論紀錄](limitations-and-ci.md#管線與執行)與 `pipeline_runs` 是執行紀錄，會逐次新增）。管線各階段分別提交，`POST /api/pipeline/run` 回 503 時較早的階段可能已經寫入。
 
 同一時間只允許一個管線執行，匯入也算在內；此時另外送出的匯入與管線執行請求會收到 409 `pipeline_busy`，稍後重送即可，查詢類請求不會因此被拒。另一個批次仍在上傳或匯入中時，新的匯入請求同樣回 409 `pipeline_busy`。使用 SQLite 時這個鎖的範圍另有限制（見[已知限制](limitations-and-ci.md#管線與執行)）。管線在請求內同步執行，回應時即已完成。
 

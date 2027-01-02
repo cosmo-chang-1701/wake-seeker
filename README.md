@@ -61,10 +61,10 @@ docker compose run --rm api python -m eval.run             # 執行評估報告
 |---|---|
 | [docs/SPEC.md](docs/SPEC.md) | 系統規格書（M1–M4 需求與驗收標準） |
 | [docs/architecture.md](docs/architecture.md) | 系統架構、資料流圖、技術組成、設計決策、工作台明細與目錄結構 |
-| [docs/installation-and-operations.md](docs/installation-and-operations.md) | 安裝設定、網路開放、資料庫帳號、升級與手動匯入 |
-| [docs/api-reference.md](docs/api-reference.md) | REST API 端點、錯誤碼、處置稽核與 API 指標 |
+| [docs/installation-and-operations.md](docs/installation-and-operations.md) | 安裝設定、網路與容器隔離、資料庫帳號、升級與手動匯入 |
+| [docs/api-reference.md](docs/api-reference.md) | REST API 端點、OpenAPI、錯誤碼、處置稽核與 API 指標 |
 | [docs/pipeline-and-evaluation.md](docs/pipeline-and-evaluation.md) | 管線 CLI、對帳指標、判定規則與事件偵測評估 |
-| [docs/limitations-and-ci.md](docs/limitations-and-ci.md) | 已知限制、持續整合、固定版本更新與第三方授權 |
+| [docs/limitations-and-ci.md](docs/limitations-and-ci.md) | 已知限制、持續整合、Dependabot、固定版本更新與第三方授權 |
 
 ## 授權
 

@@ -1,4 +1,5 @@
 import type { ApiData } from "../../api/useApiData";
+import { StatusText } from "../StatusText";
 
 interface SourceStatusProps {
   label: string;
@@ -9,7 +10,7 @@ interface SourceStatusProps {
 export function SourceStatus({ label, source }: SourceStatusProps) {
   return (
     <>
-      <p role="status">{source.loading && `${label}載入中…`}</p>
+      <StatusText>{source.loading && `${label}載入中…`}</StatusText>
       {source.error !== null && (
         <p role="alert">
           無法載入{label}：{source.error.message}

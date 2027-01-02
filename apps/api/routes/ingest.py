@@ -12,7 +12,7 @@ from starlette.requests import ClientDisconnect
 
 from api.db import Database
 from api.dependencies import get_database, get_service_config
-from api.errors import ApiError
+from api.errors import ApiError, error_responses
 from api.pipeline.messages import is_storable_text, parse_batch
 from api.pipeline.runner import PipelineBusyError, run_landing
 from api.schemas.ingest import IngestResult
@@ -115,7 +115,32 @@ async def _discard_body(request: Request, limit: int, timeout_s: float) -> None:
 
 
 # 一般的 def：解析與寫入皆為阻塞操作，需在執行緒池執行
-@router.post("/ingest/batch")
+@router.post(
+    "/ingest/batch",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "description": "NDJSON 格式的原始訊息批次檔（每行一筆 JSON 物件）",
+            "content": {
+                _MEDIA_TYPE: {
+                    "schema": {"type": "string", "format": "binary"},
+                }
+            },
+        }
+    },
+    responses=error_responses(
+        "host_not_allowed",
+        "upload_incomplete",
+        "upload_timeout",
+        "pipeline_busy",
+        "payload_too_large",
+        "unsupported_media_type",
+        "invalid_request",
+        "invalid_batch",
+        "internal_error",
+        "database_unavailable",
+    ),
+)
 def ingest_batch(
     source_name: Annotated[str, Depends(_source_name)],
     # scope="function"：回應送出前就釋放名額，呼叫端收到結果後可立即上傳下一批

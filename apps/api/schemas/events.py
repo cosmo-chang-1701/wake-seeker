@@ -60,6 +60,9 @@ class AisGapDetails(BaseModel):
 
 
 class ImplausibleJumpDetails(BaseModel):
+    # 序列化時一律輸出預設值，OpenAPI 應將這些欄位標記為必填
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     kind: Literal["implausible_jump"]
     implied_speed_kn: float | None
     speed_limit_kn: float

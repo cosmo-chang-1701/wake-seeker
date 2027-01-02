@@ -1,0 +1,6047 @@
+{
+  "components": {
+    "schemas": {
+      "AisGapDetails": {
+        "properties": {
+          "duration_s": {
+            "title": "Duration S",
+            "type": "number"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/GapEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "evidence_total": {
+            "title": "Evidence Total",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "ais_gap",
+            "title": "Kind",
+            "type": "string"
+          },
+          "threshold_s": {
+            "title": "Threshold S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "duration_s",
+          "threshold_s",
+          "evidence",
+          "evidence_total"
+        ],
+        "title": "AisGapDetails",
+        "type": "object"
+      },
+      "AvailableCorrelation": {
+        "properties": {
+          "evaluated": {
+            "title": "Evaluated",
+            "type": "integer"
+          },
+          "events": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "dark_target",
+                "ais_gap",
+                "implausible_jump",
+                "station_degraded"
+              ]
+            },
+            "title": "Events",
+            "type": "object"
+          },
+          "levels": {
+            "$ref": "#/components/schemas/ConfidenceCounts"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "null"
+          },
+          "status": {
+            "const": "available",
+            "title": "Status",
+            "type": "string"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
+          },
+          "unmatched": {
+            "title": "Unmatched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "success_rate",
+          "evaluated",
+          "matched",
+          "unmatched",
+          "levels",
+          "events",
+          "reason"
+        ],
+        "title": "AvailableCorrelation",
+        "type": "object"
+      },
+      "BatchItem": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "landed_at": {
+            "title": "Landed At",
+            "type": "string"
+          },
+          "message_count": {
+            "title": "Message Count",
+            "type": "integer"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/BatchStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "source_name",
+          "message_count",
+          "landed_at",
+          "stages"
+        ],
+        "title": "BatchItem",
+        "type": "object"
+      },
+      "BatchStage": {
+        "properties": {
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "input_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Count"
+          },
+          "new_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Count"
+          },
+          "output_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Count"
+          },
+          "stage": {
+            "enum": [
+              "landing",
+              "normalize",
+              "dedupe_validate",
+              "enrich_correlate",
+              "serve"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "success",
+              "failed",
+              "stale",
+              "not_run"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "state",
+          "input_count",
+          "output_count",
+          "new_count",
+          "duration_ms",
+          "finished_at"
+        ],
+        "title": "BatchStage",
+        "type": "object"
+      },
+      "ConfidenceCounts": {
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "integer"
+          },
+          "medium": {
+            "title": "Medium",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "high",
+          "medium",
+          "low"
+        ],
+        "title": "ConfidenceCounts",
+        "type": "object"
+      },
+      "CorrelationEvidence": {
+        "properties": {
+          "anchor": {
+            "$ref": "#/components/schemas/RecordTrace"
+          },
+          "candidate_count": {
+            "title": "Candidate Count",
+            "type": "integer"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreComponent"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "confidence_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Level"
+          },
+          "correlation_id": {
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "fingerprint_mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint Mmsi"
+          },
+          "fingerprint_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint Share"
+          },
+          "fingerprint_support": {
+            "title": "Fingerprint Support",
+            "type": "integer"
+          },
+          "gate_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate M"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "rf_ais",
+              "ais_track",
+              "station_heartbeat"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "role": {
+            "enum": [
+              "subject",
+              "evidence"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "unmatched"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "time_delta_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Delta Ms"
+          }
+        },
+        "required": [
+          "correlation_id",
+          "role",
+          "kind",
+          "status",
+          "mmsi",
+          "candidate_count",
+          "time_delta_ms",
+          "distance_m",
+          "gate_m",
+          "confidence",
+          "confidence_level",
+          "components",
+          "fingerprint_mmsi",
+          "fingerprint_support",
+          "fingerprint_share",
+          "is_current",
+          "anchor",
+          "matched"
+        ],
+        "title": "CorrelationEvidence",
+        "type": "object"
+      },
+      "DarkTargetDetails": {
+        "properties": {
+          "candidate_count": {
+            "title": "Candidate Count",
+            "type": "integer"
+          },
+          "gate_m": {
+            "title": "Gate M",
+            "type": "number"
+          },
+          "kind": {
+            "const": "dark_target",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "enum": [
+              "known_vessel",
+              "unknown_target",
+              "noise"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "enum": [
+                "known_vessel",
+                "unknown_target",
+                "noise"
+              ]
+            },
+            "title": "Probabilities",
+            "type": "object"
+          },
+          "signal_strength_dbm": {
+            "title": "Signal Strength Dbm",
+            "type": "number"
+          },
+          "threshold_dbm": {
+            "title": "Threshold Dbm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "signal_strength_dbm",
+          "threshold_dbm",
+          "gate_m",
+          "candidate_count",
+          "label",
+          "probabilities",
+          "model_name",
+          "model_version"
+        ],
+        "title": "DarkTargetDetails",
+        "type": "object"
+      },
+      "DashboardSummary": {
+        "properties": {
+          "data_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Time"
+          },
+          "event_trend": {
+            "items": {
+              "$ref": "#/components/schemas/TrendBucket"
+            },
+            "title": "Event Trend",
+            "type": "array"
+          },
+          "events_pending": {
+            "title": "Events Pending",
+            "type": "integer"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualityScore"
+          },
+          "stations": {
+            "$ref": "#/components/schemas/StationTotals"
+          },
+          "synthetic": {
+            "default": true,
+            "title": "Synthetic",
+            "type": "boolean"
+          },
+          "vessels_total": {
+            "title": "Vessels Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "synthetic",
+          "data_time",
+          "vessels_total",
+          "events_pending",
+          "stations",
+          "quality",
+          "event_trend"
+        ],
+        "title": "DashboardSummary",
+        "type": "object"
+      },
+      "Detection": {
+        "properties": {
+          "clock_offset_ms": {
+            "title": "Clock Offset Ms",
+            "type": "integer"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "confidence_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Level"
+          },
+          "correlation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "matched",
+                  "unmatched"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Status"
+          },
+          "detection_id": {
+            "title": "Detection Id",
+            "type": "string"
+          },
+          "event_time": {
+            "title": "Event Time",
+            "type": "string"
+          },
+          "fingerprint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint Id"
+          },
+          "freq_mhz": {
+            "title": "Freq Mhz",
+            "type": "number"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "late_arrival": {
+            "title": "Late Arrival",
+            "type": "boolean"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "position_uncertainty_m": {
+            "title": "Position Uncertainty M",
+            "type": "number"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          },
+          "signal_strength_dbm": {
+            "title": "Signal Strength Dbm",
+            "type": "number"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_id",
+          "detection_id",
+          "station_id",
+          "event_time",
+          "lat",
+          "lon",
+          "position_uncertainty_m",
+          "signal_strength_dbm",
+          "freq_mhz",
+          "fingerprint_id",
+          "late_arrival",
+          "clock_offset_ms",
+          "correlation_status",
+          "mmsi",
+          "confidence",
+          "confidence_level"
+        ],
+        "title": "Detection",
+        "type": "object"
+      },
+      "DispositionRecord": {
+        "properties": {
+          "disposed_at": {
+            "title": "Disposed At",
+            "type": "string"
+          },
+          "disposition_id": {
+            "title": "Disposition Id",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "evidence_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Changed"
+          },
+          "evidence_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Json"
+          },
+          "evidence_json_omitted": {
+            "title": "Evidence Json Omitted",
+            "type": "boolean"
+          },
+          "new_status": {
+            "enum": [
+              "confirmed",
+              "false_positive",
+              "monitoring"
+            ],
+            "title": "New Status",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "operator_role": {
+            "enum": [
+              "duty_operator",
+              "data_engineer",
+              "system_admin"
+            ],
+            "title": "Operator Role",
+            "type": "string"
+          },
+          "previous_status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "false_positive",
+              "monitoring"
+            ],
+            "title": "Previous Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "disposition_id",
+          "event_id",
+          "previous_status",
+          "new_status",
+          "operator_role",
+          "note",
+          "disposed_at",
+          "evidence_json",
+          "evidence_json_omitted",
+          "evidence_changed"
+        ],
+        "title": "DispositionRecord",
+        "type": "object"
+      },
+      "DispositionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "false_positive",
+              "monitoring"
+            ],
+            "title": "Expected Status",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          },
+          "operator_role": {
+            "enum": [
+              "duty_operator",
+              "data_engineer",
+              "system_admin"
+            ],
+            "title": "Operator Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "false_positive",
+              "monitoring"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "expected_status",
+          "operator_role"
+        ],
+        "title": "DispositionRequest",
+        "type": "object"
+      },
+      "DispositionResult": {
+        "properties": {
+          "disposition": {
+            "$ref": "#/components/schemas/DispositionRecord"
+          },
+          "event": {
+            "$ref": "#/components/schemas/EventSummary"
+          }
+        },
+        "required": [
+          "event",
+          "disposition"
+        ],
+        "title": "DispositionResult",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "EvaluationReport": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "dark_targets_found": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dark Targets Found"
+          },
+          "dark_targets_injected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dark Targets Injected"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/EventScore"
+            },
+            "title": "Scores",
+            "type": "array"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_ground_truth"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/EvaluationThresholds"
+          },
+          "unreadable_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreadable Files",
+            "type": "array"
+          },
+          "untraceable_events": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Untraceable Events"
+          }
+        },
+        "required": [
+          "synthetic",
+          "batch_id",
+          "status",
+          "seed",
+          "thresholds",
+          "scores",
+          "dark_targets_injected",
+          "dark_targets_found",
+          "untraceable_events",
+          "unreadable_files"
+        ],
+        "title": "EvaluationReport",
+        "type": "object"
+      },
+      "EvaluationThresholds": {
+        "properties": {
+          "gap_min_iou": {
+            "title": "Gap Min Iou",
+            "type": "number"
+          },
+          "min_precision": {
+            "title": "Min Precision",
+            "type": "number"
+          },
+          "min_recall": {
+            "title": "Min Recall",
+            "type": "number"
+          }
+        },
+        "required": [
+          "min_precision",
+          "min_recall",
+          "gap_min_iou"
+        ],
+        "title": "EvaluationThresholds",
+        "type": "object"
+      },
+      "EventCounts": {
+        "description": "欄位須涵蓋 EventTypeName 的全部型別。",
+        "properties": {
+          "ais_gap": {
+            "default": 0,
+            "title": "Ais Gap",
+            "type": "integer"
+          },
+          "dark_target": {
+            "default": 0,
+            "title": "Dark Target",
+            "type": "integer"
+          },
+          "implausible_jump": {
+            "default": 0,
+            "title": "Implausible Jump",
+            "type": "integer"
+          },
+          "station_degraded": {
+            "default": 0,
+            "title": "Station Degraded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dark_target",
+          "ais_gap",
+          "implausible_jump",
+          "station_degraded"
+        ],
+        "title": "EventCounts",
+        "type": "object"
+      },
+      "EventDetail": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "correlations": {
+            "items": {
+              "$ref": "#/components/schemas/CorrelationEvidence"
+            },
+            "title": "Correlations",
+            "type": "array"
+          },
+          "correlations_total": {
+            "title": "Correlations Total",
+            "type": "integer"
+          },
+          "data_version": {
+            "title": "Data Version",
+            "type": "integer"
+          },
+          "details": {
+            "discriminator": {
+              "mapping": {
+                "ais_gap": "#/components/schemas/AisGapDetails",
+                "dark_target": "#/components/schemas/DarkTargetDetails",
+                "implausible_jump": "#/components/schemas/ImplausibleJumpDetails",
+                "station_degraded": "#/components/schemas/StationDegradedDetails"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DarkTargetDetails"
+              },
+              {
+                "$ref": "#/components/schemas/AisGapDetails"
+              },
+              {
+                "$ref": "#/components/schemas/ImplausibleJumpDetails"
+              },
+              {
+                "$ref": "#/components/schemas/StationDegradedDetails"
+              }
+            ],
+            "title": "Details"
+          },
+          "detected_at": {
+            "title": "Detected At",
+            "type": "string"
+          },
+          "dispositions": {
+            "items": {
+              "$ref": "#/components/schemas/DispositionRecord"
+            },
+            "title": "Dispositions",
+            "type": "array"
+          },
+          "ended_at": {
+            "title": "Ended At",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "enum": [
+              "dark_target",
+              "ais_gap",
+              "implausible_jump",
+              "station_degraded"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "position_uncertainty_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Uncertainty M"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Id"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "false_positive",
+              "monitoring"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "track_fragment": {
+            "items": {
+              "$ref": "#/components/schemas/TrackFragmentPoint"
+            },
+            "title": "Track Fragment",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event_id",
+          "batch_id",
+          "event_type",
+          "status",
+          "mmsi",
+          "station_id",
+          "started_at",
+          "ended_at",
+          "lat",
+          "lon",
+          "position_uncertainty_m",
+          "confidence",
+          "detected_at",
+          "is_current",
+          "details",
+          "track_fragment",
+          "correlations",
+          "correlations_total",
+          "dispositions",
+          "data_version"
+        ],
+        "title": "EventDetail",
+        "type": "object"
+      },
+      "EventScore": {
+        "properties": {
+          "event_type": {
+            "enum": [
+              "dark_target",
+              "ais_gap",
+              "implausible_jump",
+              "station_degraded"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_type",
+          "tp",
+          "fp",
+          "fn",
+          "precision",
+          "recall",
+          "passed"
+        ],
+        "title": "EventScore",
+        "type": "object"
+      },
+      "EventSummary": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "detected_at": {
+            "title": "Detected At",
+            "type": "string"
+          },
+          "ended_at": {
+            "title": "Ended At",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "enum": [
+              "dark_target",
+              "ais_gap",
+              "implausible_jump",
+              "station_degraded"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "position_uncertainty_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Uncertainty M"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Id"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "false_positive",
+              "monitoring"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "batch_id",
+          "event_type",
+          "status",
+          "mmsi",
+          "station_id",
+          "started_at",
+          "ended_at",
+          "lat",
+          "lon",
+          "position_uncertainty_m",
+          "confidence",
+          "detected_at",
+          "is_current"
+        ],
+        "title": "EventSummary",
+        "type": "object"
+      },
+      "GapEvidence": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "fingerprint",
+              "nearby"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "detection_id": {
+            "title": "Detection Id",
+            "type": "string"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_id",
+          "detection_id",
+          "basis"
+        ],
+        "title": "GapEvidence",
+        "type": "object"
+      },
+      "HealthStatus": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthStatus",
+        "type": "object"
+      },
+      "ImplausibleJumpDetails": {
+        "properties": {
+          "distance_m": {
+            "title": "Distance M",
+            "type": "number"
+          },
+          "elapsed_s": {
+            "title": "Elapsed S",
+            "type": "number"
+          },
+          "implied_speed_kn": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implied Speed Kn"
+          },
+          "kind": {
+            "const": "implausible_jump",
+            "title": "Kind",
+            "type": "string"
+          },
+          "same_time_tolerance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same Time Tolerance M"
+          },
+          "speed_limit_kn": {
+            "title": "Speed Limit Kn",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "implied_speed_kn",
+          "speed_limit_kn",
+          "distance_m",
+          "elapsed_s",
+          "same_time_tolerance_m"
+        ],
+        "title": "ImplausibleJumpDetails",
+        "type": "object"
+      },
+      "IngestResult": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "content_sha256": {
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "message_count": {
+            "title": "Message Count",
+            "type": "integer"
+          },
+          "new_count": {
+            "title": "New Count",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "content_sha256",
+          "message_count",
+          "new_count",
+          "run_id"
+        ],
+        "title": "IngestResult",
+        "type": "object"
+      },
+      "ItemList_BatchItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[BatchItem]",
+        "type": "object"
+      },
+      "ItemList_Detection_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Detection"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[Detection]",
+        "type": "object"
+      },
+      "ItemList_EventSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[EventSummary]",
+        "type": "object"
+      },
+      "ItemList_ModelItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ModelItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[ModelItem]",
+        "type": "object"
+      },
+      "ItemList_QuarantineItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuarantineItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[QuarantineItem]",
+        "type": "object"
+      },
+      "ItemList_RunRecord_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[RunRecord]",
+        "type": "object"
+      },
+      "ItemList_Vessel_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Vessel"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[Vessel]",
+        "type": "object"
+      },
+      "LabelCounts": {
+        "properties": {
+          "known_vessel": {
+            "title": "Known Vessel",
+            "type": "integer"
+          },
+          "noise": {
+            "title": "Noise",
+            "type": "integer"
+          },
+          "unknown_target": {
+            "title": "Unknown Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known_vessel",
+          "unknown_target",
+          "noise"
+        ],
+        "title": "LabelCounts",
+        "type": "object"
+      },
+      "ModelItem": {
+        "properties": {
+          "avg_duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Duration Ms"
+          },
+          "detection_count": {
+            "title": "Detection Count",
+            "type": "integer"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "first_inferred_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Inferred At"
+          },
+          "inference_count": {
+            "title": "Inference Count",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "label_counts": {
+            "$ref": "#/components/schemas/LabelCounts"
+          },
+          "last_inferred_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Inferred At"
+          },
+          "max_duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration Ms"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_name",
+          "model_version",
+          "feature_version",
+          "is_active",
+          "inference_count",
+          "detection_count",
+          "label_counts",
+          "avg_duration_ms",
+          "max_duration_ms",
+          "first_inferred_at",
+          "last_inferred_at"
+        ],
+        "title": "ModelItem",
+        "type": "object"
+      },
+      "PipelineRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "pattern": "^batch-[0-9a-f]{16}$",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "normalize",
+                  "dedupe_validate",
+                  "enrich_correlate",
+                  "serve"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "batch_id"
+        ],
+        "title": "PipelineRunRequest",
+        "type": "object"
+      },
+      "PipelineRunResponse": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageSummary"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "stale_stages": {
+            "items": {
+              "enum": [
+                "normalize",
+                "dedupe_validate",
+                "enrich_correlate",
+                "serve"
+              ],
+              "type": "string"
+            },
+            "title": "Stale Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_id",
+          "stages",
+          "stale_stages"
+        ],
+        "title": "PipelineRunResponse",
+        "type": "object"
+      },
+      "QualityReport": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "content_sha256": {
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "correlation": {
+            "discriminator": {
+              "mapping": {
+                "available": "#/components/schemas/AvailableCorrelation",
+                "not_available": "#/components/schemas/UnavailableCorrelation"
+              },
+              "propertyName": "status"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvailableCorrelation"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableCorrelation"
+              }
+            ],
+            "title": "Correlation"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/Reconciliation"
+          },
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceCounts"
+            },
+            "propertyNames": {
+              "enum": [
+                "ais",
+                "rf",
+                "heartbeat"
+              ]
+            },
+            "title": "Sources",
+            "type": "object"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
+          "total": {
+            "$ref": "#/components/schemas/SourceCounts"
+          }
+        },
+        "required": [
+          "batch_id",
+          "content_sha256",
+          "synthetic",
+          "sources",
+          "total",
+          "correlation",
+          "reconciliation"
+        ],
+        "title": "QualityReport",
+        "type": "object"
+      },
+      "QualityScore": {
+        "description": "資料品質分數。\n\n規格未定義此分數，約定為 valid ÷（valid + quarantined），以 deduped_messages\n中的相異訊息計算（重複上傳不影響分數）；沒有任何訊息時為 null。",
+        "properties": {
+          "quarantined": {
+            "title": "Quarantined",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "valid",
+          "quarantined"
+        ],
+        "title": "QualityScore",
+        "type": "object"
+      },
+      "QuarantineItem": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "quarantined_at": {
+            "title": "Quarantined At",
+            "type": "string"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          },
+          "raw_payload": {
+            "title": "Raw Payload",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/QuarantineReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "ais",
+              "rf",
+              "heartbeat"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_id",
+          "batch_id",
+          "source",
+          "received_at",
+          "quarantined_at",
+          "reasons",
+          "raw_payload"
+        ],
+        "title": "QuarantineItem",
+        "type": "object"
+      },
+      "QuarantineReason": {
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "field"
+        ],
+        "title": "QuarantineReason",
+        "type": "object"
+      },
+      "Reconciliation": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "mismatched",
+              "no_ground_truth"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unreadable_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreadable Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "seed",
+          "items",
+          "events",
+          "unreadable_files"
+        ],
+        "title": "Reconciliation",
+        "type": "object"
+      },
+      "ReconciliationEvent": {
+        "properties": {
+          "detected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "injected": {
+            "title": "Injected",
+            "type": "integer"
+          },
+          "injection": {
+            "enum": [
+              "dark_target",
+              "ais_gap",
+              "implausible_jump",
+              "station_degraded"
+            ],
+            "title": "Injection",
+            "type": "string"
+          }
+        },
+        "required": [
+          "injection",
+          "injected",
+          "detected",
+          "difference"
+        ],
+        "title": "ReconciliationEvent",
+        "type": "object"
+      },
+      "ReconciliationItem": {
+        "properties": {
+          "actual": {
+            "title": "Actual",
+            "type": "integer"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "integer"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "integer"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "boolean"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "missing_samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Samples",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "unexpected_samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unexpected Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "metric",
+          "expected",
+          "actual",
+          "difference",
+          "matched",
+          "missing_samples",
+          "unexpected_samples"
+        ],
+        "title": "ReconciliationItem",
+        "type": "object"
+      },
+      "RecordTrace": {
+        "description": "回溯到 raw_messages 原文的關聯紀錄；後兩欄為儲存的原文，不重新序列化。",
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "clock_offset_ms": {
+            "title": "Clock Offset Ms",
+            "type": "integer"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "late_arrival": {
+            "title": "Late Arrival",
+            "type": "boolean"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "normalized_json": {
+            "title": "Normalized Json",
+            "type": "string"
+          },
+          "position_uncertainty_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Uncertainty M"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          },
+          "raw_payload": {
+            "title": "Raw Payload",
+            "type": "string"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "string"
+          },
+          "reported_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Time"
+          },
+          "source": {
+            "enum": [
+              "ais",
+              "rf",
+              "heartbeat"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Id"
+          }
+        },
+        "required": [
+          "raw_id",
+          "batch_id",
+          "source",
+          "content_hash",
+          "received_at",
+          "reported_time",
+          "event_time",
+          "clock_offset_ms",
+          "late_arrival",
+          "station_id",
+          "lat",
+          "lon",
+          "position_uncertainty_m",
+          "normalized_json",
+          "raw_payload"
+        ],
+        "title": "RecordTrace",
+        "type": "object"
+      },
+      "RunRecord": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "finished_at": {
+            "title": "Finished At",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageRecord"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "success",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_id",
+          "source_name",
+          "status",
+          "started_at",
+          "finished_at",
+          "duration_ms",
+          "stages"
+        ],
+        "title": "RunRecord",
+        "type": "object"
+      },
+      "ScoreComponent": {
+        "properties": {
+          "name": {
+            "enum": [
+              "spatial",
+              "temporal",
+              "fingerprint",
+              "course"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "weight"
+        ],
+        "title": "ScoreComponent",
+        "type": "object"
+      },
+      "SourceCounts": {
+        "properties": {
+          "balanced": {
+            "title": "Balanced",
+            "type": "boolean"
+          },
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "integer"
+          },
+          "format_normalized": {
+            "title": "Format Normalized",
+            "type": "integer"
+          },
+          "late_arrival": {
+            "title": "Late Arrival",
+            "type": "integer"
+          },
+          "missing_value": {
+            "title": "Missing Value",
+            "type": "integer"
+          },
+          "quarantined": {
+            "title": "Quarantined",
+            "type": "integer"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "time_corrected": {
+            "title": "Time Corrected",
+            "type": "integer"
+          },
+          "unique": {
+            "title": "Unique",
+            "type": "integer"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "received",
+          "unique",
+          "duplicate",
+          "late_arrival",
+          "missing_value",
+          "quarantined",
+          "time_corrected",
+          "format_normalized",
+          "valid",
+          "balanced"
+        ],
+        "title": "SourceCounts",
+        "type": "object"
+      },
+      "StageRecord": {
+        "properties": {
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "title": "Finished At",
+            "type": "string"
+          },
+          "input_count": {
+            "title": "Input Count",
+            "type": "integer"
+          },
+          "new_count": {
+            "title": "New Count",
+            "type": "integer"
+          },
+          "output_count": {
+            "title": "Output Count",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "landing",
+              "normalize",
+              "dedupe_validate",
+              "enrich_correlate",
+              "serve"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "success",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "input_count",
+          "output_count",
+          "new_count",
+          "duration_ms",
+          "status",
+          "error",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "StageRecord",
+        "type": "object"
+      },
+      "StageSummary": {
+        "properties": {
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "input_count": {
+            "title": "Input Count",
+            "type": "integer"
+          },
+          "new_count": {
+            "title": "New Count",
+            "type": "integer"
+          },
+          "output_count": {
+            "title": "Output Count",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "landing",
+              "normalize",
+              "dedupe_validate",
+              "enrich_correlate",
+              "serve"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "input_count",
+          "output_count",
+          "new_count",
+          "duration_ms"
+        ],
+        "title": "StageSummary",
+        "type": "object"
+      },
+      "StationDegradedDetails": {
+        "description": "duration_s 自本批次的 anchor 起算；心跳筆數與 max_buffered_records 涵蓋整段期間。",
+        "properties": {
+          "abnormal_heartbeats": {
+            "title": "Abnormal Heartbeats",
+            "type": "integer"
+          },
+          "duration_s": {
+            "title": "Duration S",
+            "type": "number"
+          },
+          "kind": {
+            "const": "station_degraded",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_buffered_records": {
+            "title": "Max Buffered Records",
+            "type": "integer"
+          },
+          "min_heartbeats": {
+            "title": "Min Heartbeats",
+            "type": "integer"
+          },
+          "offline_heartbeats": {
+            "title": "Offline Heartbeats",
+            "type": "integer"
+          },
+          "recovered": {
+            "title": "Recovered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "duration_s",
+          "abnormal_heartbeats",
+          "offline_heartbeats",
+          "min_heartbeats",
+          "max_buffered_records",
+          "recovered"
+        ],
+        "title": "StationDegradedDetails",
+        "type": "object"
+      },
+      "StationItem": {
+        "properties": {
+          "buffered_records": {
+            "title": "Buffered Records",
+            "type": "integer"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "degraded",
+              "offline"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "heartbeat_count": {
+            "title": "Heartbeat Count",
+            "type": "integer"
+          },
+          "is_stale": {
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "last_heartbeat_at": {
+            "title": "Last Heartbeat At",
+            "type": "string"
+          },
+          "reported_clock_offset_ms": {
+            "title": "Reported Clock Offset Ms",
+            "type": "integer"
+          },
+          "reported_status": {
+            "enum": [
+              "online",
+              "degraded",
+              "offline"
+            ],
+            "title": "Reported Status",
+            "type": "string"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "health",
+          "reported_status",
+          "is_stale",
+          "last_heartbeat_at",
+          "reported_clock_offset_ms",
+          "buffered_records",
+          "heartbeat_count"
+        ],
+        "title": "StationItem",
+        "type": "object"
+      },
+      "StationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "reference_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Time"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "reference_time"
+        ],
+        "title": "StationList",
+        "type": "object"
+      },
+      "StationTotals": {
+        "properties": {
+          "healthy": {
+            "title": "Healthy",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "healthy"
+        ],
+        "title": "StationTotals",
+        "type": "object"
+      },
+      "TrackFragmentPoint": {
+        "properties": {
+          "cog": {
+            "title": "Cog",
+            "type": "number"
+          },
+          "event_time": {
+            "title": "Event Time",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "before",
+              "after"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "sog": {
+            "title": "Sog",
+            "type": "number"
+          }
+        },
+        "required": [
+          "raw_id",
+          "event_time",
+          "lat",
+          "lon",
+          "sog",
+          "cog",
+          "side"
+        ],
+        "title": "TrackFragmentPoint",
+        "type": "object"
+      },
+      "TrackPoint": {
+        "properties": {
+          "clock_offset_ms": {
+            "title": "Clock Offset Ms",
+            "type": "integer"
+          },
+          "cog": {
+            "title": "Cog",
+            "type": "number"
+          },
+          "event_time": {
+            "title": "Event Time",
+            "type": "string"
+          },
+          "is_gap": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Gap"
+          },
+          "is_jump": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Jump"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "late_arrival": {
+            "title": "Late Arrival",
+            "type": "boolean"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          },
+          "segment_break": {
+            "title": "Segment Break",
+            "type": "boolean"
+          },
+          "sog": {
+            "title": "Sog",
+            "type": "number"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_id",
+          "event_time",
+          "lat",
+          "lon",
+          "sog",
+          "cog",
+          "station_id",
+          "late_arrival",
+          "clock_offset_ms",
+          "is_gap",
+          "is_jump",
+          "segment_break"
+        ],
+        "title": "TrackPoint",
+        "type": "object"
+      },
+      "TrendBucket": {
+        "properties": {
+          "bucket_start": {
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/EventCounts"
+          }
+        },
+        "required": [
+          "bucket_start",
+          "counts"
+        ],
+        "title": "TrendBucket",
+        "type": "object"
+      },
+      "UnavailableCorrelation": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "const": "not_available",
+            "title": "Status",
+            "type": "string"
+          },
+          "success_rate": {
+            "title": "Success Rate",
+            "type": "null"
+          }
+        },
+        "required": [
+          "status",
+          "success_rate",
+          "reason"
+        ],
+        "title": "UnavailableCorrelation",
+        "type": "object"
+      },
+      "VersionedItemList_CorrelationEvidence_": {
+        "properties": {
+          "data_version": {
+            "title": "Data Version",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CorrelationEvidence"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "data_version"
+        ],
+        "title": "VersionedItemList[CorrelationEvidence]",
+        "type": "object"
+      },
+      "VersionedItemList_GapEvidence_": {
+        "properties": {
+          "data_version": {
+            "title": "Data Version",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GapEvidence"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "data_version"
+        ],
+        "title": "VersionedItemList[GapEvidence]",
+        "type": "object"
+      },
+      "Vessel": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "cog": {
+            "title": "Cog",
+            "type": "number"
+          },
+          "last_event_time": {
+            "title": "Last Event Time",
+            "type": "string"
+          },
+          "last_raw_id": {
+            "title": "Last Raw Id",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "mmsi": {
+            "title": "Mmsi",
+            "type": "string"
+          },
+          "ship_type": {
+            "title": "Ship Type",
+            "type": "string"
+          },
+          "sog": {
+            "title": "Sog",
+            "type": "number"
+          }
+        },
+        "required": [
+          "mmsi",
+          "ship_type",
+          "last_raw_id",
+          "batch_id",
+          "last_event_time",
+          "lat",
+          "lon",
+          "sog",
+          "cog"
+        ],
+        "title": "Vessel",
+        "type": "object"
+      },
+      "VesselTrack": {
+        "properties": {
+          "mmsi": {
+            "title": "Mmsi",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TrackPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mmsi",
+          "points",
+          "total"
+        ],
+        "title": "VesselTrack",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Harbor Signal Platform API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/batches": {
+      "get": {
+        "operationId": "get_batches_api_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_BatchItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Batches"
+      }
+    },
+    "/api/dashboard/summary": {
+      "get": {
+        "operationId": "dashboard_summary_api_dashboard_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Dashboard Summary"
+      }
+    },
+    "/api/detections": {
+      "get": {
+        "operationId": "list_detections_api_detections_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "correlation_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "matched",
+                    "unmatched"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Correlation Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_Detection_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Detections"
+      }
+    },
+    "/api/evaluation/report": {
+      "get": {
+        "operationId": "evaluation_report_api_evaluation_report_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "pattern": "^batch-[0-9a-f]{16}$",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "batch_not_found": {
+                    "summary": "找不到指定的批次",
+                    "value": {
+                      "error": {
+                        "code": "batch_not_found",
+                        "message": "找不到指定的批次"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的批次"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "stage_prerequisite": {
+                    "summary": "管線階段前置條件尚未滿足或結果已過期",
+                    "value": {
+                      "error": {
+                        "code": "stage_prerequisite",
+                        "message": "管線階段前置條件尚未滿足或結果已過期"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "管線階段前置條件尚未滿足或結果已過期"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ground_truth_invalid": {
+                    "summary": "對帳檔無法使用",
+                    "value": {
+                      "error": {
+                        "code": "ground_truth_invalid",
+                        "message": "對帳檔無法使用"
+                      }
+                    }
+                  },
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "對帳檔無法使用；伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Evaluation Report"
+      }
+    },
+    "/api/events": {
+      "get": {
+        "operationId": "list_events_api_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "confirmed",
+                    "false_positive",
+                    "monitoring"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "dark_target",
+                    "ais_gap",
+                    "implausible_jump",
+                    "station_degraded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^batch-[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_superseded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Superseded",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_EventSummary_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Events"
+      }
+    },
+    "/api/events/{event_id}": {
+      "get": {
+        "operationId": "get_event_api_events__event_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "pattern": "^evt-[0-9a-f]{16}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "event_not_found": {
+                    "summary": "找不到指定的事件",
+                    "value": {
+                      "error": {
+                        "code": "event_not_found",
+                        "message": "找不到指定的事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的事件"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Event"
+      }
+    },
+    "/api/events/{event_id}/correlations": {
+      "get": {
+        "operationId": "list_correlations_api_events__event_id__correlations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "pattern": "^evt-[0-9a-f]{16}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionedItemList_CorrelationEvidence_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "event_not_found": {
+                    "summary": "找不到指定的事件",
+                    "value": {
+                      "error": {
+                        "code": "event_not_found",
+                        "message": "找不到指定的事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的事件"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Correlations"
+      }
+    },
+    "/api/events/{event_id}/disposition": {
+      "post": {
+        "operationId": "create_disposition_api_events__event_id__disposition_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "pattern": "^evt-[0-9a-f]{16}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispositionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispositionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "event_not_found": {
+                    "summary": "找不到指定的事件",
+                    "value": {
+                      "error": {
+                        "code": "event_not_found",
+                        "message": "找不到指定的事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的事件"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "event_not_current": {
+                    "summary": "此事件已不是現行事件，無法處置",
+                    "value": {
+                      "error": {
+                        "code": "event_not_current",
+                        "message": "此事件已不是現行事件，無法處置"
+                      }
+                    }
+                  },
+                  "event_status_conflict": {
+                    "summary": "事件狀態已被更新，請重新整理後再處置",
+                    "value": {
+                      "error": {
+                        "code": "event_status_conflict",
+                        "message": "事件狀態已被更新，請重新整理後再處置"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "此事件已不是現行事件，無法處置；事件狀態已被更新，請重新整理後再處置"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Create Disposition"
+      }
+    },
+    "/api/events/{event_id}/dispositions/{disposition_id}": {
+      "get": {
+        "operationId": "get_disposition_api_events__event_id__dispositions__disposition_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "pattern": "^evt-[0-9a-f]{16}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "disposition_id",
+            "required": true,
+            "schema": {
+              "pattern": "^dsp-[0-9a-f]{32}$",
+              "title": "Disposition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispositionRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "disposition_not_found": {
+                    "summary": "找不到指定的處置紀錄",
+                    "value": {
+                      "error": {
+                        "code": "disposition_not_found",
+                        "message": "找不到指定的處置紀錄"
+                      }
+                    }
+                  },
+                  "event_not_found": {
+                    "summary": "找不到指定的事件",
+                    "value": {
+                      "error": {
+                        "code": "event_not_found",
+                        "message": "找不到指定的事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的事件；找不到指定的處置紀錄"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Disposition"
+      }
+    },
+    "/api/events/{event_id}/evidence": {
+      "get": {
+        "operationId": "list_gap_evidence_api_events__event_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "pattern": "^evt-[0-9a-f]{16}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionedItemList_GapEvidence_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "event_not_found": {
+                    "summary": "找不到指定的事件",
+                    "value": {
+                      "error": {
+                        "code": "event_not_found",
+                        "message": "找不到指定的事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的事件"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Gap Evidence"
+      }
+    },
+    "/api/ingest/batch": {
+      "post": {
+        "operationId": "ingest_batch_api_ingest_batch_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_name",
+            "required": false,
+            "schema": {
+              "default": "api-upload",
+              "maxLength": 200,
+              "title": "Source Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-ndjson": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "NDJSON 格式的原始訊息批次檔（每行一筆 JSON 物件）",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  },
+                  "upload_incomplete": {
+                    "summary": "上傳中斷，批次未匯入",
+                    "value": {
+                      "error": {
+                        "code": "upload_incomplete",
+                        "message": "上傳中斷，批次未匯入"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務；上傳中斷，批次未匯入"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "upload_timeout": {
+                    "summary": "上傳逾時，請重新上傳",
+                    "value": {
+                      "error": {
+                        "code": "upload_timeout",
+                        "message": "上傳逾時，請重新上傳"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "上傳逾時，請重新上傳"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "pipeline_busy": {
+                    "summary": "另一個批次或管線作業正在執行中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "pipeline_busy",
+                        "message": "另一個批次或管線作業正在執行中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "另一個批次或管線作業正在執行中，請稍後再試"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "批次檔超過大小上限",
+                    "value": {
+                      "error": {
+                        "code": "payload_too_large",
+                        "message": "批次檔超過大小上限"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "批次檔超過大小上限"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unsupported_media_type": {
+                    "summary": "Content-Type 必須是 application/x-ndjson",
+                    "value": {
+                      "error": {
+                        "code": "unsupported_media_type",
+                        "message": "Content-Type 必須是 application/x-ndjson"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content-Type 必須是 application/x-ndjson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_batch": {
+                    "summary": "批次檔格式不符規定或沒有任何訊息",
+                    "value": {
+                      "error": {
+                        "code": "invalid_batch",
+                        "message": "批次檔格式不符規定或沒有任何訊息"
+                      }
+                    }
+                  },
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定；批次檔格式不符規定或沒有任何訊息"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Ingest Batch"
+      }
+    },
+    "/api/models": {
+      "get": {
+        "operationId": "list_models_api_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_ModelItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Models"
+      }
+    },
+    "/api/pipeline/run": {
+      "post": {
+        "operationId": "run_stages_api_pipeline_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "batch_not_found": {
+                    "summary": "找不到指定的批次",
+                    "value": {
+                      "error": {
+                        "code": "batch_not_found",
+                        "message": "找不到指定的批次"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的批次"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "pipeline_busy": {
+                    "summary": "另一個批次或管線作業正在執行中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "pipeline_busy",
+                        "message": "另一個批次或管線作業正在執行中，請稍後再試"
+                      }
+                    }
+                  },
+                  "stage_prerequisite": {
+                    "summary": "管線階段前置條件尚未滿足或結果已過期",
+                    "value": {
+                      "error": {
+                        "code": "stage_prerequisite",
+                        "message": "管線階段前置條件尚未滿足或結果已過期"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "另一個批次或管線作業正在執行中，請稍後再試；管線階段前置條件尚未滿足或結果已過期"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  },
+                  "pipeline_failed": {
+                    "summary": "管線執行失敗，詳情請查看管線執行紀錄",
+                    "value": {
+                      "error": {
+                        "code": "pipeline_failed",
+                        "message": "管線執行失敗，詳情請查看管線執行紀錄"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "管線執行失敗，詳情請查看管線執行紀錄；伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Run Stages"
+      }
+    },
+    "/api/pipeline/runs": {
+      "get": {
+        "operationId": "list_runs_api_pipeline_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^batch-[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_RunRecord_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Runs"
+      }
+    },
+    "/api/quality/report": {
+      "get": {
+        "operationId": "quality_report_api_quality_report_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "pattern": "^batch-[0-9a-f]{16}$",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "batch_not_found": {
+                    "summary": "找不到指定的批次",
+                    "value": {
+                      "error": {
+                        "code": "batch_not_found",
+                        "message": "找不到指定的批次"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的批次"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "stage_prerequisite": {
+                    "summary": "管線階段前置條件尚未滿足或結果已過期",
+                    "value": {
+                      "error": {
+                        "code": "stage_prerequisite",
+                        "message": "管線階段前置條件尚未滿足或結果已過期"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "管線階段前置條件尚未滿足或結果已過期"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ground_truth_invalid": {
+                    "summary": "對帳檔無法使用",
+                    "value": {
+                      "error": {
+                        "code": "ground_truth_invalid",
+                        "message": "對帳檔無法使用"
+                      }
+                    }
+                  },
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "對帳檔無法使用；伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Quality Report"
+      }
+    },
+    "/api/quarantine": {
+      "get": {
+        "operationId": "list_quarantine_api_quarantine_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^batch-[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_QuarantineItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Quarantine"
+      }
+    },
+    "/api/stations": {
+      "get": {
+        "operationId": "list_stations_api_stations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Stations"
+      }
+    },
+    "/api/vessels": {
+      "get": {
+        "operationId": "list_vessels_api_vessels_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5000,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_Vessel_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Vessels"
+      }
+    },
+    "/api/vessels/{mmsi}/track": {
+      "get": {
+        "operationId": "get_vessel_track_api_vessels__mmsi__track_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mmsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{9}$",
+              "title": "Mmsi",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5000,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VesselTrack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "vessel_not_found": {
+                    "summary": "找不到此船舶的定位資料",
+                    "value": {
+                      "error": {
+                        "code": "vessel_not_found",
+                        "message": "找不到此船舶的定位資料"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到此船舶的定位資料"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Vessel Track"
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Healthz"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "每次探測自行開一條連線，才能反映當下是否連得上資料庫。",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Readyz"
+      }
+    }
+  }
+}

@@ -5,7 +5,6 @@ import {
   useImperativeHandle,
   useRef,
   useState,
-  type DependencyList,
   type Ref,
 } from "react";
 
@@ -24,6 +23,7 @@ import { addCoordinateGrid } from "./gridLayer";
 import { onActivate, shapeIcon, textElement } from "./leafletElements";
 import { INITIAL_TILE_STATE, nextTileState, type TileSignal } from "./tileStatus";
 import { trackSegments } from "./track";
+import { StatusText } from "../StatusText";
 
 export interface LayerVisibility {
   vessels: boolean;
@@ -56,7 +56,6 @@ interface SituationMapProps {
 
 interface MapContext {
   map: L.Map;
-  fitted: boolean;
 }
 
 /** 底圖通知列的狀態；none 代表底圖正常或仍在首次載入 */
@@ -160,21 +159,6 @@ function useLayerGroup(context: MapContext | null, visible: boolean): L.LayerGro
   return group;
 }
 
-/** 資料改變時整層重建的圖層 */
-function useLayer(
-  context: MapContext | null,
-  visible: boolean,
-  build: (group: L.LayerGroup) => void,
-  dependencies: DependencyList,
-): void {
-  const group = useLayerGroup(context, visible);
-
-  useEffect(() => {
-    group.clearLayers();
-    build(group);
-  }, dependencies);
-}
-
 function markSelected(marker: L.Marker, selected: boolean): void {
   const element = marker.getElement();
   element?.classList.toggle("is-selected", selected);
@@ -189,7 +173,7 @@ function markSelected(marker: L.Marker, selected: boolean): void {
 function removeMarker(
   group: L.LayerGroup,
   marker: L.Marker,
-  container: HTMLDivElement | null,
+  container: HTMLElement | null,
 ): void {
   const element = marker.getElement();
   // 圖層隱藏時 getElement() 回傳 null（型別宣告只寫 undefined），需以真值判斷
@@ -229,11 +213,13 @@ export function SituationMap({
   onSelectVessel,
   onSelectEvent,
 }: SituationMapProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
   const [context, setContext] = useState<MapContext | null>(null);
   const [notice, setNotice] = useState<BaseMapNotice>("none");
   const baseMapRef = useRef<BaseMap | null>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
+  // 記下已調整過視野的地圖；重建地圖後需再調整一次
+  const fittedMapRef = useRef<L.Map | null>(null);
   const vesselMarkers = useRef(new Map<string, L.Marker>());
   const eventMarkers = useRef(new Map<string, L.Marker>());
   // 標記的事件處理器讀取最新的回呼，父層重新 render 時不必重建圖層
@@ -284,7 +270,7 @@ export function SituationMap({
         ? null
         : new ResizeObserver(() => map.invalidateSize());
     observer?.observe(container);
-    setContext({ map, fitted: false });
+    setContext({ map });
     return () => {
       observer?.disconnect();
       baseMap.remove();
@@ -294,81 +280,73 @@ export function SituationMap({
     };
   }, []);
 
-  useLayer(
-    context,
-    visibility.track,
-    (group) => {
-      for (const segment of trackSegments(track)) {
-        if (segment.length === 1) {
-          // 單一點畫不成線，以圓點呈現才看得到
-          L.circleMarker(segment[0], {
-            radius: 3,
-            color: "#5b2a86",
-            fillOpacity: 1,
-            interactive: false,
-            className: "map-track-point",
-          }).addTo(group);
-        } else {
-          L.polyline(segment, {
-            color: "#5b2a86",
-            weight: 3,
-            interactive: false,
-            className: "map-track-line",
-          }).addTo(group);
-        }
+  // 軌跡、偵測與不確定範圍在資料改變時整層重建
+  const trackGroup = useLayerGroup(context, visibility.track);
+  useEffect(() => {
+    trackGroup.clearLayers();
+    for (const segment of trackSegments(track)) {
+      if (segment.length === 1) {
+        // 單一點畫不成線，以圓點呈現才看得到
+        L.circleMarker(segment[0], {
+          radius: 3,
+          color: "#5b2a86",
+          fillOpacity: 1,
+          interactive: false,
+          className: "map-track-point",
+        }).addTo(trackGroup);
+      } else {
+        L.polyline(segment, {
+          color: "#5b2a86",
+          weight: 3,
+          interactive: false,
+          className: "map-track-line",
+        }).addTo(trackGroup);
       }
-    },
-    [track],
-  );
+    }
+  }, [track, trackGroup]);
 
-  useLayer(
-    context,
-    visibility.detections,
-    (group) => {
-      for (const detection of detections) {
-        const state = detectionState(detection.correlation_status);
-        const style = DETECTION_STATES[state];
-        const summary = [
-          `RF 偵測 ${detection.detection_id}`,
-          `感測站 ${detection.station_id}`,
-          formatTime(detection.event_time),
-          correlationResult(detection),
-          ...(detection.fingerprint_id === null ? [] : [`指紋 ${detection.fingerprint_id}`]),
-        ].join("，");
-        L.circleMarker([detection.lat, detection.lon], {
-          radius: 4,
-          weight: 2,
-          color: style.color,
-          fillOpacity: style.fillOpacity,
-          dashArray: style.dashArray,
-          className: `map-detection map-detection-${state}`,
-        })
-          .bindTooltip(textElement(summary))
-          .addTo(group);
-      }
-    },
-    [detections],
-  );
+  const detectionGroup = useLayerGroup(context, visibility.detections);
+  useEffect(() => {
+    detectionGroup.clearLayers();
+    for (const detection of detections) {
+      const state = detectionState(detection.correlation_status);
+      const style = DETECTION_STATES[state];
+      const summary = [
+        `RF 偵測 ${detection.detection_id}`,
+        `感測站 ${detection.station_id}`,
+        formatTime(detection.event_time),
+        correlationResult(detection),
+        ...(detection.fingerprint_id === null ? [] : [`指紋 ${detection.fingerprint_id}`]),
+      ].join("，");
+      L.circleMarker([detection.lat, detection.lon], {
+        radius: 4,
+        weight: 2,
+        color: style.color,
+        fillOpacity: style.fillOpacity,
+        dashArray: style.dashArray,
+        className: `map-detection map-detection-${state}`,
+      })
+        .bindTooltip(textElement(summary))
+        .addTo(detectionGroup);
+    }
+  }, [detections, detectionGroup]);
 
-  useLayer(
-    context,
-    visibility.events,
-    (group) => {
-      for (const item of describeEvents(events)) {
-        if (item.uncertaintyRadiusM !== null) {
-          L.circle(item.position, {
-            radius: item.uncertaintyRadiusM,
-            color: "#b3261e",
-            weight: 1,
-            fillOpacity: 0.08,
-            interactive: false,
-            className: "map-uncertainty",
-          }).addTo(group);
-        }
+  const uncertaintyGroup = useLayerGroup(context, visibility.events);
+  useEffect(() => {
+    uncertaintyGroup.clearLayers();
+    for (const item of describeEvents(events)) {
+      if (item.uncertaintyRadiusM !== null) {
+        L.circle(item.position, {
+          radius: item.uncertaintyRadiusM,
+          color: "#b3261e",
+          weight: 1,
+          fillOpacity: 0.08,
+          interactive: false,
+          className: "map-uncertainty",
+        }).addTo(uncertaintyGroup);
       }
-    },
-    [events],
-  );
+    }
+  }, [events, uncertaintyGroup]);
 
   // 船舶標記依 MMSI 沿用而不重建，重新載入時鍵盤焦點才不會遺失
   const vesselGroup = useLayerGroup(context, visibility.vessels);
@@ -394,7 +372,7 @@ export function SituationMap({
         updateMarker(existing, position, icon, title);
       }
     }
-  }, [vessels]);
+  }, [vessels, vesselGroup]);
 
   // 事件標記依 event_id 沿用而不重建：移除元素會遺失鍵盤焦點，重新聚焦又會讓 Leaflet 平移視角
   const eventGroup = useLayerGroup(context, visibility.events);
@@ -424,7 +402,7 @@ export function SituationMap({
         updateMarker(existing, item.position, icon, item.title);
       }
     }
-  }, [events]);
+  }, [events, eventGroup]);
 
   // 選取狀態直接改 class，重建標記會讓鍵盤焦點遺失
   useEffect(() => {
@@ -438,7 +416,7 @@ export function SituationMap({
 
   useEffect(() => {
     // 只在首次載入後調整一次，之後重新整理不可搶走操作員的視角
-    if (context === null || context.fitted || !readyToFit) {
+    if (context === null || fittedMapRef.current === context.map || !readyToFit) {
       return;
     }
     const positions = [...vessels, ...detections, ...events.filter(hasPosition)].map(
@@ -446,7 +424,7 @@ export function SituationMap({
     );
     // 沒有任何位置時不算調整過，之後重試成功仍可依資料調整
     if (positions.length > 0) {
-      context.fitted = true;
+      fittedMapRef.current = context.map;
       context.map.fitBounds(L.latLngBounds(positions), {
         maxZoom: FIT_MAX_ZOOM,
         animate: false,
@@ -464,9 +442,9 @@ export function SituationMap({
             : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-warning-border bg-warning-bg px-3 py-1.5"
         }
       >
-        <p role="status" className="m-0 text-[0.8125rem] font-bold text-warning-ink">
+        <StatusText className="m-0 text-[0.8125rem] font-bold text-warning-ink">
           {NOTICE_TEXT[notice]}
-        </p>
+        </StatusText>
         {notice !== "none" && (
           <button
             ref={retryRef}
@@ -481,10 +459,9 @@ export function SituationMap({
         )}
       </div>
       {/* 寬螢幕扣掉的 16rem 涵蓋地圖上方的頁首（含資料時間）與狀態列，為 1440x1200 瀏覽器實測值 */}
-      <div
+      <section
         ref={containerRef}
         className="situation-map h-[62vh] min-h-[24rem] lg:h-[calc(100vh-16rem)] lg:min-h-[30rem]"
-        role="region"
         aria-label="海域態勢圖"
       />
     </div>

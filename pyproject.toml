@@ -29,6 +29,8 @@ testpaths = ["apps", "eval"]
 norecursedirs = [".*", "node_modules", "dist"]
 # 容器內的非 root 使用者無法寫入 /app，故停用 pytest 快取
 addopts = "--import-mode=importlib -p no:cacheprovider"
+# 僅保留失敗測試的暫存目錄，避免完整測試塞滿容器的 1 GiB /tmp（經驗值）
+tmp_path_retention_policy = "failed"
 
 [tool.mypy]
 python_version = "3.12"

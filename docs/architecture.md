@@ -39,10 +39,19 @@ flowchart LR
 
 ### 技術組成
 
-- 後端：Python 3.12、FastAPI、Pydantic、psycopg 3；相依以 `uv` 鎖定。
+- 後端：Python 3.12、FastAPI、Pydantic、psycopg 3；相依以 `uv` 鎖定，對外 API 契約匯出於 [apps/api/openapi.json](../apps/api/openapi.json)。
 - 資料庫：PostgreSQL 17；不使用 Docker 時可用 SQLite。
-- 前端：React、TypeScript（`strict`）、Vite、Tailwind CSS v4、visx、Leaflet，由非特權版 nginx 提供靜態檔並反向代理 `/api`。
-- 執行與檢查：Docker Compose、GitHub Actions、pytest、Vitest、mypy（`strict`）。
+- 前端：React、TypeScript（`strict`）、Vite、Tailwind CSS v4、visx、Leaflet，由非特權版 nginx 提供靜態檔並反向代理 `/api` 與 `/healthz`。
+- 執行與檢查：Docker Compose、GitHub Actions、pytest、Vitest、mypy（`strict`）、oxlint（前端 lint，規則見 [apps/web/.oxlintrc.json](../apps/web/.oxlintrc.json)）。
+
+### API 契約鏈
+
+後端與前端的 API 型別依下列順序同步，變更後端 schema 或 FastAPI 路由後須重新產生並提交（指令見[固定版本的更新](limitations-and-ci.md#固定版本的更新)）：
+
+1. **後端 Schema**：`apps/api/schemas/` 與各路由的 Pydantic 模型、錯誤回應宣告（`api.errors.ERROR_CATALOG`）。
+2. **`apps/api/openapi.json`**：由 `api.openapi_export` 自 FastAPI 應用程式匯出的 OpenAPI 規格檔；測試會檢查檔案與程式碼一致。
+3. **產生的型別檔**：由 `openapi.json` 產生的 TypeScript 型別（透過 `npm --prefix apps/web run generate:api` 更新）。
+4. **`apps/web/src/api/types.ts`**：前端其餘程式碼統一引用的 API 與領域型別介面。
 
 ### 設計決策
 
@@ -91,7 +100,7 @@ docs/
   api-reference.md               REST API 與處置規格
   pipeline-and-evaluation.md     資料管線、判定規則與事件偵測評估
   limitations-and-ci.md          已知限制、持續整合與第三方授權
-.github/        CI 工作流程與檢查腳本
+.github/        CI 工作流程、Dependabot 設定與檢查腳本
 .claude/        AI 輔助開發守則
 docker-compose.yml
 ```

@@ -57,13 +57,14 @@ published="$(docker compose port web 8080)" || fail "無法查詢 web 發布的�
 
 # 檢查實際套用到容器的設定，而非只看 compose 檔
 expect_container_limits() {
-  local service="$1" container="$2" memory pids cap_drop cap_add privileged security_opt
+  local service="$1" container="$2" memory pids cap_drop cap_add privileged security_opt readonly_rootfs
   memory="$(docker inspect --format '{{.HostConfig.Memory}}' "$container")" &&
     pids="$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$container")" &&
     cap_drop="$(docker inspect --format '{{json .HostConfig.CapDrop}}' "$container")" &&
     cap_add="$(docker inspect --format '{{json .HostConfig.CapAdd}}' "$container")" &&
     privileged="$(docker inspect --format '{{.HostConfig.Privileged}}' "$container")" &&
-    security_opt="$(docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$container")" ||
+    security_opt="$(docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$container")" &&
+    readonly_rootfs="$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$container")" ||
     fail "無法查詢 ${service} 的容器設定"
   # 未設限時為 0、-1 或 <nil>
   [[ "$memory" =~ ^[1-9][0-9]*$ ]] || fail "${service} 未設定記憶體上限：${memory}"
@@ -74,6 +75,33 @@ expect_container_limits() {
   [ "$privileged" = false ] || fail "${service} 不應以特權模式執行：${privileged}"
   grep -qF '"no-new-privileges:true"' <<< "$security_opt" ||
     fail "${service} 未啟用 no-new-privileges：${security_opt}"
+  [ "$readonly_rootfs" = true ] || fail "${service} 未啟用 read_only：${readonly_rootfs}"
+}
+
+container_networks() {
+  local container="$1"
+  docker inspect --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' "$container" |
+    sed '/^$/d' | sort -u
+}
+
+wait_for_healthy() {
+  local service="$1" container status="" attempt
+  container="$(docker compose ps --quiet "$service")" || fail "無法查詢 ${service} 的容器"
+  [ -n "$container" ] || fail "找不到執行中的 ${service} 容器"
+  for attempt in $(seq 1 12); do
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container")" ||
+      fail "無法查詢 ${service} 的健康狀態"
+    # 只有 starting 值得再等；其餘狀態（含空值或日後新增的值）再等也不會自行變好，立即失敗才看得到原因
+    case "$status" in
+      healthy) return 0 ;;
+      starting) ;;
+      unhealthy) fail "${service} 健康狀態為 unhealthy" ;;
+      none) fail "${service} 沒有定義 healthcheck，無法等待其成為 healthy" ;;
+      *) fail "${service} 的健康狀態不是預期值：「${status}」" ;;
+    esac
+    sleep 5
+  done
+  fail "${service} 在期限內未成為 healthy（最後狀態：${status}）"
 }
 
 # 缺少 ndots 設定時，api 的名稱可能被 Docker 內建 DNS 轉送給外部 DNS
@@ -96,6 +124,14 @@ for service in $services; do
   for container in $containers; do
     expect_container_limits "$service" "$container"
     [ "$service" != web ] || expect_web_dns_options "$container"
+    if [ "$service" != web ]; then
+      while IFS= read -r network; do
+        [ -n "$network" ] || continue
+        internal="$(docker network inspect --format '{{.Internal}}' "$network")" ||
+          fail "無法查詢網路 ${network} 的設定"
+        [ "$internal" = true ] || fail "${service} 不應連上非 internal 網路：${network}"
+      done < <(container_networks "$container")
+    fi
     ports="$(docker port "$container")" || fail "無法查詢 ${service} 發布的埠"
     [ -n "$ports" ] || continue
     [ "$service" = web ] || fail "${service} 不應發布任何埠：${ports}"
@@ -104,6 +140,29 @@ for service in $services; do
     fi
   done
 done
+
+# 確認 web 與 db 沒有共用網路，且 web 只能解析 api 而無法解析 db
+web_container="$(docker compose ps --quiet web)" || fail "無法查詢 web 容器"
+db_container="$(docker compose ps --quiet db)" || fail "無法查詢 db 容器"
+[ -n "$web_container" ] || fail "找不到執行中的 web 容器"
+[ -n "$db_container" ] || fail "找不到執行中的 db 容器"
+shared_networks="$(comm -12 <(container_networks "$web_container") <(container_networks "$db_container"))"
+[ -z "$shared_networks" ] || fail "web 與 db 不應共用網路：${shared_networks}"
+
+# /app 本身已歸 root 所有；改測一般可寫但未掛 tmpfs 的 /var/tmp，才能驗證唯讀根檔案系統
+if docker compose exec -T api sh -c 'touch /var/tmp/.ro-probe 2>/dev/null'; then
+  docker compose exec -T api rm -f /var/tmp/.ro-probe || true
+  fail "api 仍可寫入非 tmpfs 路徑 /var/tmp"
+fi
+
+docker compose exec -T web getent hosts api >/dev/null 2>&1 ||
+  fail "web 無法解析 api"
+if docker compose exec -T web getent hosts db >/dev/null 2>&1; then
+  fail "web 不應能解析 db"
+fi
+
+wait_for_healthy api
+wait_for_healthy web
 
 # 範本未代換完成時，nginx 的允許清單不會是設定的值
 rendered="$(docker compose exec -T web cat /etc/nginx/conf.d/default.conf)" ||
@@ -116,8 +175,32 @@ grep -qE '^[[:space:]]*resolver 127\.0\.0\.11[ ;]' <<< "$rendered" ||
   fail "nginx 設定缺少 Docker 內建 DNS 的 resolver"
 grep -qF 'set $api_upstream http://api:8000;' <<< "$rendered" ||
   fail "nginx 設定缺少上游變數"
-[ "$(grep -cF 'proxy_pass $api_upstream;' <<< "$rendered")" -eq 2 ] ||
-  fail "兩個 API location 都應以變數指定上游"
+[ "$(grep -cF 'proxy_pass $api_upstream;' <<< "$rendered")" -eq 3 ] ||
+  fail "三個 API／健康檢查 location 都應以變數指定上游"
+
+request "健康檢查 /healthz" 200 "$base/healthz"
+expect_security_headers
+grep -qi '^content-type: application/json' "$work/header-lines" ||
+  fail "健康檢查 /healthz：回應不是 JSON"
+grep -qF '{"status":"ok"}' "$work/body" ||
+  fail "健康檢查 /healthz：預期 {\"status\":\"ok\"}，實際為 $(head -c 300 "$work/body")"
+
+for missing_path in /readyz /docs /assets/missing-check.js; do
+  request "未開放路徑 ${missing_path}" 404 "$base$missing_path"
+  expect_security_headers
+  if grep -qF 'id="root"' "$work/body"; then
+    fail "未開放路徑 ${missing_path}：不應回傳 SPA 首頁"
+  fi
+done
+
+long_value="$(head -c 9000 /dev/zero | tr '\0' 'a')"
+request "9000 字元 URI" 414 "$base/$long_value"
+expect_error_code uri_too_long
+expect_security_headers
+
+request "9000 字元標頭" 400 --header "X-Oversized: $long_value" "$base/"
+expect_error_code bad_request
+expect_security_headers
 
 for path in / /api/events; do
   request "允許的 Host ${path}" 200 "$base$path"

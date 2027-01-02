@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.db import Database
+from api.pipeline import quality
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch
 from api.pipeline.quality import METRICS, measure_batch
@@ -43,11 +44,11 @@ def truth_dir(client: TestClient, tmp_path: Path) -> Path:
 
 
 def _truth(database: Database, batch: RawBatch) -> dict[str, Any]:
-    quality = measure_batch(database, batch.batch_id)
+    measured = measure_batch(database, batch.batch_id)
     return {
         "seed": 7,
         "raw_sha256": batch.content_sha256,
-        "counts": {name: source.counts for name, source in quality.sources.items()},
+        "counts": {name: source.counts for name, source in measured.sources.items()},
         "members": {
             name: {
                 metric: dict(source.members[metric])
@@ -56,7 +57,7 @@ def _truth(database: Database, batch: RawBatch) -> dict[str, Any]:
                 for metric in METRICS
                 if metric != "received"
             }
-            for name, source in quality.sources.items()
+            for name, source in measured.sources.items()
         },
         "injections": {"ais_gap": [], "dark_target": [], "implausible_jump": []},
     }
@@ -121,6 +122,26 @@ def test_invalid_ground_truth_is_reported(
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "ground_truth_invalid"
     assert str(tmp_path) not in response.text
+
+
+def test_internal_value_error_is_not_blamed_on_ground_truth(
+    client: TestClient,
+    database: Database,
+    tmp_path: Path,
+    truth_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    batch = _batch(tmp_path)
+    run_pipeline(database, batch, CONFIG)
+
+    def explode(*args: object) -> None:
+        raise ValueError("統計程式錯誤")
+
+    monkeypatch.setattr(quality, "_measure_source", explode)
+    response = client.get(_URL, params={"batch_id": batch.batch_id})
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
 
 
 @pytest.mark.parametrize(

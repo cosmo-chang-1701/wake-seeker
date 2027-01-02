@@ -28,6 +28,7 @@ export function Pager({ label, offset, pageSize, total, loading, onChange }: Pag
   // 換頁載入中保留按鈕且只標 aria-disabled，鍵盤操作的焦點才不會遺失
   return (
     <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 這裡不是表單欄位組，改用 <fieldset> 會改變版面與語意
       role="group"
       aria-label={label}
       className="mt-3 flex items-center gap-3 text-sm tabular-nums"
