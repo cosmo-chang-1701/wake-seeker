@@ -2,6 +2,36 @@
 // 請勿手動編輯；後端 schema 變更後請執行 npm --prefix apps/web run generate:api。
 
 export interface ApiSchemas {
+  AbCompareReportResponse: {
+    is_synthetic: boolean;
+    sample_count: number;
+    seed: number;
+    summary: string;
+    test_size: number;
+    variants: Array<ApiSchemas["AbVariantResultResponse"]>;
+    winner_by_f1: string;
+  };
+  AbCompareRequest: {
+    coa_weights_a?: ApiSchemas["CoaWeightsReplayInput"] | null;
+    coa_weights_b?: ApiSchemas["CoaWeightsReplayInput"] | null;
+    sample_count?: number;
+    seed?: number;
+    threshold_a?: number;
+    threshold_b?: number;
+  };
+  AbVariantResultResponse: {
+    coa_adoption_rate: number | null;
+    f1: number;
+    fn: number;
+    fp: number;
+    kind: "rule_vs_ml" | "threshold" | "coa_weights";
+    mean_closure_time_s: number | null;
+    precision: number;
+    recall: number;
+    report_hash: string;
+    top_action_type: string;
+    variant_name: string;
+  };
   ActionPlanResponse: {
     action_type: "increase_sampling" | "dispatch_uav" | "notify_patrol_vessel" | "contact_port" | "continue_monitoring";
     approval_level: "low" | "medium" | "high";
@@ -153,6 +183,12 @@ export interface ApiSchemas {
     state: "success" | "failed" | "stale" | "not_run";
   };
   CoaWeightsInput: {
+    cost_weight?: number;
+    coverage_weight?: number;
+    risk_weight?: number;
+    speed_weight?: number;
+  };
+  CoaWeightsReplayInput: {
     cost_weight?: number;
     coverage_weight?: number;
     risk_weight?: number;
@@ -592,6 +628,22 @@ export interface ApiSchemas {
     noise: number;
     unknown_target: number;
   };
+  LayeredMetricsResponse: {
+    coa_adoption_rate: number | null;
+    f1: number;
+    fn: number;
+    fp: number;
+    layer_key: string;
+    mean_closure_time_s: number | null;
+    mean_detection_latency_s: number | null;
+    mean_human_confirm_time_s: number | null;
+    performance_claim_allowed: boolean;
+    precision: number;
+    recall: number;
+    sample_count: number;
+    tn: number;
+    tp: number;
+  };
   LineageAssociationSnapshotItem: {
     association_id: string;
     snapshot_json: string;
@@ -843,6 +895,48 @@ export interface ApiSchemas {
   RejectPlanRequest: {
     actor: string;
     reason: string;
+  };
+  ReplayReportResponse: {
+    by_freshness: Array<ApiSchemas["LayeredMetricsResponse"]>;
+    by_source: Array<ApiSchemas["LayeredMetricsResponse"]>;
+    feature_version: string;
+    is_synthetic: boolean;
+    limitations: Array<string>;
+    model_name: string;
+    model_version: string;
+    overall_metrics: ApiSchemas["LayeredMetricsResponse"];
+    report_hash: string;
+    report_markdown: string;
+    seed: number;
+    source: string;
+    steps: Array<ApiSchemas["ReplayStepResponse"]>;
+    thresholds: ApiSchemas["ReplayThresholdsResponse"];
+    total_steps: number;
+  };
+  ReplayRunRequest: {
+    coa_weights?: ApiSchemas["CoaWeightsReplayInput"] | null;
+    fn_cost?: number;
+    fp_cost?: number;
+    sample_count?: number;
+    seed?: number;
+    use_ml?: boolean;
+  };
+  ReplayStepResponse: {
+    age_s: number | null;
+    freshness_layer: "live" | "stale" | "expired";
+    position_at: string;
+    seq: number;
+    source: string;
+    source_layer: "official_live" | "volunteer_live" | "synthetic" | "historical";
+    station: string | null;
+    step_kind: "detection" | "fusion" | "event" | "disposition" | "action_plan" | "closure";
+    summary: string;
+    timestamp: string;
+  };
+  ReplayThresholdsResponse: {
+    fn_cost: number;
+    fp_cost: number;
+    risk_threshold: number;
   };
   RiskAssessmentResponse: {
     age_s: number | null;
@@ -1125,6 +1219,24 @@ export interface ApiSchemas {
     semi_major_m: number;
     semi_minor_m: number;
   };
+  UnifiedAuditEventResponse: {
+    action: string;
+    actor: string;
+    actor_role: string | null;
+    audit_key: string;
+    masking_level: "strict" | "partial" | "operational" | "full";
+    note_or_reason: string;
+    record_id: string;
+    reference_id: string | null;
+    table_name: string;
+    timestamp: string;
+  };
+  UnifiedAuditListResponse: {
+    effective_role: "viewer" | "operator" | "approver" | "admin";
+    items: Array<ApiSchemas["UnifiedAuditEventResponse"]>;
+    masking_level: "strict" | "partial" | "operational" | "full";
+    total: number;
+  };
   UpdateTaskExecutionRequest: {
     actor: string;
     assignee?: string | null;
@@ -1250,6 +1362,15 @@ export interface ApiOperations {
     query: never;
     body: never;
     response: ApiSchemas["AisSourcesStatusResponse"];
+  };
+  "GET /api/audit/events": {
+    query: {
+      limit?: number;
+      offset?: number;
+      table_filter?: "all" | "workflow_audit_log" | "event_dispositions" | "track_lineage_events" | "fusion_inference_records";
+    };
+    body: never;
+    response: ApiSchemas["UnifiedAuditListResponse"];
   };
   "GET /api/batches": {
     query: {
@@ -1470,6 +1591,16 @@ export interface ApiOperations {
     };
     body: never;
     response: ApiSchemas["ItemList_QuarantineItem_"];
+  };
+  "POST /api/replay/ab-compare": {
+    query: never;
+    body: ApiSchemas["AbCompareRequest"];
+    response: ApiSchemas["AbCompareReportResponse"];
+  };
+  "POST /api/replay/run": {
+    query: never;
+    body: ApiSchemas["ReplayRunRequest"];
+    response: ApiSchemas["ReplayReportResponse"];
   };
   "GET /api/stations": {
     query: never;

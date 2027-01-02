@@ -1490,3 +1490,149 @@ export interface WorkflowCaseDetailResponse {
   tasks: WorkflowTask[];
   audit: WorkflowAuditEntry[];
 }
+
+// ── M8 情境重播、分層評估、A/B 比較與統一 RBAC 稽核遮罩 ─────────────
+
+export type SourceLayer = "official_live" | "volunteer_live" | "synthetic" | "historical";
+export type FreshnessLayer = "live" | "stale" | "expired";
+export type StepKind = "detection" | "fusion" | "event" | "disposition" | "action_plan" | "closure";
+export type AbKind = "rule_vs_ml" | "threshold" | "coa_weights";
+export type MaskingLevel = "strict" | "partial" | "operational" | "full";
+export type AuditTableFilter =
+  | "all"
+  | "workflow_audit_log"
+  | "event_dispositions"
+  | "track_lineage_events"
+  | "fusion_inference_records";
+
+export interface CoaWeightsReplayInput {
+  coverage_weight?: number;
+  speed_weight?: number;
+  cost_weight?: number;
+  risk_weight?: number;
+}
+
+/** POST /api/replay/run */
+export interface ReplayRunRequest {
+  seed?: number;
+  sample_count?: number;
+  fp_cost?: number;
+  fn_cost?: number;
+  use_ml?: boolean;
+  coa_weights?: CoaWeightsReplayInput | null;
+}
+
+export interface ReplayThresholdsResponse {
+  fp_cost: number;
+  fn_cost: number;
+  risk_threshold: number;
+}
+
+export interface LayeredMetricsResponse {
+  layer_key: string;
+  sample_count: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  tn: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  mean_detection_latency_s: number | null;
+  mean_human_confirm_time_s: number | null;
+  coa_adoption_rate: number | null;
+  mean_closure_time_s: number | null;
+  performance_claim_allowed: boolean;
+}
+
+export interface ReplayStepResponse {
+  seq: number;
+  step_kind: StepKind;
+  timestamp: string;
+  source: string;
+  station: string | null;
+  position_at: string;
+  age_s: number | null;
+  source_layer: SourceLayer;
+  freshness_layer: FreshnessLayer;
+  summary: string;
+}
+
+export interface ReplayReportResponse {
+  seed: number;
+  is_synthetic: boolean;
+  source: string;
+  model_name: string;
+  model_version: string;
+  feature_version: string;
+  thresholds: ReplayThresholdsResponse;
+  total_steps: number;
+  steps: ReplayStepResponse[];
+  overall_metrics: LayeredMetricsResponse;
+  by_source: LayeredMetricsResponse[];
+  by_freshness: LayeredMetricsResponse[];
+  limitations: string[];
+  report_markdown: string;
+  report_hash: string;
+}
+
+/** POST /api/replay/ab-compare */
+export interface AbCompareRequest {
+  seed?: number;
+  sample_count?: number;
+  threshold_a?: number;
+  threshold_b?: number;
+  coa_weights_a?: CoaWeightsReplayInput | null;
+  coa_weights_b?: CoaWeightsReplayInput | null;
+}
+
+export interface AbVariantResultResponse {
+  variant_name: string;
+  kind: AbKind;
+  precision: number;
+  recall: number;
+  f1: number;
+  fp: number;
+  fn: number;
+  coa_adoption_rate: number | null;
+  top_action_type: string;
+  mean_closure_time_s: number | null;
+  report_hash: string;
+}
+
+export interface AbCompareReportResponse {
+  seed: number;
+  is_synthetic: boolean;
+  sample_count: number;
+  test_size: number;
+  variants: AbVariantResultResponse[];
+  winner_by_f1: string;
+  summary: string;
+}
+
+export interface UnifiedAuditEventResponse {
+  audit_key: string;
+  table_name: string;
+  record_id: string;
+  action: string;
+  actor: string;
+  actor_role: string | null;
+  note_or_reason: string;
+  reference_id: string | null;
+  timestamp: string;
+  masking_level: MaskingLevel;
+}
+
+/** GET /api/audit/events */
+export interface UnifiedAuditListResponse {
+  items: UnifiedAuditEventResponse[];
+  total: number;
+  effective_role: RbacRole;
+  masking_level: MaskingLevel;
+}
+
+export interface UnifiedAuditQuery {
+  limit?: number;
+  offset?: number;
+  table_filter?: AuditTableFilter;
+}

@@ -35,6 +35,7 @@ import type {
   fetchQualityReport,
   fetchQuarantine,
   fetchStations,
+  fetchUnifiedAuditEvents,
   fetchVesselTrack,
   fetchVessels,
   fetchWorkflowAudit,
@@ -47,6 +48,8 @@ import type {
   rejectWorkflowPlan,
   revertOntologyLineage,
   runPipeline,
+  runReplay,
+  runReplayAbCompare,
   splitOntologyTrack,
   submitDisposition,
   syncOntology,
@@ -353,6 +356,18 @@ type ClientOperationContracts = {
   "GET /api/workflow/audit": {
     response: Awaited<ReturnType<typeof fetchWorkflowAudit>>;
     query: NonNullable<Parameters<typeof fetchWorkflowAudit>[0]>;
+  };
+  "POST /api/replay/run": {
+    response: Awaited<ReturnType<typeof runReplay>>;
+    body: Parameters<typeof runReplay>[0];
+  };
+  "POST /api/replay/ab-compare": {
+    response: Awaited<ReturnType<typeof runReplayAbCompare>>;
+    body: Parameters<typeof runReplayAbCompare>[0];
+  };
+  "GET /api/audit/events": {
+    response: Awaited<ReturnType<typeof fetchUnifiedAuditEvents>>;
+    query: NonNullable<Parameters<typeof fetchUnifiedAuditEvents>[0]>;
   };
 };
 

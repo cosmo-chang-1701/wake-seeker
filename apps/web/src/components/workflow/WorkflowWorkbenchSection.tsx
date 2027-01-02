@@ -175,6 +175,18 @@ const MAP_WIDTH = 520;
 const MAP_HEIGHT = 220;
 const MAP_PAD_X = 40;
 const MAP_PAD_Y = 26;
+
+function formatLatLabel(lat: number): string {
+  const absText = Math.abs(lat).toFixed(2);
+  const hemisphere = absText === "0.00" || lat >= 0 ? "N" : "S";
+  return `${absText}°${hemisphere}`;
+}
+
+function formatLonLabel(lon: number): string {
+  const absText = Math.abs(lon).toFixed(2);
+  const hemisphere = absText === "0.00" || lon >= 0 ? "E" : "W";
+  return `${absText}°${hemisphere}`;
+}
 const MIN_SPAN_DEG = 0.2;
 
 function isRbacRole(value: string): value is RbacRole {
@@ -870,13 +882,13 @@ export function WorkflowWorkbenchSection({
               strokeWidth="1"
             />
             <text x={MAP_PAD_X} y={16} fontSize="10" fill="#4c6070">
-              {bounds.maxLat.toFixed(2)}°N
+              {formatLatLabel(bounds.maxLat)}
             </text>
             <text x={MAP_PAD_X} y={MAP_HEIGHT - 8} fontSize="10" fill="#4c6070">
-              {bounds.minLat.toFixed(2)}°N
+              {formatLatLabel(bounds.minLat)}
             </text>
             <text x={MAP_PAD_X + 64} y={MAP_HEIGHT - 8} fontSize="10" fill="#4c6070">
-              {bounds.minLon.toFixed(2)}°E
+              {formatLonLabel(bounds.minLon)}
             </text>
             <text
               x={MAP_WIDTH - MAP_PAD_X}
@@ -885,7 +897,7 @@ export function WorkflowWorkbenchSection({
               fontSize="10"
               fill="#4c6070"
             >
-              {bounds.maxLon.toFixed(2)}°E
+              {formatLonLabel(bounds.maxLon)}
             </text>
 
             {plotted.map(({ item, lat, lon, x, y }) => {

@@ -1,4 +1,6 @@
 import type {
+  AbCompareReportResponse,
+  AbCompareRequest,
   ActionPlan,
   AisAuditResponse,
   AisCoverageResponse,
@@ -55,6 +57,8 @@ import type {
   RecommendPlansRequest,
   RecommendPlansResponse,
   RejectPlanRequest,
+  ReplayReportResponse,
+  ReplayRunRequest,
   RiskAssessmentResponse,
   RunRecord,
   StationList,
@@ -70,6 +74,8 @@ import type {
   TrackSummary,
   TrackTimelineResponse,
   TransitionCaseRequest,
+  UnifiedAuditListResponse,
+  UnifiedAuditQuery,
   UpdateTaskExecutionRequest,
   Vessel,
   VesselTrack,
@@ -576,4 +582,28 @@ export function fetchWorkflowAudit(
   signal?: AbortSignal,
 ): Promise<ItemList<WorkflowAuditEntry>> {
   return get(withQuery("/api/workflow/audit", { ...query }), signal, roleHeaders(actorRole));
+}
+
+// ── M8 情境重播、A/B 比較與統一 RBAC 稽核遮罩 ──────────────────────
+
+export function runReplay(
+  payload: ReplayRunRequest,
+  signal?: AbortSignal,
+): Promise<ReplayReportResponse> {
+  return post("/api/replay/run", payload, signal);
+}
+
+export function runReplayAbCompare(
+  payload: AbCompareRequest,
+  signal?: AbortSignal,
+): Promise<AbCompareReportResponse> {
+  return post("/api/replay/ab-compare", payload, signal);
+}
+
+export function fetchUnifiedAuditEvents(
+  query: UnifiedAuditQuery = {},
+  actorRole?: RbacRole,
+  signal?: AbortSignal,
+): Promise<UnifiedAuditListResponse> {
+  return get(withQuery("/api/audit/events", { ...query }), signal, roleHeaders(actorRole));
 }

@@ -14,7 +14,7 @@
 | C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
 | C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | Stage 1 實作完成（待 Gate 確認） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK） |
 | C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0014` + `0015` append-only、Round-2 `67 passed` SQLite+Postgres／`38 passed, 29 skipped` 離線）；Stage 2 嚴格 OpenAPI 型別同步（含 C6 5 端點 + C7 11 端點）、RBAC 切換器、三視圖同步連動 `WorkflowWorkbenchSection`、`WorkflowPage`（`#/workflow`）與測試通過 |
-| C8 | M8 情境重播、分層評估、A/B 比較、WebSocket、RBAC 遮罩、備份腳本與 `ontology.py` 型別修正 | Stage 1 實作完成（待 Gate 確認） | 純標準函式庫＋FastAPI、3 個嚴格 OpenAPI HTTP 端點 + `WS /api/ws/events`、跨四表統一稽核 RBAC 遮罩、雙重方言備份／還原腳本（Docker `--network none` `70 passed, 45 skipped`、`mypy --strict` 0 errors、`generateApiTypes` OK） |
+| C8 | M8 情境重播、分層評估、A/B 比較、WebSocket、RBAC 遮罩、備份腳本與文件收斂 | Stage 1 + Stage 2 實作完成（C0–C8 全部完成） | Stage 1 後端（Docker `--network none` `70 passed, 45 skipped`、`mypy --strict` 0 errors）；Stage 2 契約同步、`wsClient.ts` + 測試、SVG 座標半球標籤修正、`README.md` 民用定位與已知限制（Docker `--network none` `generate-api-types --check` OK、`tsc --noEmit` OK、Vitest **`24 passed (524 tests)`**、全庫安全掃描 `TOTAL_SCAN_HITS=0`） |
 
 ## C0 既有基線驗證結果
 
@@ -252,8 +252,33 @@
   - **Docker `--network none` pytest（DoD 6 檔）**：`70 passed, 45 skipped in 26.76s`（exit 0；skipped 為需 PostgreSQL 之測試案例）。
   - **`mypy --strict --ignore-missing-imports --allow-untyped-decorators`（`replay`、`routes/replay.py`、`schemas/replay.py`、`routes/ontology.py`、`main.py`）**：`Success: no issues found in 10 source files`（exit 0）。
   - **`node:24.24.0-alpine3.25` `generateApiTypes(openapi.json)`**：`generateApiTypes OK, chars=48829, lines=1704`（exit 0）。
-  - **安全與契約掃描（本機路徑／機密／軍事詞彙／`dict[str, object]`）**：`TOTAL_HITS=0`；OpenAPI `additionalProperties: true`、`exclusiveMinimum`、`exclusiveMaximum`、`in: "header"` 皆為 `0`。
+  - **安全與契約掃描（本機路徑／機密／敏感詞／`dict[str, object]`）**：`TOTAL_HITS=0`；OpenAPI `additionalProperties: true`、`exclusiveMinimum`、`exclusiveMaximum`、`in: "header"` 皆為 `0`。
 
-## 待辦與後續邊界
+## C8 Stage 2（M8 Frontend & Docs）實作摘要
 
-- 另行檢查 C6 Stage 2（融合評估／預測前端）、C7 Gate 驗收與 C8 Stage 2（重播／A/B／即時 WebSocket／稽核遮罩前端）。
+- **OpenAPI 型別與 API 契約同步（`apps/web/src/api/{schema.generated,types,client,contract}.ts`）**：
+  - 於 Docker `node:24.24.0-alpine3.25`（`--network none`）重新產生 `schema.generated.ts`。
+  - 補齊 3 個新增 HTTP 端點之嚴格 TypeScript 型別（零 `any`、零 `@ts-*`）、客戶端函式與 `contract.ts` `ClientOperationContracts`：
+    - `POST /api/replay/run`（`runReplay`）
+    - `POST /api/replay/ab-compare`（`runReplayAbCompare`）
+    - `GET /api/audit/events`（`fetchUnifiedAuditEvents`，選填 `actorRole?: RbacRole` 並自動附加 `X-Actor-Role` 標頭）
+  - `ApiContractChecks` 維持 `allOperationsCovered`、`noOperationOverlap` 與 `StrictEquals` 編譯期全數通過。
+- **WebSocket 即時事件客戶端（`apps/web/src/api/wsClient.ts`、`apps/web/src/api/wsClient.test.ts`）**：
+  - 實作 `EventsWebSocketClient`、`createEventsWebSocketClient` 與執行期型別守衛 `parseRealtimeEventMessage`（對齊後端 `RealtimeEventMessage`）。
+  - 支援指數退避自動重連（上限鉗制、重連次數限制、成功連線後歸零）、週期性 `ping`/`pong` 心跳與逾時自動斷線重連、資料時效中繼資料追蹤（`lastEventType`、`lastMessageAt`、`lastPositionAt`、`lastAgeS`、`lastStalenessLevel`、`lastDataMode`、`lastSource`、`lastStation`、`lastPayloadSummary`），以及清理所有計時器且不再重連的 `close()`；以包覆式工廠函式接軌標準 `WebSocket`，全程零 `any`。
+  - 以假 WebSocket 類別與 `vi.useFakeTimers()` 撰寫 13 項離線單元測試（零網路呼叫）。
+- **C7 SVG 座標軸半球標籤修正（`apps/web/src/components/workflow/WorkflowWorkbenchSection.tsx`）**：
+  - 新增 `formatLatLabel`／`formatLonLabel` 動態判斷 `°N`/`°S` 與 `°E`/`°W`（並將四捨五入後之 `0.00` 正規化為 `°N`/`°E`），取代原本寫死之 `°N`/`°E`。
+- **專案文件更新（`README.md`、`docs/upgrade-progress.md`）**：
+  - `README.md` 新增繁體中文（台灣）：民用定位與排除、資料邊界與誠實聲明、外部資料來源目錄與 Attribution（Digitraffic CC BY 4.0、Open Waters ODbL 1.0 / CC0、BarentsWatch NLOD 及僅文件佔位來源）、已知限制（台灣海峽無免費即時源、荷莫茲僅單站、快照可能凍結、官方源僅覆蓋本國水域、公海免費源不存在）、七頁面導覽（含 `#/tracks` 與 `#/workflow`）、可選 `docker-compose.live.yml` 啟用說明，以及 `scripts/db_backup.sh`／`scripts/db_restore.sh` 指令。
+- **驗證結果（Docker `node:24.24.0-alpine3.25`、`--network none`）**：
+  - `node scripts/generate-api-types.mjs --check`：**`GEN_CHECK_OK`（exit 0）**。
+  - `./node_modules/.bin/tsc --noEmit`：**`TSC_OK`（exit 0，零錯誤）**。
+  - `./node_modules/.bin/vitest run`：**`Test Files 24 passed (24)`、`Tests 524 passed (524)`（exit 0）**，含新增 `src/api/wsClient.test.ts`（13 tests）。
+  - `bash .github/scripts/check-pinned-versions.sh`：**`版本固定檢查通過`（exit 0）**。
+  - **全庫安全掃描（本機路徑／機密／敏感詞／`apps/web/src` 排除產生檔之 `any`/`@ts-*`/`dangerouslySetInnerHTML`）**：**`TOTAL_SCAN_HITS=0`**。
+
+## 完成狀態與後續可選工作
+
+- **C0–C8 全部完成**：既有基線、AIS 來源架構與真實轉接器、航跡本體與可逆系譜、融合特徵與基準評估、輕量 RBAC 與民用工作流、確定性重播／A/B 比較／WebSocket 客戶端／統一稽核遮罩／備份腳本與公開文件皆已實作並通過上述驗證。
+- 後續可選增強（非 C0–C8 阻塞項）：補齊 M6 融合評估／預測專用視覺化頁面、M8 重播與 A/B 比較專用操作頁面，以及針對各階段工作樹執行最終 Gate 審查與合併。
