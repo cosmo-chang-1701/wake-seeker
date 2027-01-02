@@ -9,13 +9,20 @@ from api.db import Database
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, read_batch_file
 from api.pipeline.quality import METRICS, measure_batch
-from api.pipeline.reconcile import build_report
+from api.pipeline.reconcile import GroundTruthError, build_report
 from api.pipeline.runner import run_pipeline
 from api.tests.factories import heartbeat, make_batch, message, rf
 from simulator.output import write_batch
 
 CONFIG = load_pipeline_config()
 _SEEDS = (1, 7, 42, 100, 2026)
+# 種子 42 的（注入, 偵測）筆數：實測值，偵測規則或模擬器的改動須是刻意的
+_SEED_42_EVENTS = {
+    "ais_gap": (3, 3),
+    "dark_target": (32, 29),
+    "implausible_jump": (3, 3),
+    "station_degraded": (3, 3),
+}
 
 
 @pytest.fixture(scope="module")
@@ -83,11 +90,23 @@ def _assert_simulator_batch_reconciles(
         assert report["total"][metric] > 0
     events = {entry["injection"]: entry for entry in report["reconciliation"]["events"]}
     assert set(events) == {"ais_gap", "dark_target", "implausible_jump", "station_degraded"}
+    truth_path = simulated / "ground_truth" / f"seed-{seed}.json"
+    injections = json.loads(truth_path.read_text(encoding="utf-8"))["injections"]
     for name, entry in events.items():
-        assert entry["injected"] > 0
-        assert entry["detected"] > 0
-        assert entry["detected"] == report["correlation"]["events"][name]
-        assert entry["difference"] == entry["detected"] - entry["injected"]
+        # 預期值直接取自對帳檔與事件表，不沿用報告自身的計算結果
+        injected = (
+            sum(len(target["rf_event_ids"]) for target in injections[name])
+            if name == "dark_target"
+            else len(injections[name])
+        )
+        (row,) = database.fetch_all(
+            "SELECT COUNT(*) AS total FROM events WHERE is_current = 1 AND event_type = ?",
+            (name,),
+        )
+        assert injected > 0
+        assert row["total"] > 0
+        assert (entry["injected"], entry["detected"]) == (injected, row["total"])
+        assert entry["difference"] == row["total"] - injected
 
 
 def test_default_seed_reconciles(loaded: tuple[Database, RawBatch], simulated: Path) -> None:
@@ -95,6 +114,11 @@ def test_default_seed_reconciles(loaded: tuple[Database, RawBatch], simulated: P
     database, batch = loaded
 
     _assert_simulator_batch_reconciles(database, batch, simulated, 42)
+    report = build_report(database, batch.batch_id, simulated / "ground_truth")
+    assert {
+        entry["injection"]: (entry["injected"], entry["detected"])
+        for entry in report["reconciliation"]["events"]
+    } == _SEED_42_EVENTS
 
 
 @pytest.mark.parametrize("seed", [seed for seed in _SEEDS if seed != 42])
@@ -405,3 +429,50 @@ def test_ground_truth_missing_other_labels_raises(
 
     with pytest.raises(ValueError, match=event_type):
         build_report(database, batch.batch_id, path.parent)
+
+
+@pytest.mark.parametrize(
+    ("path_to_value", "value", "field"),
+    [
+        (("seed",), "9876543", "seed"),
+        (("seed",), True, "seed"),
+        (("counts", "rf"), [], "counts.rf"),
+        (("counts", "ais", "received"), "9876543", "counts.ais.received"),
+        (("members", "ais", "late_arrival"), "9876543", "members.ais.late_arrival"),
+        (("members", "ais", "late_arrival"), [9876543], "members.ais.late_arrival"),
+        (("members", "ais", "duplicate"), {"9876543": "x"}, "members.ais.duplicate"),
+        (("injections", "ais_gap"), {"9876543": 1}, "injections.ais_gap"),
+        (("injections", "implausible_jump"), ["9876543"], "injections.implausible_jump[0]"),
+        (
+            ("injections", "dark_target"),
+            [{"rf_event_ids": "9876543"}],
+            "injections.dark_target[0].rf_event_ids",
+        ),
+        (("injections", "station_degraded"), None, "injections.station_degraded"),
+        (
+            ("injections", "clock_offset"),
+            [{"station_id": "ST-02", "offset_ms": "9876543"}],
+            "injections.clock_offset[0].offset_ms",
+        ),
+    ],
+)
+def test_wrong_value_type_names_the_field_only(
+    loaded: tuple[Database, RawBatch],
+    simulated: Path,
+    tmp_path: Path,
+    path_to_value: tuple[str, ...],
+    value: object,
+    field: str,
+) -> None:
+    database, batch = loaded
+    truth, path = _altered_truth(simulated, tmp_path / "altered", 42)
+    parent = truth
+    for key in path_to_value[:-1]:
+        parent = parent[key]
+    parent[path_to_value[-1]] = value
+    path.write_text(json.dumps(truth), encoding="utf-8")
+
+    with pytest.raises(GroundTruthError) as raised:
+        build_report(database, batch.batch_id, path.parent)
+
+    assert str(raised.value) == f"對帳檔結構不符，欄位缺少或型別錯誤：{field}"

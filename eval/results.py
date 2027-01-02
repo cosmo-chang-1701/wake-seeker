@@ -40,15 +40,19 @@ _JUMP_EVENTS = (
     " WHERE e.is_current = 1 AND e.event_type = 'implausible_jump'"
     f" AND {_EVENT_IN_BATCH} ORDER BY e.event_id"
 )
-# 追溯鏈：event → subject 關聯 → 正規化紀錄 → 原始訊息
-_UNTRACEABLE = (
-    "SELECT COUNT(*) AS total FROM events e WHERE e.is_current = 1"
-    f" AND {_EVENT_IN_BATCH} AND NOT EXISTS ("
+# 追溯鏈：event → 關聯 → 正規化紀錄 → 原始訊息
+_REACHES_RAW = (
     "SELECT 1 FROM event_correlations l"
     " JOIN correlations c ON c.correlation_id = l.correlation_id"
     " JOIN normalized_messages n ON n.raw_id = c.anchor_raw_id"
     " JOIN raw_messages r ON r.raw_id = n.raw_id"
-    " WHERE l.event_id = e.event_id AND l.role = 'subject')"
+    " WHERE l.event_id = e.event_id AND l.role = "
+)
+# ais_gap 以 RF 佐證才成立，佐證斷鏈時只追得到中斷本身，同樣視為無法追溯
+_UNTRACEABLE = (
+    "SELECT COUNT(*) AS total FROM events e WHERE e.is_current = 1"
+    f" AND {_EVENT_IN_BATCH} AND (NOT EXISTS ({_REACHES_RAW}'subject')"
+    f" OR (e.event_type = 'ais_gap' AND NOT EXISTS ({_REACHES_RAW}'evidence')))"
 )
 _CORRELATION_RATE = (
     "SELECT COUNT(*) AS total,"

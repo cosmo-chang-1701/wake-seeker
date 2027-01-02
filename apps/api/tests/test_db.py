@@ -69,6 +69,23 @@ def test_raw_messages_are_immutable(database: Database, tmp_path: Path, sql: str
     assert database.fetch_all("SELECT payload FROM raw_messages")[0]["payload"] != "x"
 
 
+def test_sqlite_replace_cannot_rewrite_raw_messages(database: Database, tmp_path: Path) -> None:
+    if database.dialect != "sqlite":
+        pytest.skip("INSERT OR REPLACE 是 SQLite 語法")
+    land_batch(database, make_batch(tmp_path, [message("ais", ais(), "2026-01-01T00:00:01.000Z")]))
+    (before,) = database.fetch_all("SELECT * FROM raw_messages")
+    changed = before | {"payload": "x"}
+
+    # REPLACE 隱含的刪除須開啟 recursive_triggers 才會觸發唯讀保護
+    with pytest.raises(Exception, match="僅允許新增"):
+        database.execute(
+            f"INSERT OR REPLACE INTO raw_messages ({', '.join(changed)})"
+            f" VALUES ({', '.join('?' for _ in changed)})",
+            tuple(changed.values()),
+        )
+    assert database.fetch_all("SELECT * FROM raw_messages") == [before]
+
+
 def test_raw_messages_reject_truncate(database: Database, tmp_path: Path) -> None:
     if database.dialect != "postgresql":
         pytest.skip("SQLite 沒有 TRUNCATE")

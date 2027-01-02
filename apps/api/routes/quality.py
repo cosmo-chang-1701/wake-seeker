@@ -9,7 +9,7 @@ from api.db import Database
 from api.dependencies import get_database
 from api.errors import ApiError
 from api.pipeline.queries import StagePrerequisiteError, require_landed_batch
-from api.pipeline.reconcile import DEFAULT_GROUND_TRUTH_DIR, build_report
+from api.pipeline.reconcile import DEFAULT_GROUND_TRUTH_DIR, GroundTruthError, build_report
 from api.schemas.pipeline import BATCH_ID_PATTERN
 from api.schemas.quality import QualityReport
 
@@ -33,10 +33,9 @@ def quality_report(
     except LookupError as error:
         raise ApiError(404, "batch_not_found", str(error)) from None
     try:
-        # 模型驗證放在同一區塊：對帳檔的值型別錯誤要到這裡才會發現
-        return QualityReport.model_validate(build_report(database, batch_id, ground_truth_dir))
+        report = build_report(database, batch_id, ground_truth_dir)
     except StagePrerequisiteError as error:
         raise ApiError(409, "stage_prerequisite", str(error)) from None
-    except ValueError as error:
-        message = str(error).partition("\n")[0]
-        raise ApiError(500, "ground_truth_invalid", f"對帳檔無法使用：{message}") from None
+    except GroundTruthError as error:
+        raise ApiError(500, "ground_truth_invalid", f"對帳檔無法使用：{error}") from None
+    return QualityReport.model_validate(report)

@@ -29,6 +29,8 @@ from api.pipeline.queries import (
     in_batch_content,
     require_landed_batch,
     require_stages_current,
+    stale_rf_message,
+    stale_rf_owner,
 )
 from api.pipeline.station_episodes import OwnedEpisode, load_heartbeats, owned_episodes
 from api.pipeline.timeutil import now_text
@@ -119,20 +121,9 @@ def serve_batch(
 
 
 def _require_correlated(database: Database, batch_id: str) -> None:
-    """跨批次內容由持有批次負責關聯；缺漏時事件判斷會默默少算。"""
-    rows = database.fetch_all(
-        "SELECT d.batch_id FROM rf_detections d"
-        f" WHERE {in_batch_content('d.raw_id')} AND NOT EXISTS ("
-        "SELECT 1 FROM correlations c WHERE c.kind = 'rf_ais'"
-        " AND c.anchor_raw_id = d.raw_id AND c.is_current = 1)"
-        " ORDER BY d.batch_id LIMIT 1",
-        (batch_id,),
-    )
-    if rows:
-        owner = rows[0]["batch_id"]
-        raise StagePrerequisiteError(
-            f"批次 {owner} 持有的 RF 偵測缺少現行關聯，請先對批次 {owner} 執行 enrich_correlate"
-        )
+    owner = stale_rf_owner(database, batch_id)
+    if owner is not None:
+        raise StagePrerequisiteError(stale_rf_message(owner))
 
 
 def _write_vessels(database: Database, batch_id: str) -> None:

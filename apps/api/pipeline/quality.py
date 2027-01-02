@@ -16,6 +16,8 @@ from api.pipeline.queries import (
     StagePrerequisiteError,
     in_batch_content,
     require_stages_current,
+    stale_rf_message,
+    stale_rf_owner,
 )
 from api.pipeline.station_episodes import station_owners
 
@@ -183,19 +185,16 @@ def _measure_correlation(database: Database, batch_id: str) -> dict[str, Any]:
         require_stages_current(database, batch_id, _CORRELATION_STAGES)
     except RuntimeError as error:
         return _not_available(str(error).removesuffix("，無法產生品質報告"))
+    owner = stale_rf_owner(database, batch_id)
+    if owner is not None:
+        return _not_available(stale_rf_message(owner))
     rows = database.fetch_all(
-        "SELECT d.batch_id, c.status, c.confidence_level FROM rf_detections d"
-        " LEFT JOIN correlations c ON c.kind = 'rf_ais'"
+        "SELECT c.status, c.confidence_level FROM rf_detections d"
+        " JOIN correlations c ON c.kind = 'rf_ais'"
         " AND c.anchor_raw_id = d.raw_id AND c.is_current = 1"
-        f" WHERE {in_batch_content('d.raw_id')} ORDER BY d.batch_id",
+        f" WHERE {in_batch_content('d.raw_id')}",
         (batch_id,),
     )
-    for row in rows:
-        if row["status"] is None:
-            owner = row["batch_id"]
-            return _not_available(
-                f"批次 {owner} 持有的 RF 偵測缺少現行關聯，請先對批次 {owner} 執行 enrich_correlate"
-            )
     station_reason = _stale_station_reason(database, batch_id)
     if station_reason is not None:
         return _not_available(station_reason)

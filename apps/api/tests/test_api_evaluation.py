@@ -1,6 +1,7 @@
 """批次評估報告端點。"""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -11,7 +12,10 @@ from fastapi.testclient import TestClient
 from api.db import Database
 from api.pipeline.config import load_pipeline_config
 from api.pipeline.messages import RawBatch, RawMessage
+from api.pipeline.quality import METRICS, measure_batch
+from api.pipeline.queries import StagePrerequisiteError
 from api.pipeline.runner import run_landing, run_pipeline, run_single_stage
+from api.pipeline.serve import serve_batch
 from api.routes.quality import get_ground_truth_dir
 from api.tests.factories import ais, heartbeat, make_batch, message, rf
 from eval.config import load_eval_config
@@ -547,3 +551,59 @@ def test_unready_batch_without_shared_content_has_no_effect(
     _write_truth(truth_dir, other, dark=("RF-B",))
 
     assert _report(client, other)["dark_targets_found"] == 1
+
+
+def test_match_to_a_removed_fix_is_refused_until_the_owner_reruns_it(
+    client: TestClient, database: Database, tmp_path: Path, truth_dir: Path
+) -> None:
+    fix = _ais("2026-01-01T00:00:00Z")
+    first = _load(database, tmp_path, [fix])
+    second = _load(database, tmp_path, [fix, _rf("RF-B", "2026-01-01T00:00:00Z")], "b.jsonl")
+    _write_truth(truth_dir, second)
+    # 品質報告端點會嚴格驗證對帳檔的 counts 與 members；補上此批實測值以通過結構檢查
+    measured = measure_batch(database, second.batch_id)
+    truth_path = truth_dir / f"{second.batch_id}.json"
+    truth = json.loads(truth_path.read_text(encoding="utf-8"))
+    truth["counts"] = {name: source.counts for name, source in measured.sources.items()}
+    truth["members"] = {
+        name: {
+            metric: dict(source.members[metric])
+            if metric == "duplicate"
+            else list(source.members[metric].elements())
+            for metric in METRICS
+            if metric != "received"
+        }
+        for name, source in measured.sources.items()
+    }
+    truth_path.write_text(json.dumps(truth), encoding="utf-8")
+    (match,) = database.fetch_all(
+        "SELECT batch_id, matched_raw_id FROM correlations WHERE kind = 'rf_ais'"
+    )
+    assert (match["batch_id"], match["matched_raw_id"]) == (
+        second.batch_id,
+        f"{first.batch_id}:000001",
+    )
+
+    # 第一批以較嚴格的航速上限重跑，第二批比對到的定位（12 節）移入隔離區
+    run_single_stage(database, "dedupe_validate", first.batch_id, replace(CONFIG, sog_max=10.0))
+    # 第一批自身跑完下游階段，之後的拒絕才只來自第二批失效的比對
+    run_single_stage(database, "enrich_correlate", first.batch_id, CONFIG)
+    run_single_stage(database, "serve", first.batch_id, CONFIG)
+
+    expected = f"請對批次 {second.batch_id} 依序執行 enrich_correlate 與 serve"
+    # 直接呼叫階段函式：經 run_single_stage 會留下失敗紀錄，兩個端點就改由階段檢查擋下
+    with pytest.raises(StagePrerequisiteError, match=expected):
+        serve_batch(database, second.batch_id, CONFIG)
+    params = {"batch_id": second.batch_id}
+    correlation = client.get("/api/quality/report", params=params).json()["correlation"]
+    assert correlation["status"] == "not_available"
+    assert expected in correlation["reason"]
+    _assert_prerequisite_error(client, second)
+    assert expected in client.get(_URL, params=params).json()["error"]["message"]
+
+    run_single_stage(database, "enrich_correlate", second.batch_id, CONFIG)
+    run_single_stage(database, "serve", second.batch_id, CONFIG)
+
+    correlation = client.get("/api/quality/report", params=params).json()["correlation"]
+    assert (correlation["status"], correlation["unmatched"]) == ("available", 1)
+    assert _report(client, second)["status"] == "available"

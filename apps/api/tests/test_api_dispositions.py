@@ -199,6 +199,25 @@ def test_audit_records_are_immutable(
     assert [r["note"] for r in _detail(client, event_ids[0])["dispositions"]] == ["原始"]
 
 
+def test_sqlite_replace_cannot_rewrite_audit_records(
+    client: TestClient, database: Database, event_ids: list[str]
+) -> None:
+    if database.dialect != "sqlite":
+        pytest.skip("INSERT OR REPLACE 是 SQLite 語法")
+    _post(client, event_ids[0], _body(note="原始"))
+    (before,) = database.fetch_all("SELECT * FROM event_dispositions")
+    changed = before | {"note": "x"}
+
+    # REPLACE 隱含的刪除須開啟 recursive_triggers 才會觸發唯讀保護
+    with pytest.raises(Exception, match="僅允許新增"):
+        database.execute(
+            f"INSERT OR REPLACE INTO event_dispositions ({', '.join(changed)})"
+            f" VALUES ({', '.join('?' for _ in changed)})",
+            tuple(changed.values()),
+        )
+    assert database.fetch_all("SELECT * FROM event_dispositions") == [before]
+
+
 def test_pipeline_rerun_keeps_status_and_history(
     client: TestClient, database: Database, batch: RawBatch, event_ids: list[str]
 ) -> None:

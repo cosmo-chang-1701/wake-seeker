@@ -14,6 +14,8 @@ from api.pipeline.queries import (
     in_batch_content,
     require_landed_batch,
     require_stages_current,
+    stale_rf_message,
+    stale_rf_owner,
 )
 from api.pipeline.reconcile import find_ground_truth
 from api.pipeline.station_episodes import station_owners
@@ -51,6 +53,7 @@ def evaluation_report(
         _require_processed(database, batch_id)
         _require_owners_processed(database, batch_id)
         _require_station_correlations(database, batch_id)
+        _require_current_rf(database, batch_id)
         document, unreadable = find_ground_truth(
             ground_truth_dir, _content_sha256(database, batch_id)
         )
@@ -74,6 +77,12 @@ def _require_processed(database: Database, batch_id: str) -> None:
         # 共用檢查的訊息以品質報告為對象，此處改用評估報告的說法
         message = f"批次 {batch_id} 的管線階段尚未全部成功或已過期，請重跑管線後再取得評估報告"
         raise ApiError(409, "stage_prerequisite", message) from None
+
+
+def _require_current_rf(database: Database, batch_id: str) -> None:
+    owner = stale_rf_owner(database, batch_id)
+    if owner is not None:
+        raise ApiError(409, "stage_prerequisite", stale_rf_message(owner))
 
 
 def _require_owners_processed(database: Database, batch_id: str) -> None:
