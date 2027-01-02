@@ -1,6 +1,189 @@
 {
   "components": {
     "schemas": {
+      "AbCompareReportResponse": {
+        "properties": {
+          "is_synthetic": {
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "sample_count": {
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "test_size": {
+            "title": "Test Size",
+            "type": "integer"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/AbVariantResultResponse"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "winner_by_f1": {
+            "title": "Winner By F1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seed",
+          "is_synthetic",
+          "sample_count",
+          "test_size",
+          "variants",
+          "winner_by_f1",
+          "summary"
+        ],
+        "title": "AbCompareReportResponse",
+        "type": "object"
+      },
+      "AbCompareRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "coa_weights_a": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoaWeightsReplayInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coa_weights_b": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoaWeightsReplayInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sample_count": {
+            "default": 120,
+            "maximum": 1000.0,
+            "minimum": 10.0,
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "threshold_a": {
+            "default": 0.35,
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "title": "Threshold A",
+            "type": "number"
+          },
+          "threshold_b": {
+            "default": 0.65,
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "title": "Threshold B",
+            "type": "number"
+          }
+        },
+        "title": "AbCompareRequest",
+        "type": "object"
+      },
+      "AbVariantResultResponse": {
+        "properties": {
+          "coa_adoption_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coa Adoption Rate"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "rule_vs_ml",
+              "threshold",
+              "coa_weights"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mean_closure_time_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Closure Time S"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "report_hash": {
+            "title": "Report Hash",
+            "type": "string"
+          },
+          "top_action_type": {
+            "title": "Top Action Type",
+            "type": "string"
+          },
+          "variant_name": {
+            "title": "Variant Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_name",
+          "kind",
+          "precision",
+          "recall",
+          "f1",
+          "fp",
+          "fn",
+          "coa_adoption_rate",
+          "top_action_type",
+          "mean_closure_time_s",
+          "report_hash"
+        ],
+        "title": "AbVariantResultResponse",
+        "type": "object"
+      },
       "ActionPlanResponse": {
         "properties": {
           "action_type": {
@@ -1092,6 +1275,41 @@
           }
         },
         "title": "CoaWeightsInput",
+        "type": "object"
+      },
+      "CoaWeightsReplayInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_weight": {
+            "default": 0.2,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Cost Weight",
+            "type": "number"
+          },
+          "coverage_weight": {
+            "default": 0.35,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Coverage Weight",
+            "type": "number"
+          },
+          "risk_weight": {
+            "default": 0.2,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Risk Weight",
+            "type": "number"
+          },
+          "speed_weight": {
+            "default": 0.25,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Speed Weight",
+            "type": "number"
+          }
+        },
+        "title": "CoaWeightsReplayInput",
         "type": "object"
       },
       "CoaWeightsResponse": {
@@ -3990,6 +4208,112 @@
         "title": "LabelCounts",
         "type": "object"
       },
+      "LayeredMetricsResponse": {
+        "properties": {
+          "coa_adoption_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coa Adoption Rate"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "layer_key": {
+            "title": "Layer Key",
+            "type": "string"
+          },
+          "mean_closure_time_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Closure Time S"
+          },
+          "mean_detection_latency_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Detection Latency S"
+          },
+          "mean_human_confirm_time_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Human Confirm Time S"
+          },
+          "performance_claim_allowed": {
+            "title": "Performance Claim Allowed",
+            "type": "boolean"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "sample_count": {
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "tn": {
+            "title": "Tn",
+            "type": "integer"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "layer_key",
+          "sample_count",
+          "tp",
+          "fp",
+          "fn",
+          "tn",
+          "precision",
+          "recall",
+          "f1",
+          "mean_detection_latency_s",
+          "mean_human_confirm_time_s",
+          "coa_adoption_rate",
+          "mean_closure_time_s",
+          "performance_claim_allowed"
+        ],
+        "title": "LayeredMetricsResponse",
+        "type": "object"
+      },
       "LineageAssociationSnapshotItem": {
         "properties": {
           "association_id": {
@@ -5641,6 +5965,263 @@
           "reason"
         ],
         "title": "RejectPlanRequest",
+        "type": "object"
+      },
+      "ReplayReportResponse": {
+        "properties": {
+          "by_freshness": {
+            "items": {
+              "$ref": "#/components/schemas/LayeredMetricsResponse"
+            },
+            "title": "By Freshness",
+            "type": "array"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/LayeredMetricsResponse"
+            },
+            "title": "By Source",
+            "type": "array"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "is_synthetic": {
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "overall_metrics": {
+            "$ref": "#/components/schemas/LayeredMetricsResponse"
+          },
+          "report_hash": {
+            "title": "Report Hash",
+            "type": "string"
+          },
+          "report_markdown": {
+            "title": "Report Markdown",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayStepResponse"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/ReplayThresholdsResponse"
+          },
+          "total_steps": {
+            "title": "Total Steps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seed",
+          "is_synthetic",
+          "source",
+          "model_name",
+          "model_version",
+          "feature_version",
+          "thresholds",
+          "total_steps",
+          "steps",
+          "overall_metrics",
+          "by_source",
+          "by_freshness",
+          "limitations",
+          "report_markdown",
+          "report_hash"
+        ],
+        "title": "ReplayReportResponse",
+        "type": "object"
+      },
+      "ReplayRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "coa_weights": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoaWeightsReplayInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fn_cost": {
+            "default": 2.0,
+            "maximum": 1000.0,
+            "minimum": 0.01,
+            "title": "Fn Cost",
+            "type": "number"
+          },
+          "fp_cost": {
+            "default": 1.0,
+            "maximum": 1000.0,
+            "minimum": 0.01,
+            "title": "Fp Cost",
+            "type": "number"
+          },
+          "sample_count": {
+            "default": 120,
+            "maximum": 1000.0,
+            "minimum": 10.0,
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "use_ml": {
+            "default": true,
+            "title": "Use Ml",
+            "type": "boolean"
+          }
+        },
+        "title": "ReplayRunRequest",
+        "type": "object"
+      },
+      "ReplayStepResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "freshness_layer": {
+            "enum": [
+              "live",
+              "stale",
+              "expired"
+            ],
+            "title": "Freshness Layer",
+            "type": "string"
+          },
+          "position_at": {
+            "title": "Position At",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_layer": {
+            "enum": [
+              "official_live",
+              "volunteer_live",
+              "synthetic",
+              "historical"
+            ],
+            "title": "Source Layer",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "step_kind": {
+            "enum": [
+              "detection",
+              "fusion",
+              "event",
+              "disposition",
+              "action_plan",
+              "closure"
+            ],
+            "title": "Step Kind",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "step_kind",
+          "timestamp",
+          "source",
+          "station",
+          "position_at",
+          "age_s",
+          "source_layer",
+          "freshness_layer",
+          "summary"
+        ],
+        "title": "ReplayStepResponse",
+        "type": "object"
+      },
+      "ReplayThresholdsResponse": {
+        "properties": {
+          "fn_cost": {
+            "title": "Fn Cost",
+            "type": "number"
+          },
+          "fp_cost": {
+            "title": "Fp Cost",
+            "type": "number"
+          },
+          "risk_threshold": {
+            "title": "Risk Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fp_cost",
+          "fn_cost",
+          "risk_threshold"
+        ],
+        "title": "ReplayThresholdsResponse",
         "type": "object"
       },
       "RiskAssessmentResponse": {
@@ -7549,6 +8130,127 @@
         "title": "UncertaintyEllipseResponse",
         "type": "object"
       },
+      "UnifiedAuditEventResponse": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
+          "audit_key": {
+            "title": "Audit Key",
+            "type": "string"
+          },
+          "masking_level": {
+            "enum": [
+              "strict",
+              "partial",
+              "operational",
+              "full"
+            ],
+            "title": "Masking Level",
+            "type": "string"
+          },
+          "note_or_reason": {
+            "title": "Note Or Reason",
+            "type": "string"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "table_name": {
+            "title": "Table Name",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_key",
+          "table_name",
+          "record_id",
+          "action",
+          "actor",
+          "actor_role",
+          "note_or_reason",
+          "reference_id",
+          "timestamp",
+          "masking_level"
+        ],
+        "title": "UnifiedAuditEventResponse",
+        "type": "object"
+      },
+      "UnifiedAuditListResponse": {
+        "properties": {
+          "effective_role": {
+            "enum": [
+              "viewer",
+              "operator",
+              "approver",
+              "admin"
+            ],
+            "title": "Effective Role",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnifiedAuditEventResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "masking_level": {
+            "enum": [
+              "strict",
+              "partial",
+              "operational",
+              "full"
+            ],
+            "title": "Masking Level",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "effective_role",
+          "masking_level"
+        ],
+        "title": "UnifiedAuditListResponse",
+        "type": "object"
+      },
       "UpdateTaskExecutionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8565,6 +9267,172 @@
           }
         },
         "summary": "Ais Sources Status"
+      }
+    },
+    "/api/audit/events": {
+      "get": {
+        "operationId": "list_unified_audit_events_api_audit_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "table_filter",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "workflow_audit_log",
+                "event_dispositions",
+                "track_lineage_events",
+                "fusion_inference_records"
+              ],
+              "title": "Table Filter",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnifiedAuditListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "權限不足，無法執行此工作流操作",
+                    "value": {
+                      "error": {
+                        "code": "permission_denied",
+                        "message": "權限不足，無法執行此工作流操作"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "權限不足，無法執行此工作流操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Unified Audit Events"
       }
     },
     "/api/batches": {
@@ -13343,6 +14211,188 @@
           }
         },
         "summary": "List Quarantine"
+      }
+    },
+    "/api/replay/ab-compare": {
+      "post": {
+        "operationId": "run_replay_ab_compare_api_replay_ab_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbCompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbCompareReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Run Replay Ab Compare"
+      }
+    },
+    "/api/replay/run": {
+      "post": {
+        "operationId": "run_replay_api_replay_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          }
+        },
+        "summary": "Run Replay"
       }
     },
     "/api/stations": {

@@ -31,6 +31,7 @@ from api.schemas.common import ItemList
 from api.schemas.ontology import (
     AssetResponse,
     AssociationDecisionRequest,
+    AssociationEvidenceResponse,
     AssociationResponse,
     DetectionItemResponse,
     EmitterResponse,
@@ -39,6 +40,7 @@ from api.schemas.ontology import (
     LinkedEventItemResponse,
     OntologySyncRequest,
     OntologySyncResponse,
+    TimelineEntryDetailsResponse,
     TimelineEntryResponse,
     TrackDetailResponse,
     TrackMergeRequest,
@@ -134,20 +136,22 @@ def _to_event_response(ev: LinkedEventView) -> LinkedEventItemResponse:
 
 
 def _to_lineage_response(lin: LineageEventView) -> LineageEventResponse:
-    return LineageEventResponse(
-        lineage_id=lin.lineage_id,
-        event_kind=lin.event_kind,
-        primary_track_id=lin.primary_track_id,
-        secondary_track_id=lin.secondary_track_id,
-        detection_ids=list(lin.detection_ids),
-        previous_snapshot=lin.previous_snapshot,
-        new_snapshot=lin.new_snapshot,
-        reverted_lineage_id=lin.reverted_lineage_id,
-        actor=lin.actor,
-        reason=lin.reason,
-        confidence=lin.confidence,
-        created_at=lin.created_at,
-        schema_version=lin.schema_version,
+    return LineageEventResponse.model_validate(
+        {
+            "lineage_id": lin.lineage_id,
+            "event_kind": lin.event_kind,
+            "primary_track_id": lin.primary_track_id,
+            "secondary_track_id": lin.secondary_track_id,
+            "detection_ids": list(lin.detection_ids),
+            "previous_snapshot": lin.previous_snapshot,
+            "new_snapshot": lin.new_snapshot,
+            "reverted_lineage_id": lin.reverted_lineage_id,
+            "actor": lin.actor,
+            "reason": lin.reason,
+            "confidence": lin.confidence,
+            "created_at": lin.created_at,
+            "schema_version": lin.schema_version,
+        }
     )
 
 
@@ -160,7 +164,7 @@ def _to_association_response(assoc: AssociationView) -> AssociationResponse:
         status=assoc.status,
         confidence=assoc.confidence,
         reason=assoc.reason,
-        evidence=assoc.evidence,
+        evidence=AssociationEvidenceResponse.model_validate(assoc.evidence),
         proposed_by=assoc.proposed_by,
         proposed_at=assoc.proposed_at,
         decided_by=assoc.decided_by,
@@ -339,7 +343,7 @@ def get_ontology_track_timeline(
                 age_s=e.age_s,
                 actor=e.actor,
                 reference_id=e.reference_id,
-                details=e.details,
+                details=TimelineEntryDetailsResponse.model_validate(e.details),
             )
             for e in entries
         ],

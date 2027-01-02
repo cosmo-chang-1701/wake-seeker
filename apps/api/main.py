@@ -22,6 +22,7 @@ from api.routes import (
     pipeline,
     quality,
     quarantine,
+    replay,
     stations,
     vessels,
     workflow,
@@ -45,6 +46,7 @@ _API_MODULES = (
     ontology,
     fusion,
     workflow,
+    replay,
 )
 
 

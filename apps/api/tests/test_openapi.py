@@ -115,6 +115,9 @@ _EXPECTED_ERROR_STATUSES: dict[tuple[str, str], set[str]] = {
         "503",
     },
     ("GET", "/api/workflow/audit"): {"400", "403", "422", "500", "503"},
+    ("POST", "/api/replay/run"): {"400", "422", "500"},
+    ("POST", "/api/replay/ab-compare"): {"400", "422", "500"},
+    ("GET", "/api/audit/events"): {"400", "403", "422", "500", "503"},
 }
 
 

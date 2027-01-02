@@ -14,6 +14,7 @@
 | C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0010` + `0011`、12 個 `/api/ontology/*` 端點）；Stage 2 嚴格 OpenAPI 型別同步、`ellipse.ts`、`TrackWorkbenchSection`、`TracksPage`（`#/tracks`）與完整測試通過 |
 | C6 | M6 融合特徵、預測、異常偵測、風險評分與基準評估 | Stage 1 實作完成（待 Gate 確認） | 純 Python 3.12 標準函式庫、雙重方言 migration（`0012` + `0013` append-only）、5 個 `/api/fusion/*` 嚴格 OpenAPI 端點、無 RF 降級契約與防洩漏評估通過（Docker `--network none` `35 passed, 21 skipped`、`generateApiTypes` OK） |
 | C7 | M7 輕量 RBAC、決策工作流狀態機與民用行動方案（COA） | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（雙重方言 migration、`0014` + `0015` append-only、Round-2 `67 passed` SQLite+Postgres／`38 passed, 29 skipped` 離線）；Stage 2 嚴格 OpenAPI 型別同步（含 C6 5 端點 + C7 11 端點）、RBAC 切換器、三視圖同步連動 `WorkflowWorkbenchSection`、`WorkflowPage`（`#/workflow`）與測試通過 |
+| C8 | M8 情境重播、分層評估、A/B 比較、WebSocket、RBAC 遮罩、備份腳本與 `ontology.py` 型別修正 | Stage 1 實作完成（待 Gate 確認） | 純標準函式庫＋FastAPI、3 個嚴格 OpenAPI HTTP 端點 + `WS /api/ws/events`、跨四表統一稽核 RBAC 遮罩、雙重方言備份／還原腳本（Docker `--network none` `70 passed, 45 skipped`、`mypy --strict` 0 errors、`generateApiTypes` OK） |
 
 ## C0 既有基線驗證結果
 
@@ -232,6 +233,27 @@
   - `./node_modules/.bin/tsc --noEmit`：**OK（exit 0）**。
   - `./node_modules/.bin/vitest run src/components/workflow/WorkflowWorkbenchSection.test.tsx src/App.test.tsx src/api/client.test.ts`：**`3 passed (59 tests)`**（`client.test.ts` 23、`App.test.tsx` 28、`WorkflowWorkbenchSection.test.tsx` 8）。
 
+## C8 Stage 1（M8 Backend）實作摘要
+
+- **情境重播、分層評估與 A/B 比較核心（`apps/api/replay/`，零新增第三方套件）**：
+  - `metrics.py`：定義 `SourceLayer`、`FreshnessLayer`、`classify_freshness_layer`（`live <= 900s`、`stale <= 3600s`、其餘 `expired`）、`ReplayObservation`、`LayeredMetrics`、`compute_layered_metrics`（支援 `source`／`freshness`／`source_and_freshness`）；凡混有 `data_mode == "live"` 或 `source_layer != "synthetic"` 一律強制 `performance_claim_allowed = False` 並將偵測效能欄位歸零；`format_evaluation_markdown` 產生含 `source`、`model_version`、`feature_version`、`thresholds`、`report_hash` 與限制聲明之繁體中文 Markdown 報告。
+  - `engine.py`：實作 `run_scenario_replay`，以純確定性流程（不存取系統時鐘）串接 M6 合成資料產生／`split_by_vessel`／邏輯迴歸或規則基線與 M7 `recommend_action_plans`，完整重播六階段生命週期（`detection → fusion → event → disposition → action_plan → closure`）並輸出確定性 SHA-256 `report_hash`。
+  - `ab_compare.py`：實作 `run_ab_comparison`，於完全相同無船隻洩漏測試切分比較三維度變體（`rule_vs_ml`、`threshold` A vs B、`coa_weights` A vs B），呈現不同 COA 權重導致之 `top_action_type` 差異與結案指標。
+- **即時推送與統一 RBAC 稽核遮罩**：
+  - `ws.py`：實作執行緒安全 `RealtimeHub`、`RealtimeEventMessage` 與 `get_realtime_hub()` 單例，支援連線註冊、斷線清理、廣播與附時效層級之心跳快照。
+  - `audit_masking.py`：整合查詢 `workflow_audit_log`、`event_dispositions`、`track_lineage_events`、`fusion_inference_records` 並依 `parse_iso_ms` 倒序排列；依 `RbacRole` 嚴格套用遮罩（`viewer` 最嚴格 `strict` 且缺漏標頭 fail-closed 退回 `viewer`、`operator` `partial`、`approver` `operational`、`admin` `full`；非法標頭回傳 `403 permission_denied`）。
+- **嚴格 REST／WebSocket 端點與 `ontology.py` 型別修正**：
+  - 新增 `apps/api/schemas/replay.py`（零 `additionalProperties: true`、零 `exclusiveMinimum`/`exclusiveMaximum`）與 `apps/api/routes/replay.py`（`POST /api/replay/run`、`POST /api/replay/ab-compare`、`GET /api/audit/events`、`WS /api/ws/events`；自 FastAPI `Request` 讀取 `X-Actor-Role`），註冊於 `apps/api/main.py`、同步 `apps/api/tests/test_openapi.py` 並重新產生 `apps/api/openapi.json`。
+  - 修正 `apps/api/routes/ontology.py` 既有 4 處 `mypy --strict` 型別錯誤（`LineageEventResponse.model_validate`、`AssociationEvidenceResponse.model_validate`、`TimelineEntryDetailsResponse.model_validate`），維持零行為變更。
+- **雙重方言備份／還原腳本與測試**：
+  - 新增可執行 `scripts/db_backup.sh` 與 `scripts/db_restore.sh`（支援 `postgresql://` `pg_dump`/`psql --single-transaction` 與 `sqlite:///` Python `sqlite3.Connection.backup` 線上原子備份／還原，零寫死帳密或本機絕對路徑）。
+  - 新增 `apps/api/tests/test_replay_and_platform.py`，涵蓋確定性重播、時效分層邊界、真實層禁止宣稱效能、三維度 A/B 比較、四角色＋缺省＋非法 RBAC 遮罩、WebSocket 心跳／ping／廣播／斷線清理與 SQLite 備份還原 round-trip。
+- **驗證結果**：
+  - **Docker `--network none` pytest（DoD 6 檔）**：`70 passed, 45 skipped in 26.76s`（exit 0；skipped 為需 PostgreSQL 之測試案例）。
+  - **`mypy --strict --ignore-missing-imports --allow-untyped-decorators`（`replay`、`routes/replay.py`、`schemas/replay.py`、`routes/ontology.py`、`main.py`）**：`Success: no issues found in 10 source files`（exit 0）。
+  - **`node:24.24.0-alpine3.25` `generateApiTypes(openapi.json)`**：`generateApiTypes OK, chars=48829, lines=1704`（exit 0）。
+  - **安全與契約掃描（本機路徑／機密／軍事詞彙／`dict[str, object]`）**：`TOTAL_HITS=0`；OpenAPI `additionalProperties: true`、`exclusiveMinimum`、`exclusiveMaximum`、`in: "header"` 皆為 `0`。
+
 ## 待辦與後續邊界
 
-- 另行檢查 C6 Stage 2（融合評估／預測前端）與 C7 Gate 驗收。
+- 另行檢查 C6 Stage 2（融合評估／預測前端）、C7 Gate 驗收與 C8 Stage 2（重播／A/B／即時 WebSocket／稽核遮罩前端）。
