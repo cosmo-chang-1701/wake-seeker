@@ -83,6 +83,20 @@ describe("generate-api-types", () => {
     expect(output).toContain('Counts: Record<"alpha" | "beta", number>;');
   });
 
+  it("propertyNames 搭配 required 時拋出例外，不靜默忽略", () => {
+    const spec = makeSpec({
+      schemas: {
+        Counts: {
+          type: "object",
+          propertyNames: { enum: ["alpha", "beta"] },
+          additionalProperties: { type: "integer" },
+          required: ["alpha"],
+        },
+      },
+    });
+    expect(() => generateApiTypes(spec)).toThrow(/required/);
+  });
+
   it.each([
     ["allOf", { allOf: [{ $ref: "#/components/schemas/Sample" }] }],
     ["oneOf 缺少 discriminator", { oneOf: [{ $ref: "#/components/schemas/Sample" }] }],

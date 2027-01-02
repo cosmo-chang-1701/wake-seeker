@@ -51,43 +51,94 @@ def _schema() -> dict[str, Any]:
     return create_app().openapi()
 
 
+_ERROR_CALL_NAMES = {"ApiError", "error_response"}
+
+
+def _error_call_argument(node: ast.Call, position: int, keyword: str) -> ast.expr | None:
+    """取得呼叫的第 position 個位置參數；沒有時改找同名的關鍵字參數。"""
+    if len(node.args) > position:
+        return node.args[position]
+    for candidate in node.keywords:
+        if candidate.arg == keyword:
+            return candidate.value
+    return None
+
+
+def _literal_error_calls_in_source(source: str, filename: str) -> list[tuple[int, int, str]]:
+    """掃描單一原始碼；位置與關鍵字兩種寫法都要讀，否則改用關鍵字的呼叫會逃過目錄比對。"""
+    found: list[tuple[int, int, str]] = []
+    for node in ast.walk(ast.parse(source, filename=filename)):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = (
+            func.id
+            if isinstance(func, ast.Name)
+            else func.attr
+            if isinstance(func, ast.Attribute)
+            else None
+        )
+        if name not in _ERROR_CALL_NAMES:
+            continue
+        status_node = _error_call_argument(node, 0, "status_code")
+        code_node = _error_call_argument(node, 1, "code")
+        if (
+            isinstance(status_node, ast.Constant)
+            and isinstance(status_node.value, int)
+            and not isinstance(status_node.value, bool)
+            and isinstance(code_node, ast.Constant)
+            and isinstance(code_node.value, str)
+        ):
+            found.append((node.lineno, status_node.value, code_node.value))
+    return found
+
+
 def _literal_error_calls(api_root: Path) -> list[tuple[str, int, int, str]]:
     """找出非測試程式碼中以常數呼叫的 ApiError(status, code) 與 error_response(status, code)。"""
     found: list[tuple[str, int, int, str]] = []
     for path in sorted(api_root.rglob("*.py")):
         if "tests" in path.relative_to(api_root).parts:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or len(node.args) < 2:
-                continue
-            func = node.func
-            name = (
-                func.id
-                if isinstance(func, ast.Name)
-                else func.attr
-                if isinstance(func, ast.Attribute)
-                else None
-            )
-            if name not in {"ApiError", "error_response"}:
-                continue
-            status_node, code_node = node.args[0], node.args[1]
-            if (
-                isinstance(status_node, ast.Constant)
-                and isinstance(status_node.value, int)
-                and not isinstance(status_node.value, bool)
-                and isinstance(code_node, ast.Constant)
-                and isinstance(code_node.value, str)
-            ):
-                found.append(
-                    (
-                        str(path.relative_to(api_root)),
-                        node.lineno,
-                        status_node.value,
-                        code_node.value,
-                    )
-                )
+        relative_path = str(path.relative_to(api_root))
+        source = path.read_text(encoding="utf-8")
+        for lineno, status_code, code in _literal_error_calls_in_source(source, str(path)):
+            found.append((relative_path, lineno, status_code, code))
     return found
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('ApiError(404, "not_found", "找不到")', [(1, 404, "not_found")]),
+        ('ApiError(status_code=409, code="conflict", message="衝突")', [(1, 409, "conflict")]),
+        ('error_response(503, code="unavailable", message="忙碌")', [(1, 503, "unavailable")]),
+        ('ApiError(code="conflict", message="衝突", status_code=409)', [(1, 409, "conflict")]),
+        ('errors.ApiError(422, "invalid", "無效")', [(1, 422, "invalid")]),
+        ("ApiError(status, 'x', 'm')", []),
+        ("ApiError(status_code=status, code='x', message='m')", []),
+        ("ApiError(404, code=code_name, message='m')", []),
+        ("ApiError(404, message='m')", []),
+        ("ApiError(True, 'x', 'm')", []),
+        ("OtherError(404, 'not_found', 'm')", []),
+    ],
+    ids=[
+        "positional",
+        "keyword",
+        "mixed",
+        "keyword-reordered",
+        "attribute-call",
+        "non-literal-status",
+        "non-literal-keywords",
+        "non-literal-code",
+        "missing-code",
+        "bool-status",
+        "other-callable",
+    ],
+)
+def test_literal_error_calls_reads_positional_and_keyword_arguments(
+    source: str, expected: list[tuple[int, int, str]]
+) -> None:
+    assert _literal_error_calls_in_source(source, "<test>") == expected
 
 
 def test_committed_openapi_matches_generated_schema() -> None:

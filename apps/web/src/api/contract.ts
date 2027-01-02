@@ -47,11 +47,36 @@ type ExactEquals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T exten
 
 type StrictEquals<A, B> = ExactEquals<DeepSimplify<A>, DeepSimplify<B>>;
 
-type HasAnyProperty<T> = true extends {
-  [K in keyof T]: IsAny<T[K]>;
-}[keyof T]
+/** 遞迴偵測的深度上限；查詢與請求內容的巢狀不會超過此值（經驗值），超過即停止以避免「型別過深」編譯錯誤。 */
+type DeepAnyDepthLimit = [unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown];
+
+/** T 是否與已走過的祖先型別完全相同；用於循環型別的終止，不以可賦值性判斷，避免誤跳過結構較寬鬆的子型別。 */
+type IsSeenType<T, Seen> = true extends (Seen extends unknown ? ExactEquals<T, Seen> : never)
   ? true
   : false;
+
+/** 對聯集逐一成員檢查後回傳 boolean 的聯集（可能為 true | false），由 HasAnyDeep 收斂。 */
+type HasAnyDeepMember<T, Depth extends unknown[], Seen> =
+  IsAny<T> extends true
+    ? true
+    : Depth["length"] extends DeepAnyDepthLimit["length"]
+      ? false
+      : IsSeenType<T, Seen> extends true
+        ? false
+        : T extends (...args: never[]) => unknown
+          ? false
+          : T extends readonly (infer Element)[]
+            ? HasAnyDeepMember<Element, [...Depth, unknown], Seen | T>
+            : T extends object
+              ? true extends {
+                  [K in keyof T]-?: HasAnyDeepMember<T[K], [...Depth, unknown], Seen | T>;
+                }[keyof T]
+                ? true
+                : false
+              : false;
+
+/** 任一層的物件屬性、陣列元素或聯集成員為 any 即為 true。 */
+type HasAnyDeep<T> = true extends HasAnyDeepMember<T, [], never> ? true : false;
 
 /** 驗證輸入物件（query / body）不含 any、不為 vacuous never、無多餘或改名鍵值，且可被操作接受。 */
 type IsInputAssignable<Actual, Expected> = IsAny<Actual> extends true
@@ -62,9 +87,9 @@ type IsInputAssignable<Actual, Expected> = IsAny<Actual> extends true
       ? false
       : IsNever<Expected> extends true
         ? false
-        : HasAnyProperty<Actual> extends true
+        : HasAnyDeep<Actual> extends true
           ? false
-          : HasAnyProperty<Expected> extends true
+          : HasAnyDeep<Expected> extends true
             ? false
             : [keyof Actual] extends [keyof Expected]
               ? [Actual] extends [Expected]

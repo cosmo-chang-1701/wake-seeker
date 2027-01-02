@@ -97,6 +97,10 @@ wait_for_healthy() {
     if [ "$status" = unhealthy ]; then
       fail "${service} 健康狀態為 unhealthy"
     fi
+    # none 代表映像與 Compose 都沒定義 healthcheck，再等也不會變成 healthy，不必耗滿輪詢期限
+    if [ "$status" = none ]; then
+      fail "${service} 沒有定義 healthcheck，無法等待其成為 healthy"
+    fi
     sleep 5
   done
   fail "${service} 在期限內未成為 healthy（最後狀態：${status}）"
