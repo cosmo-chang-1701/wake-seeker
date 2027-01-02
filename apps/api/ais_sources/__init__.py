@@ -1,10 +1,30 @@
 """AIS 資料來源介面、網格覆蓋與路由模組。"""
 
+from api.ais_sources.barentswatch import (
+    BARENTSWATCH_ATTRIBUTION,
+    BARENTSWATCH_CLIENT_ID_ENV,
+    BARENTSWATCH_CLIENT_SECRET_ENV,
+    BARENTSWATCH_COMBINED_URL,
+    BARENTSWATCH_TOKEN_URL,
+    MAX_TOKEN_TTL_S,
+    BarentsWatchAdapter,
+)
+from api.ais_sources.catalog import (
+    SOURCE_CATALOG,
+    SourceCatalogEntry,
+    build_default_registry,
+)
 from api.ais_sources.coverage import (
     COVERAGE_PRIORITY,
     CoverageDeclaration,
     CoverageRegistry,
     CoverageType,
+)
+from api.ais_sources.digitraffic import (
+    DIGITRAFFIC_ATTRIBUTION,
+    DIGITRAFFIC_LOCATIONS_URL,
+    DIGITRAFFIC_VESSELS_URL,
+    DigitrafficAdapter,
 )
 from api.ais_sources.grid import (
     DEFAULT_GRID_STEP_DEG,
@@ -12,6 +32,20 @@ from api.ais_sources.grid import (
     GridCell,
     dedupe_records,
     split_antimeridian_bbox,
+)
+from api.ais_sources.http_client import (
+    DEFAULT_TIMEOUT_S,
+    DEFAULT_USER_AGENT,
+    MAX_DECOMPRESSED_BYTES,
+    MAX_RETRY_AFTER_SEC,
+    HttpRequest,
+    HttpResponse,
+    HttpTransport,
+    UrllibHttpTransport,
+    parse_epoch_ms_utc,
+    parse_iso_utc,
+    parse_optional_float,
+    parse_retry_after_sec,
 )
 from api.ais_sources.models import (
     AisBatch,
@@ -23,6 +57,12 @@ from api.ais_sources.models import (
     SourceAdapter,
     StalenessLevel,
     ensure_utc,
+)
+from api.ais_sources.open_waters import (
+    DEFAULT_MIN_POLL_INTERVAL_S,
+    DEFAULT_OPEN_WATERS_ATTRIBUTION,
+    OPEN_WATERS_VESSELS_URL,
+    OpenWatersAdapter,
 )
 from api.ais_sources.regions import (
     NAMED_REGIONS,
@@ -59,7 +99,13 @@ __all__ = [
     "AisRecord",
     "AisSourceRouter",
     "AreaQuery",
+    "BARENTSWATCH_ATTRIBUTION",
+    "BARENTSWATCH_CLIENT_ID_ENV",
+    "BARENTSWATCH_CLIENT_SECRET_ENV",
+    "BARENTSWATCH_COMBINED_URL",
+    "BARENTSWATCH_TOKEN_URL",
     "BBox",
+    "BarentsWatchAdapter",
     "BatchFreshnessStatus",
     "BatchStalenessReport",
     "COVERAGE_PRIORITY",
@@ -67,22 +113,42 @@ __all__ = [
     "CoverageRegistry",
     "CoverageType",
     "DEFAULT_GRID_STEP_DEG",
+    "DEFAULT_MIN_POLL_INTERVAL_S",
+    "DEFAULT_OPEN_WATERS_ATTRIBUTION",
     "DEFAULT_STALENESS_THRESHOLDS",
     "DEFAULT_SYNTHETIC_ATTRIBUTION",
+    "DEFAULT_TIMEOUT_S",
+    "DEFAULT_USER_AGENT",
+    "DIGITRAFFIC_ATTRIBUTION",
+    "DIGITRAFFIC_LOCATIONS_URL",
+    "DIGITRAFFIC_VESSELS_URL",
+    "DigitrafficAdapter",
     "GlobalGrid",
     "GridCell",
+    "HttpRequest",
+    "HttpResponse",
+    "HttpTransport",
+    "MAX_DECOMPRESSED_BYTES",
+    "MAX_RETRY_AFTER_SEC",
+    "MAX_TOKEN_TTL_S",
     "NAMED_REGIONS",
     "NO_LIVE_SOURCE_NOTICE",
     "NamedRegion",
+    "OPEN_WATERS_VESSELS_URL",
+    "OpenWatersAdapter",
     "RecordStaleness",
     "RouteResult",
     "RouterConfig",
+    "SOURCE_CATALOG",
     "SourceAdapter",
+    "SourceCatalogEntry",
     "SourceHealthMetrics",
     "StalenessLevel",
     "StalenessThresholds",
     "SwitchAuditEvent",
     "SyntheticAdapter",
+    "UrllibHttpTransport",
+    "build_default_registry",
     "dedupe_records",
     "ensure_utc",
     "evaluate_batch_staleness",
@@ -91,5 +157,9 @@ __all__ = [
     "filter_situational_records",
     "get_region",
     "list_regions",
+    "parse_epoch_ms_utc",
+    "parse_iso_utc",
+    "parse_optional_float",
+    "parse_retry_after_sec",
     "split_antimeridian_bbox",
 ]

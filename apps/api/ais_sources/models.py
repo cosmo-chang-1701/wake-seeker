@@ -176,8 +176,8 @@ class AisRecord:
     received_at: datetime
     lat: float
     lon: float
-    sog: float
-    cog: float
+    sog: float | None
+    cog: float | None
     ship_type: str | None
     name: str | None
     source: str
@@ -188,8 +188,8 @@ class AisRecord:
         received_at = ensure_utc(self.received_at)
         lat = _validate_lat(self.lat, "lat")
         lon = _validate_lon(self.lon, "lon")
-        sog = _require_finite_float(self.sog, "sog")
-        cog = _require_finite_float(self.cog, "cog")
+        sog = _require_finite_float(self.sog, "sog") if self.sog is not None else None
+        cog = _require_finite_float(self.cog, "cog") if self.cog is not None else None
         object.__setattr__(self, "position_at", position_at)
         object.__setattr__(self, "received_at", received_at)
         object.__setattr__(self, "lat", lat)

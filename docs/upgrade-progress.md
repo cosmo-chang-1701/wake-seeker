@@ -9,7 +9,8 @@
 | C0 | 既有系統唯讀基線盤點 | 完成 | 已於 Docker 容器完成後端與評估基線驗證 |
 | C1 | AIS 資料來源介面、`SyntheticAdapter`、時效與冷凍快照閘門（A-1） | 完成 | 通過 Gate 與 Reviewer 三項微調修訂 |
 | C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 待 Gate 確認；已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
-| C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 未開始 | 待後續階段啟動 |
+| C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
+| C4 | 管線整合與介面串接 | 未開始 | 待後續階段啟動 |
 
 ## C0 既有基線驗證結果
 
@@ -74,6 +75,36 @@
   3. `router.py` 真實模式防禦性排除所有於 `CoverageRegistry` 宣告為 `coverage_type == "synthetic"` 的異名來源，並於測試補上 `alt_synthetic` 排除與零呼叫斷言。
   4. 於 `test_router_hysteresis_recovery_and_streak_reset` 補上累積 `router.audit_log()` 完整事件序列斷言。
 
+## C3（A-3）實作摘要
+
+- **官方 API 契約查證紀錄**：
+  - **Digitraffic（Fintraffic，CC BY 4.0，免金鑰）**：`/api/ais/v1/locations` 無 `bbox` 參數，回傳 GeoJSON `FeatureCollection`（`coordinates=[lon, lat]`、`timestampExternal` 為 Unix epoch 毫秒），需帶 `Accept-Encoding: gzip` 與 `Digitraffic-User`；另呼 `/api/ais/v1/vessels` 依 `mmsi` 結合 `name` 與 `shipType`。
+  - **Open Waters（`ais.openwaters.io`，經官方 OpenAPI `/openapi.json` 與單次探針查證）**：`GET /v1/vessels?bbox=minLat,minLon,maxLat,maxLon` 回傳 GeoJSON `FeatureCollection`（含 `attribution` 字典與可選 `truncated`）；特徵僅採 `position_at` 計算時效（絕不使用 `seen`），缺漏 `sog`/`cog` 保留 `None` 不偽造 `0.0`，並原樣保留回應 `attribution` 字典聲明。
+  - **BarentsWatch（Kystverket，NLOD，OAuth2 `client_credentials`）**：透過 `POST https://id.barentswatch.no/connect/token`（`scope=ais`）取得 bearer token 並快取至到期前 `60s`；以 `POST /v1/latest/combined?modelType=Simple&modelFormat=Json` 傳送閉合 GeoJSON Polygon `geometry`（`[lon, lat]`），解析 `mmsi`、`msgtime`、`latitude`、`longitude`、`speedOverGround`、`courseOverGround`、`shipType`、`name`。
+- **模型與共用傳輸層（`apps/api/ais_sources/models.py`、`http_client.py`）**：
+  - 放寬 `AisRecord.sog`、`AisRecord.cog` 為 `float | None`（仍拒絕 `bool` 與非有限浮點數），維持 C1／C2 相容。
+  - 新增 `HttpRequest`、`HttpResponse`（含不分大小寫標頭查詢與整數／HTTP-date `Retry-After` 解析）、`HttpTransport` 協定、`UrllibHttpTransport`（支援 gzip 解壓與 `HTTPError` 回傳），以及嚴格型別時間／數值／GeoJSON 解析輔助函式。
+- **三個真實轉接器與來源目錄**：
+  - `apps/api/ais_sources/digitraffic.py`（`DigitrafficAdapter`）：客戶端 bbox 過濾、`/vessels` join（`429` 立即失敗、非 `429` 異常僅降級中繼欄位）。
+  - `apps/api/ais_sources/open_waters.py`（`OpenWatersAdapter`）：具名 `User-Agent`、預設 `min_poll_interval_s = 60.0` 節流與 `429` 退避（不呼叫傳輸層）、跨國際換日線分段合併去重與 `truncated` 聯集。
+  - `apps/api/ais_sources/barentswatch.py`（`BarentsWatchAdapter`）：僅自 `BARENTSWATCH_CLIENT_ID`／`BARENTSWATCH_CLIENT_SECRET` 讀取憑證，缺省時回傳空批次與 `http_status=503` 供路由器略過且不外洩機密、`401` 主動清快取、跨國際換日線分段查詢。
+  - `apps/api/ais_sources/catalog.py`（`SOURCE_CATALOG`、`build_default_registry`）：註冊已實作的 `digitraffic`、`barentswatch`、`open_waters`（不含 `synthetic`），並為 `aishub`、`global_fishing_watch`、`satellite_ais` 保留僅文件佔位（`implemented=False`、`declaration=None`）。
+- **去識別化夾具與零網路測試**：
+  - 新增 `apps/api/tests/fixtures/ais_sources/` 下 4 份去識別化夾具（`999*` 測試 MMSI、合成船名或 `null`，無任何真實憑證）：`digitraffic_locations.json`、`digitraffic_vessels.json`、`open_waters_geojson.json`、`barentswatch_combined.json`。
+  - 新增 `apps/api/tests/test_ais_real_adapters.py`：涵蓋標頭、客戶端過濾、MMSI join、gzip 解壓、`Retry-After`、節流與 `429` 退避、`position_at` 嚴格時效、OAuth2 快取與刷新、憑證缺失安全略過、來源目錄排除佔位與 `synthetic`、以及路由器整合煙霧測試。
+- **驗證結果**：
+  - **Docker `--network none` pytest（C1 + C2 + C3）**：`49 passed in 10.38s`。
+  - **`mypy --strict`（`apps/api/ais_sources`）**：`Success: no issues found in 13 source files`。
+  - **安全掃描（本機路徑／機密／敏感詞）**：`0 hits`。
+- **Reviewer 首輪修訂紀錄（已完成 6 項加固）**：
+  1. `http_client.py` 改以 `gzip.GzipFile` 串流分塊有上限解壓（`MAX_DECOMPRESSED_BYTES = 64 MiB`，可於 `UrllibHttpTransport.__init__` 設定）、`Content-Encoding` 改嚴格比對逗號分隔詞元 `{"gzip", "x-gzip"}`，並將 `parse_retry_after_sec` 上限箝制於 `MAX_RETRY_AFTER_SEC = 86_400`。
+  2. `http_client.py` 的 `except urllib.error.HTTPError as exc:` 改以 `with exc:` 確保關閉底層回應串流，並攔截 `(gzip.BadGzipFile, EOFError, OSError, ValueError)`（超限回傳 `b""`、畸形保留原始位元組）以完整保留 `429`/`5xx` 狀態碼與 `Retry-After`。
+  3. `http_client.py` 驗證 URL scheme 僅允許 `http`／`https`，拒絕 `file://` 等非預期協定。
+  4. `digitraffic.py` 支援頂層 `feature["mmsi"]` 作為 `properties["mmsi"]` 缺省時的後備欄位。
+  5. `open_waters.py` 以 `MAX_RETRY_AFTER_SEC` 箝制 `429` 退避秒數；`barentswatch.py` 以 `MAX_TOKEN_TTL_S = 86_400.0` 箝制 `expires_in`，防止 `timedelta` 溢位。
+  6. `test_ais_real_adapters.py` 補齊壓縮上限拒絕、畸形 gzip 錯誤回應與串流關閉、非 `http(s)` scheme 拒絕、Digitraffic `/vessels` `429` 與頂層 `mmsi` 後備、BarentsWatch `401` 清快取重換權杖與跨換日線 Polygon 拆分，以及極端 `Retry-After`／`expires_in` 箝制測試。
+
 ## 待辦與後續邊界
 
-- C3（真實來源轉接器）與後續檢查點尚未開始，皆不在 C2 範圍內。
+- **C4 後續追蹤**：`AisSourceRouter._fetch_adapter_batch` 目前會將跨國際換日線查詢拆成兩次以相同 `now` 連續呼叫 `adapter.fetch(...)`，與 `OpenWatersAdapter` 內建 `min_poll_interval_s = 60.0` 節流保護發生衝突；需於 C4 處理（讓可自行拆分跨換日線的轉接器選擇略過路由器層拆分）。
+- C4（管線整合與介面串接）及後續檢查點皆尚未開始，不在 C3 範圍內。

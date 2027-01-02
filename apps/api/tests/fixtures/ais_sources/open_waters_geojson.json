@@ -1,0 +1,88 @@
+{
+  "type": "FeatureCollection",
+  "attribution": {
+    "aishub": "Open Waters AIS (https://openwaters.io/ais/). AISHub (https://www.aishub.net)"
+  },
+  "truncated": true,
+  "features": [
+    {
+      "id": 999300001,
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [120.4, 24.1]
+      },
+      "properties": {
+        "mmsi": 999300001,
+        "kind": "vessel",
+        "seen": "2027-01-02T07:59:00Z",
+        "position_at": "2027-01-02T07:57:00Z",
+        "source": "aishub:999",
+        "station": "ST-TEST-01",
+        "msg_type": 1,
+        "name": "TEST-VESSEL-01",
+        "type": 70,
+        "sog": 12.4,
+        "cog": 185.0
+      }
+    },
+    {
+      "id": 999300002,
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [120.8, 24.3]
+      },
+      "properties": {
+        "mmsi": 999300002,
+        "kind": "vessel",
+        "seen": "2027-01-02T07:59:30Z",
+        "position_at": "2027-01-02T07:56:00Z",
+        "source": "aishub:999",
+        "station": "ST-TEST-02",
+        "msg_type": 18,
+        "name": null,
+        "type": 80
+      }
+    },
+    {
+      "id": 999300003,
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [121.0, 23.9]
+      },
+      "properties": {
+        "mmsi": 999300003,
+        "kind": "vessel",
+        "seen": "2027-01-02T07:59:45Z",
+        "position_at": "2027-01-02T05:00:00Z",
+        "source": "aishub:999",
+        "station": "ST-TEST-03",
+        "msg_type": 1,
+        "name": "TEST-VESSEL-03",
+        "type": 70,
+        "sog": 9.1,
+        "cog": 20.0
+      }
+    },
+    {
+      "id": 999300004,
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [121.2, 23.7]
+      },
+      "properties": {
+        "mmsi": 999300004,
+        "kind": "vessel",
+        "seen": "2027-01-02T07:59:50Z",
+        "source": "aishub:999",
+        "station": "ST-TEST-04",
+        "msg_type": 5,
+        "name": "TEST-VESSEL-04",
+        "type": 60
+      }
+    }
+  ]
+}

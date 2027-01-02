@@ -1,0 +1,22 @@
+[
+  {
+    "mmsi": 999400001,
+    "msgtime": "2027-01-02T07:57:30Z",
+    "latitude": 60.39,
+    "longitude": 5.32,
+    "speedOverGround": 10.5,
+    "courseOverGround": 340.2,
+    "shipType": 70,
+    "name": "TEST-VESSEL-01"
+  },
+  {
+    "mmsi": 999400002,
+    "msgtime": "2027-01-02T07:54:00Z",
+    "latitude": 63.43,
+    "longitude": 10.39,
+    "speedOverGround": null,
+    "courseOverGround": null,
+    "shipType": 80,
+    "name": null
+  }
+]

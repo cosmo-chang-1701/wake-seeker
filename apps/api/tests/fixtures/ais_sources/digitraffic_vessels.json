@@ -1,0 +1,18 @@
+[
+  {
+    "mmsi": 999200001,
+    "name": "TEST-VESSEL-01",
+    "shipType": 70,
+    "callSign": "TEST1",
+    "imo": 0,
+    "destination": "TESTPORT A"
+  },
+  {
+    "mmsi": 999200002,
+    "name": "TEST-VESSEL-02",
+    "shipType": 60,
+    "callSign": "TEST2",
+    "imo": 0,
+    "destination": "TESTPORT B"
+  }
+]
