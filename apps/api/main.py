@@ -17,6 +17,7 @@ from api.routes import (
     events,
     ingest,
     models,
+    ontology,
     pipeline,
     quality,
     quarantine,
@@ -39,6 +40,7 @@ _API_MODULES = (
     dashboard,
     quarantine,
     ais_sources,
+    ontology,
 )
 
 

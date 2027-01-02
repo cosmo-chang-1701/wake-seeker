@@ -11,6 +11,7 @@
 | C2 | 全球覆蓋網格、具名海域與 AIS 來源路由器（A-2） | 完成 | 待 Gate 確認；已套用 4 項 Reviewer 微調，Docker `--network none` 33 passed、`mypy --strict` 通過 |
 | C3 | 真實來源轉接器（Digitraffic／Open Waters／BarentsWatch） | 實作完成（待 Gate 確認） | 已完成 Reviewer 首輪 6 項加固修訂；Docker `--network none` 49 passed、`mypy --strict` 通過；C4 起尚未開始 |
 | C4 | 管線整合與介面串接 | Stage 1 + Stage 2 實作完成（待 Gate 確認） | Stage 1 後端（`104 passed, 44 skipped`）；Stage 2 前端契約同步、`AisSourcesSection`、覆蓋網格 SVG 與測試（全專案 `tsc --noEmit` 與 `vitest` 通過，待 Gate 確認） |
+| C5 | M5 本體層、航跡狀態機與可逆系譜稽核 | Stage 1 實作完成（待 Gate 確認） | 雙重方言 migration（`0010` + `0011`）、8 張新表註冊於 `db_roles.py`、12 個 `/api/ontology/*` 端點與合成 seed `42` AIS+RF 分群準確度測試 |
 
 ## C0 既有基線驗證結果
 

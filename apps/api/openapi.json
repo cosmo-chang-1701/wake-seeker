@@ -206,6 +206,241 @@
         "title": "AisSourcesStatusResponse",
         "type": "object"
       },
+      "AssetResponse": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "asset_type": {
+            "enum": [
+              "sensor_station",
+              "uav",
+              "patrol_vessel",
+              "shore_station"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "availability": {
+            "enum": [
+              "available",
+              "busy",
+              "maintenance",
+              "offline"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "is_synthetic": {
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "synthetic_cost": {
+            "title": "Synthetic Cost",
+            "type": "number"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "name",
+          "asset_type",
+          "availability",
+          "lat",
+          "lon",
+          "synthetic_cost",
+          "is_synthetic",
+          "updated_at",
+          "schema_version"
+        ],
+        "title": "AssetResponse",
+        "type": "object"
+      },
+      "AssociationDecisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "confirmed",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "actor",
+          "reason"
+        ],
+        "title": "AssociationDecisionRequest",
+        "type": "object"
+      },
+      "AssociationResponse": {
+        "properties": {
+          "association_id": {
+            "title": "Association Id",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Reason"
+          },
+          "emitter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitter Id"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "proposed_at": {
+            "title": "Proposed At",
+            "type": "string"
+          },
+          "proposed_by": {
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "suggested",
+              "confirmed",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "string"
+          },
+          "vessel_mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vessel Mmsi"
+          }
+        },
+        "required": [
+          "association_id",
+          "track_id",
+          "vessel_mmsi",
+          "emitter_id",
+          "status",
+          "confidence",
+          "reason",
+          "evidence",
+          "proposed_by",
+          "proposed_at",
+          "decided_by",
+          "decided_at",
+          "decision_reason",
+          "schema_version"
+        ],
+        "title": "AssociationResponse",
+        "type": "object"
+      },
       "AvailableCorrelation": {
         "properties": {
           "evaluated": {
@@ -920,6 +1155,172 @@
         "title": "Detection",
         "type": "object"
       },
+      "DetectionItemResponse": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "cog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cog"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Track Id"
+          },
+          "detection_id": {
+            "title": "Detection Id",
+            "type": "string"
+          },
+          "emitter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitter Id"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "original_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Track Id"
+          },
+          "position_at": {
+            "title": "Position At",
+            "type": "string"
+          },
+          "position_at_ms": {
+            "title": "Position At Ms",
+            "type": "integer"
+          },
+          "raw_id": {
+            "title": "Raw Id",
+            "type": "string"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sog"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          }
+        },
+        "required": [
+          "detection_id",
+          "raw_id",
+          "source",
+          "station",
+          "position_at",
+          "position_at_ms",
+          "received_at",
+          "age_s",
+          "lat",
+          "lon",
+          "sog",
+          "cog",
+          "confidence",
+          "original_track_id",
+          "current_track_id",
+          "emitter_id",
+          "mmsi",
+          "created_at",
+          "schema_version"
+        ],
+        "title": "DetectionItemResponse",
+        "type": "object"
+      },
       "DispositionRecord": {
         "properties": {
           "disposed_at": {
@@ -1068,6 +1469,56 @@
           "disposition"
         ],
         "title": "DispositionResult",
+        "type": "object"
+      },
+      "EmitterResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "emitter_id": {
+            "title": "Emitter Id",
+            "type": "string"
+          },
+          "feature_version": {
+            "title": "Feature Version",
+            "type": "string"
+          },
+          "fingerprint_id": {
+            "title": "Fingerprint Id",
+            "type": "string"
+          },
+          "freq_band_mhz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freq Band Mhz"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "emitter_id",
+          "fingerprint_id",
+          "freq_band_mhz",
+          "feature_version",
+          "schema_version",
+          "created_at",
+          "created_by"
+        ],
+        "title": "EmitterResponse",
         "type": "object"
       },
       "ErrorBody": {
@@ -1767,6 +2218,48 @@
         "title": "IngestResult",
         "type": "object"
       },
+      "ItemList_AssetResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssetResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[AssetResponse]",
+        "type": "object"
+      },
+      "ItemList_AssociationResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssociationResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[AssociationResponse]",
+        "type": "object"
+      },
       "ItemList_BatchItem_": {
         "properties": {
           "items": {
@@ -1807,6 +2300,27 @@
           "total"
         ],
         "title": "ItemList[Detection]",
+        "type": "object"
+      },
+      "ItemList_EmitterResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EmitterResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[EmitterResponse]",
         "type": "object"
       },
       "ItemList_EventSummary_": {
@@ -1893,6 +2407,27 @@
         "title": "ItemList[RunRecord]",
         "type": "object"
       },
+      "ItemList_TrackSummaryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrackSummaryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ItemList[TrackSummaryResponse]",
+        "type": "object"
+      },
       "ItemList_Vessel_": {
         "properties": {
           "items": {
@@ -1935,6 +2470,211 @@
           "noise"
         ],
         "title": "LabelCounts",
+        "type": "object"
+      },
+      "LineageEventResponse": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "detection_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Detection Ids",
+            "type": "array"
+          },
+          "event_kind": {
+            "enum": [
+              "create",
+              "status_change",
+              "merge",
+              "split",
+              "close",
+              "revert",
+              "association_decision"
+            ],
+            "title": "Event Kind",
+            "type": "string"
+          },
+          "lineage_id": {
+            "title": "Lineage Id",
+            "type": "string"
+          },
+          "new_snapshot": {
+            "additionalProperties": true,
+            "title": "New Snapshot",
+            "type": "object"
+          },
+          "previous_snapshot": {
+            "additionalProperties": true,
+            "title": "Previous Snapshot",
+            "type": "object"
+          },
+          "primary_track_id": {
+            "title": "Primary Track Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reverted_lineage_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverted Lineage Id"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "secondary_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary Track Id"
+          }
+        },
+        "required": [
+          "lineage_id",
+          "event_kind",
+          "primary_track_id",
+          "secondary_track_id",
+          "detection_ids",
+          "previous_snapshot",
+          "new_snapshot",
+          "reverted_lineage_id",
+          "actor",
+          "reason",
+          "confidence",
+          "created_at",
+          "schema_version"
+        ],
+        "title": "LineageEventResponse",
+        "type": "object"
+      },
+      "LineageRevertRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "reason"
+        ],
+        "title": "LineageRevertRequest",
+        "type": "object"
+      },
+      "LinkedEventItemResponse": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "ended_at": {
+            "title": "Ended At",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "event_type",
+          "status",
+          "started_at",
+          "ended_at",
+          "lat",
+          "lon",
+          "confidence",
+          "is_current"
+        ],
+        "title": "LinkedEventItemResponse",
         "type": "object"
       },
       "ModelItem": {
@@ -2025,6 +2765,93 @@
           "last_inferred_at"
         ],
         "title": "ModelItem",
+        "type": "object"
+      },
+      "OntologySyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "default": "operator:ontology_sync",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "batch_id": {
+            "pattern": "^batch-[0-9a-f]{16}$",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "reference_now": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Now"
+          }
+        },
+        "required": [
+          "batch_id"
+        ],
+        "title": "OntologySyncRequest",
+        "type": "object"
+      },
+      "OntologySyncResponse": {
+        "properties": {
+          "associations_created": {
+            "title": "Associations Created",
+            "type": "integer"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "detections_created": {
+            "title": "Detections Created",
+            "type": "integer"
+          },
+          "emitters_created": {
+            "title": "Emitters Created",
+            "type": "integer"
+          },
+          "events_linked": {
+            "title": "Events Linked",
+            "type": "integer"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "stations_upserted": {
+            "title": "Stations Upserted",
+            "type": "integer"
+          },
+          "tracks_created": {
+            "title": "Tracks Created",
+            "type": "integer"
+          },
+          "tracks_updated": {
+            "title": "Tracks Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "emitters_created",
+          "stations_upserted",
+          "detections_created",
+          "tracks_created",
+          "tracks_updated",
+          "associations_created",
+          "events_linked",
+          "schema_version"
+        ],
+        "title": "OntologySyncResponse",
         "type": "object"
       },
       "PipelineRunRequest": {
@@ -3237,6 +4064,154 @@
         "title": "SwitchAuditItem",
         "type": "object"
       },
+      "TimelineEntryResponse": {
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "entry_kind": {
+            "enum": [
+              "detection",
+              "lineage",
+              "association",
+              "event"
+            ],
+            "title": "Entry Kind",
+            "type": "string"
+          },
+          "position_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position At"
+          },
+          "reference_id": {
+            "title": "Reference Id",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_kind",
+          "timestamp",
+          "summary",
+          "source",
+          "station",
+          "position_at",
+          "age_s",
+          "actor",
+          "reference_id",
+          "details"
+        ],
+        "title": "TimelineEntryResponse",
+        "type": "object"
+      },
+      "TrackDetailResponse": {
+        "properties": {
+          "associations": {
+            "items": {
+              "$ref": "#/components/schemas/AssociationResponse"
+            },
+            "title": "Associations",
+            "type": "array"
+          },
+          "detections": {
+            "items": {
+              "$ref": "#/components/schemas/DetectionItemResponse"
+            },
+            "title": "Detections",
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedEventItemResponse"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "lineage": {
+            "items": {
+              "$ref": "#/components/schemas/LineageEventResponse"
+            },
+            "title": "Lineage",
+            "type": "array"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackSummaryResponse"
+          },
+          "uncertainty_ellipse": {
+            "$ref": "#/components/schemas/UncertaintyEllipseResponse"
+          }
+        },
+        "required": [
+          "track",
+          "uncertainty_ellipse",
+          "detections",
+          "events",
+          "associations",
+          "lineage"
+        ],
+        "title": "TrackDetailResponse",
+        "type": "object"
+      },
       "TrackFragmentPoint": {
         "properties": {
           "cog": {
@@ -3282,6 +4257,74 @@
           "side"
         ],
         "title": "TrackFragmentPoint",
+        "type": "object"
+      },
+      "TrackMergeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "primary_track_id": {
+            "pattern": "^trk-[0-9a-f]{16}$",
+            "title": "Primary Track Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "secondary_track_id": {
+            "pattern": "^trk-[0-9a-f]{16}$",
+            "title": "Secondary Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "primary_track_id",
+          "secondary_track_id",
+          "actor",
+          "reason"
+        ],
+        "title": "TrackMergeRequest",
+        "type": "object"
+      },
+      "TrackMergeResponse": {
+        "properties": {
+          "lineage": {
+            "$ref": "#/components/schemas/LineageEventResponse"
+          },
+          "primary_track": {
+            "$ref": "#/components/schemas/TrackSummaryResponse"
+          },
+          "secondary_track": {
+            "$ref": "#/components/schemas/TrackSummaryResponse"
+          }
+        },
+        "required": [
+          "primary_track",
+          "secondary_track",
+          "lineage"
+        ],
+        "title": "TrackMergeResponse",
         "type": "object"
       },
       "TrackPoint": {
@@ -3366,6 +4409,334 @@
         "title": "TrackPoint",
         "type": "object"
       },
+      "TrackSplitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "detection_ids": {
+            "items": {
+              "pattern": "^det-[0-9a-f]{16}$",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Detection Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detection_ids",
+          "actor",
+          "reason"
+        ],
+        "title": "TrackSplitRequest",
+        "type": "object"
+      },
+      "TrackSplitResponse": {
+        "properties": {
+          "lineage": {
+            "$ref": "#/components/schemas/LineageEventResponse"
+          },
+          "new_track": {
+            "$ref": "#/components/schemas/TrackSummaryResponse"
+          },
+          "source_track": {
+            "$ref": "#/components/schemas/TrackSummaryResponse"
+          }
+        },
+        "required": [
+          "source_track",
+          "new_track",
+          "lineage"
+        ],
+        "title": "TrackSplitResponse",
+        "type": "object"
+      },
+      "TrackStatusChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "new_status": {
+            "enum": [
+              "tentative",
+              "confirmed",
+              "coasting",
+              "closed"
+            ],
+            "title": "New Status",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_status",
+          "actor",
+          "reason"
+        ],
+        "title": "TrackStatusChangeRequest",
+        "type": "object"
+      },
+      "TrackStatusChangeResponse": {
+        "properties": {
+          "lineage": {
+            "$ref": "#/components/schemas/LineageEventResponse"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackSummaryResponse"
+          }
+        },
+        "required": [
+          "track",
+          "lineage"
+        ],
+        "title": "TrackStatusChangeResponse",
+        "type": "object"
+      },
+      "TrackSummaryResponse": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "detection_count": {
+            "title": "Detection Count",
+            "type": "integer"
+          },
+          "emitter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitter Id"
+          },
+          "last_age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Age S"
+          },
+          "last_cog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Cog"
+          },
+          "last_lat": {
+            "title": "Last Lat",
+            "type": "number"
+          },
+          "last_lon": {
+            "title": "Last Lon",
+            "type": "number"
+          },
+          "last_position_at": {
+            "title": "Last Position At",
+            "type": "string"
+          },
+          "last_position_at_ms": {
+            "title": "Last Position At Ms",
+            "type": "integer"
+          },
+          "last_sog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sog"
+          },
+          "last_source": {
+            "title": "Last Source",
+            "type": "string"
+          },
+          "last_station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Station"
+          },
+          "merged_into_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into Track Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "tentative",
+              "confirmed",
+              "coasting",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "string"
+          },
+          "uncertainty_ellipse": {
+            "$ref": "#/components/schemas/UncertaintyEllipseResponse"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "vessel_mmsi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vessel Mmsi"
+          }
+        },
+        "required": [
+          "track_id",
+          "status",
+          "vessel_mmsi",
+          "emitter_id",
+          "last_lat",
+          "last_lon",
+          "last_sog",
+          "last_cog",
+          "last_position_at",
+          "last_position_at_ms",
+          "last_source",
+          "last_station",
+          "last_age_s",
+          "uncertainty_ellipse",
+          "confidence",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "reason",
+          "merged_into_track_id",
+          "schema_version",
+          "detection_count"
+        ],
+        "title": "TrackSummaryResponse",
+        "type": "object"
+      },
+      "TrackTimelineResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEntryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "track_id",
+          "items",
+          "total"
+        ],
+        "title": "TrackTimelineResponse",
+        "type": "object"
+      },
       "TrendBucket": {
         "properties": {
           "bucket_start": {
@@ -3405,6 +4776,29 @@
           "reason"
         ],
         "title": "UnavailableCorrelation",
+        "type": "object"
+      },
+      "UncertaintyEllipseResponse": {
+        "properties": {
+          "bearing_deg": {
+            "title": "Bearing Deg",
+            "type": "number"
+          },
+          "semi_major_m": {
+            "title": "Semi Major M",
+            "type": "number"
+          },
+          "semi_minor_m": {
+            "title": "Semi Minor M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "semi_major_m",
+          "semi_minor_m",
+          "bearing_deg"
+        ],
+        "title": "UncertaintyEllipseResponse",
         "type": "object"
       },
       "VersionedItemList_CorrelationEvidence_": {
@@ -5629,6 +7023,1809 @@
           }
         },
         "summary": "List Models"
+      }
+    },
+    "/api/ontology/assets": {
+      "get": {
+        "operationId": "list_ontology_assets_api_ontology_assets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_AssetResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Ontology Assets"
+      }
+    },
+    "/api/ontology/associations": {
+      "get": {
+        "operationId": "list_ontology_associations_api_ontology_associations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "suggested",
+                    "confirmed",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "track_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^trk-[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Track Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_AssociationResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Ontology Associations"
+      }
+    },
+    "/api/ontology/associations/{association_id}/decision": {
+      "post": {
+        "operationId": "decide_ontology_association_api_ontology_associations__association_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "association_id",
+            "required": true,
+            "schema": {
+              "pattern": "^asc-[0-9a-f]{16}$",
+              "title": "Association Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssociationDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssociationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "association_not_found": {
+                    "summary": "找不到指定的身分關聯建議",
+                    "value": {
+                      "error": {
+                        "code": "association_not_found",
+                        "message": "找不到指定的身分關聯建議"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的身分關聯建議"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ontology_conflict": {
+                    "summary": "本體層操作與現行狀態衝突",
+                    "value": {
+                      "error": {
+                        "code": "ontology_conflict",
+                        "message": "本體層操作與現行狀態衝突"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "本體層操作與現行狀態衝突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Decide Ontology Association"
+      }
+    },
+    "/api/ontology/emitters": {
+      "get": {
+        "operationId": "list_ontology_emitters_api_ontology_emitters_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_EmitterResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Ontology Emitters"
+      }
+    },
+    "/api/ontology/lineage/{lineage_id}/revert": {
+      "post": {
+        "operationId": "revert_ontology_lineage_api_ontology_lineage__lineage_id__revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lineage_id",
+            "required": true,
+            "schema": {
+              "pattern": "^lin-[0-9a-f]{16}$",
+              "title": "Lineage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineageRevertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineageEventResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "lineage_event_not_found": {
+                    "summary": "找不到指定的系譜事件",
+                    "value": {
+                      "error": {
+                        "code": "lineage_event_not_found",
+                        "message": "找不到指定的系譜事件"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的系譜事件"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ontology_conflict": {
+                    "summary": "本體層操作與現行狀態衝突",
+                    "value": {
+                      "error": {
+                        "code": "ontology_conflict",
+                        "message": "本體層操作與現行狀態衝突"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "本體層操作與現行狀態衝突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Revert Ontology Lineage"
+      }
+    },
+    "/api/ontology/sync": {
+      "post": {
+        "operationId": "sync_ontology_api_ontology_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OntologySyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OntologySyncResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "batch_not_found": {
+                    "summary": "找不到指定的批次",
+                    "value": {
+                      "error": {
+                        "code": "batch_not_found",
+                        "message": "找不到指定的批次"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的批次"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Sync Ontology"
+      }
+    },
+    "/api/ontology/tracks": {
+      "get": {
+        "operationId": "list_ontology_tracks_api_ontology_tracks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "tentative",
+                    "confirmed",
+                    "coasting",
+                    "closed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_closed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Closed",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_TrackSummaryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "List Ontology Tracks"
+      }
+    },
+    "/api/ontology/tracks/merge": {
+      "post": {
+        "operationId": "merge_ontology_tracks_api_ontology_tracks_merge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackMergeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "track_not_found": {
+                    "summary": "找不到指定的航跡",
+                    "value": {
+                      "error": {
+                        "code": "track_not_found",
+                        "message": "找不到指定的航跡"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的航跡"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ontology_conflict": {
+                    "summary": "本體層操作與現行狀態衝突",
+                    "value": {
+                      "error": {
+                        "code": "ontology_conflict",
+                        "message": "本體層操作與現行狀態衝突"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "本體層操作與現行狀態衝突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Merge Ontology Tracks"
+      }
+    },
+    "/api/ontology/tracks/{track_id}": {
+      "get": {
+        "operationId": "get_ontology_track_api_ontology_tracks__track_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "pattern": "^trk-[0-9a-f]{16}$",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "track_not_found": {
+                    "summary": "找不到指定的航跡",
+                    "value": {
+                      "error": {
+                        "code": "track_not_found",
+                        "message": "找不到指定的航跡"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的航跡"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Ontology Track"
+      }
+    },
+    "/api/ontology/tracks/{track_id}/split": {
+      "post": {
+        "operationId": "split_ontology_track_api_ontology_tracks__track_id__split_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "pattern": "^trk-[0-9a-f]{16}$",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackSplitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackSplitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "track_not_found": {
+                    "summary": "找不到指定的航跡",
+                    "value": {
+                      "error": {
+                        "code": "track_not_found",
+                        "message": "找不到指定的航跡"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的航跡"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ontology_conflict": {
+                    "summary": "本體層操作與現行狀態衝突",
+                    "value": {
+                      "error": {
+                        "code": "ontology_conflict",
+                        "message": "本體層操作與現行狀態衝突"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "本體層操作與現行狀態衝突"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Split Ontology Track"
+      }
+    },
+    "/api/ontology/tracks/{track_id}/status": {
+      "post": {
+        "operationId": "change_ontology_track_status_api_ontology_tracks__track_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "pattern": "^trk-[0-9a-f]{16}$",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackStatusChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackStatusChangeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "track_not_found": {
+                    "summary": "找不到指定的航跡",
+                    "value": {
+                      "error": {
+                        "code": "track_not_found",
+                        "message": "找不到指定的航跡"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的航跡"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_track_transition": {
+                    "summary": "不允許的航跡狀態轉移",
+                    "value": {
+                      "error": {
+                        "code": "invalid_track_transition",
+                        "message": "不允許的航跡狀態轉移"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許的航跡狀態轉移"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Change Ontology Track Status"
+      }
+    },
+    "/api/ontology/tracks/{track_id}/timeline": {
+      "get": {
+        "operationId": "get_ontology_track_timeline_api_ontology_tracks__track_id__timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "pattern": "^trk-[0-9a-f]{16}$",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackTimelineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "host_not_allowed": {
+                    "summary": "不允許以此主機名稱存取本服務",
+                    "value": {
+                      "error": {
+                        "code": "host_not_allowed",
+                        "message": "不允許以此主機名稱存取本服務"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "不允許以此主機名稱存取本服務"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "track_not_found": {
+                    "summary": "找不到指定的航跡",
+                    "value": {
+                      "error": {
+                        "code": "track_not_found",
+                        "message": "找不到指定的航跡"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "找不到指定的航跡"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "請求參數不符規定",
+                    "value": {
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "請求參數不符規定"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "請求參數不符規定"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "伺服器發生未預期的錯誤",
+                    "value": {
+                      "error": {
+                        "code": "internal_error",
+                        "message": "伺服器發生未預期的錯誤"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "伺服器發生未預期的錯誤"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "database_unavailable": {
+                    "summary": "目前無法連線資料庫或資料庫忙碌中，請稍後再試",
+                    "value": {
+                      "error": {
+                        "code": "database_unavailable",
+                        "message": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "目前無法連線資料庫或資料庫忙碌中，請稍後再試"
+          }
+        },
+        "summary": "Get Ontology Track Timeline"
       }
     },
     "/api/pipeline/run": {

@@ -48,6 +48,18 @@ _EXPECTED_ERROR_STATUSES: dict[tuple[str, str], set[str]] = {
     ("GET", "/api/ais-sources/coverage"): {"400", "500"},
     ("GET", "/api/ais-sources/regions"): {"400", "500"},
     ("GET", "/api/ais-sources/audit"): {"400", "500"},
+    ("POST", "/api/ontology/sync"): {"400", "404", "422", "500", "503"},
+    ("GET", "/api/ontology/tracks"): {"400", "422", "500", "503"},
+    ("POST", "/api/ontology/tracks/merge"): {"400", "404", "409", "422", "500", "503"},
+    ("GET", "/api/ontology/tracks/{track_id}"): {"400", "404", "422", "500", "503"},
+    ("GET", "/api/ontology/tracks/{track_id}/timeline"): {"400", "404", "422", "500", "503"},
+    ("POST", "/api/ontology/tracks/{track_id}/status"): {"400", "404", "409", "422", "500", "503"},
+    ("POST", "/api/ontology/tracks/{track_id}/split"): {"400", "404", "409", "422", "500", "503"},
+    ("POST", "/api/ontology/lineage/{lineage_id}/revert"): {"400", "404", "409", "422", "500", "503"},
+    ("GET", "/api/ontology/associations"): {"400", "422", "500", "503"},
+    ("POST", "/api/ontology/associations/{association_id}/decision"): {"400", "404", "409", "422", "500", "503"},
+    ("GET", "/api/ontology/emitters"): {"400", "422", "500", "503"},
+    ("GET", "/api/ontology/assets"): {"400", "422", "500", "503"},
 }
 
 

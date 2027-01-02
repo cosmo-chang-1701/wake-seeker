@@ -24,10 +24,18 @@ RUNTIME_PRIVILEGES: Final[Mapping[str, tuple[str, ...]]] = {
     "ingest_batches": _APPEND,
     "pipeline_runs": _APPEND,
     "inference_records": _APPEND,
+    "track_lineage_events": _APPEND,
     "normalized_messages": _UPSERT,
     "deduped_messages": _UPSERT,
     "correlations": _UPSERT,
     "events": _UPSERT,
+    "emitters": _UPSERT,
+    "ontology_stations": _UPSERT,
+    "detections": _UPSERT,
+    "tracks": _UPSERT,
+    "track_associations": _UPSERT,
+    "assets": _UPSERT,
+    "tasks": _UPSERT,
     "quarantine": _REPLACE,
     "quarantine_reasons": _REPLACE,
     "ais_enrichments": _REPLACE,
@@ -40,7 +48,7 @@ RUNTIME_PRIVILEGES: Final[Mapping[str, tuple[str, ...]]] = {
     "vessels": _MUTABLE,
 }
 # 內容一經寫入即不可變更的資料表，設定完成後須確認沒有任何途徑取得改寫權限
-_PROTECTED_TABLES: Final = ("raw_messages", "event_dispositions")
+_PROTECTED_TABLES: Final = ("raw_messages", "event_dispositions", "track_lineage_events")
 # PostgreSQL 識別字上限（位元組）；超過者會被默默截斷，可能指向另一個角色或資料庫
 _MAX_IDENTIFIER_BYTES: Final = 63
 
