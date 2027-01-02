@@ -35,6 +35,33 @@ def in_batch_content(column: str) -> str:
     )
 
 
+def stale_rf_owner(database: Database, batch_id: str) -> str | None:
+    """回傳本批次內容中 RF 關聯不可用的第一個持有批次；None 代表全部可用。
+
+    跨批次內容由持有批次負責關聯。缺少現行關聯會讓事件判斷默默少算；
+    持有批次重跑後把定位移入隔離區時，指向它的比對則會沿用已不成立的結果。
+    """
+    rows = database.fetch_all(
+        "SELECT d.batch_id FROM rf_detections d"
+        " LEFT JOIN correlations c ON c.kind = 'rf_ais'"
+        " AND c.anchor_raw_id = d.raw_id AND c.is_current = 1"
+        " LEFT JOIN ais_positions a ON a.raw_id = c.matched_raw_id"
+        f" WHERE {in_batch_content('d.raw_id')} AND (c.anchor_raw_id IS NULL"
+        " OR (c.matched_raw_id IS NOT NULL AND a.raw_id IS NULL))"
+        " ORDER BY d.batch_id LIMIT 1",
+        (batch_id,),
+    )
+    return str(rows[0]["batch_id"]) if rows else None
+
+
+def stale_rf_message(owner: str) -> str:
+    """serve、品質報告與評估端點共用，三處指示的處置才會一致。"""
+    return (
+        f"批次 {owner} 持有的 RF 偵測缺少現行關聯，或關聯到已移出的 AIS 定位，"
+        f"請對批次 {owner} 依序執行 enrich_correlate 與 serve"
+    )
+
+
 def require_stages_current(database: Database, batch_id: str, stages: Sequence[str]) -> None:
     """階段未成功或下游尚未跟上時，資料表內容不代表一次完整處理的結果。
 
