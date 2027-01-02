@@ -47,7 +47,7 @@ type ExactEquals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T exten
 
 type StrictEquals<A, B> = ExactEquals<DeepSimplify<A>, DeepSimplify<B>>;
 
-/** 遞迴偵測的深度上限；查詢與請求內容的巢狀不會超過此值（經驗值），超過即停止以避免「型別過深」編譯錯誤。 */
+/** 遞迴偵測的深度上限；查詢與請求內容的巢狀不會超過此值（經驗值，現有輸入最深約 5 層），超過即停止以避免「型別過深」編譯錯誤。 */
 type DeepAnyDepthLimit = [unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown];
 
 /** T 是否與已走過的祖先型別完全相同；用於循環型別的終止，不以可賦值性判斷，避免誤跳過結構較寬鬆的子型別。 */
@@ -55,27 +55,38 @@ type IsSeenType<T, Seen> = true extends (Seen extends unknown ? ExactEquals<T, S
   ? true
   : false;
 
-/** 對聯集逐一成員檢查後回傳 boolean 的聯集（可能為 true | false），由 HasAnyDeep 收斂。 */
-type HasAnyDeepMember<T, Depth extends unknown[], Seen> =
-  IsAny<T> extends true
-    ? true
-    : Depth["length"] extends DeepAnyDepthLimit["length"]
+/**
+ * 檢查單一（已由聯集拆開的）成員。
+ * 已見過的祖先型別直接視為安全，否則 `{ next?: Node }` 這類循環型別只能靠深度上限才會停。
+ * 到達深度上限時仍是物件或陣列代表無法再驗證，採「失敗即關閉」回報 true，避免更深處的 any 默默通過；
+ * 基本型別與函式沒有內部結構，不受影響。
+ */
+type HasAnyDeepVisit<T, Depth extends unknown[], Seen> =
+  IsSeenType<T, Seen> extends true
+    ? false
+    : T extends (...args: never[]) => unknown
       ? false
-      : IsSeenType<T, Seen> extends true
-        ? false
-        : T extends (...args: never[]) => unknown
-          ? false
+      : T extends object
+        ? Depth["length"] extends DeepAnyDepthLimit["length"]
+          ? true
           : T extends readonly (infer Element)[]
             ? HasAnyDeepMember<Element, [...Depth, unknown], Seen | T>
-            : T extends object
-              ? true extends {
+            : true extends {
                   [K in keyof T]-?: HasAnyDeepMember<T[K], [...Depth, unknown], Seen | T>;
                 }[keyof T]
-                ? true
-                : false
-              : false;
+              ? true
+              : false
+        : false;
 
-/** 任一層的物件屬性、陣列元素或聯集成員為 any 即為 true。 */
+/**
+ * 先判斷 any，再把聯集逐一成員交給 HasAnyDeepVisit；
+ * 聯集必須在「已見過」檢查之前拆開，可空或選填的循環型別（`Node | null`、`next?: Node`）才會在 Seen 處停下。
+ * 回傳 boolean 的聯集（可能為 true | false），由 HasAnyDeep 收斂。
+ */
+type HasAnyDeepMember<T, Depth extends unknown[], Seen> =
+  IsAny<T> extends true ? true : T extends unknown ? HasAnyDeepVisit<T, Depth, Seen> : never;
+
+/** 任一層的物件屬性、陣列元素或聯集成員為 any 即為 true；超過深度上限而無法驗證者同樣視為 true。 */
 type HasAnyDeep<T> = true extends HasAnyDeepMember<T, [], never> ? true : false;
 
 /** 驗證輸入物件（query / body）不含 any、不為 vacuous never、無多餘或改名鍵值，且可被操作接受。 */
