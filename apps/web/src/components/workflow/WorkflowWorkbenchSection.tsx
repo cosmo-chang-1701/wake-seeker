@@ -611,7 +611,7 @@ export function WorkflowWorkbenchSection({
             <strong className="status-badge status-synthetic">合成成本與示範工作流</strong>
           </div>
           <p className="page-subtitle">
-            看板、空間座標分布與案件明細同步連動；權限檢查由後端強制執行，前端不隱藏受限按鈕。
+            看板、空間座標與案件明細同步連動；權限由後端強制檢查，前端不隱藏受限按鈕。
           </p>
         </div>
 

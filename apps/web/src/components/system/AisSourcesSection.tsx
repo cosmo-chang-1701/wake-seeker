@@ -368,8 +368,12 @@ export function AisSourcesSection({
                     <tbody>
                       {status.sources.map((source) => (
                         <tr key={source.source_name}>
-                          <th scope="row">{source.source_name}</th>
-                          <td>{COVERAGE_TYPE_LABELS[source.coverage_type]}</td>
+                          <th scope="row" className="whitespace-nowrap">
+                            {source.source_name}
+                          </th>
+                          <td className="whitespace-nowrap">
+                            {COVERAGE_TYPE_LABELS[source.coverage_type]}
+                          </td>
                           <td>
                             <span className={sourceStatusClass(source)}>
                               {sourceStatusLabel(source)}

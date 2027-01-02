@@ -320,7 +320,7 @@ export function EventsPage({ initialEventId, initialStatus }: EventsPageProps) {
       <div className="flex flex-wrap items-start gap-4">
         <section
           ref={listRef}
-          className="surface-panel min-w-0 flex-[1.35_1_36rem] overflow-x-auto px-4 py-3.5 focus:outline-none"
+          className="surface-panel min-w-0 flex-[1.6_1_42rem] overflow-x-auto px-3 py-3.5 focus:outline-none"
           aria-label="事件列表"
           tabIndex={-1}
         >

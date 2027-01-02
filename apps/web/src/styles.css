@@ -528,14 +528,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.4375rem;
+    gap: 0.3125rem;
     font-variant-numeric: tabular-nums;
   }
 
   .score-meter-track {
     display: inline-block;
-    width: 2.75rem;
-    height: 0.3125rem;
+    width: 1.75rem;
+    height: 0.25rem;
     overflow: hidden;
     border-radius: 999px;
     background-color: var(--color-rule-subtle);

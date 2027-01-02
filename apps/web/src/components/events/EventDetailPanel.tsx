@@ -342,7 +342,7 @@ export function EventDetailPanel({
 }: EventDetailPanelProps) {
   const containerClass = embedded
     ? "event-panel surface-panel px-5 py-4 focus:outline-none"
-    : "event-panel surface-panel min-w-0 flex-[1_1_26rem] overflow-auto px-5 py-4 focus:outline-none lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] [scrollbar-width:thin]";
+    : "event-panel surface-panel min-w-0 flex-[1_1_23rem] overflow-auto px-5 py-4 focus:outline-none lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] [scrollbar-width:thin]";
   return (
     <section ref={ref} className={containerClass} aria-label="事件明細" tabIndex={-1}>
       <header className="sticky top-0 z-10 -mx-5 -mt-4 mb-3.5 flex items-center justify-between gap-4 border-b border-rule bg-hull-wash px-5 py-3">
