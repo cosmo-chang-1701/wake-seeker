@@ -28,7 +28,7 @@ from api.routes import (
     workflow,
 )
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 _API_MODULES = (
     ingest,
