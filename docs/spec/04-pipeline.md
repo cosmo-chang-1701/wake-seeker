@@ -1,5 +1,7 @@
 ## 4. 五階段資料管線
 
+> **歷史基線聲明**：本文件為 v1（M1–M4）凍結規格，保留原條文供歷史追溯；現行 M1–M8 實作請參閱 [升級進度紀錄](../upgrade-progress.md) 與對應現行文件（[資料管線與評估](../pipeline-and-evaluation.md)）。
+
 每階段的輸入、輸出筆數與耗時寫入 `pipeline_runs`，各階段皆為獨立函式，支援失敗後單獨重跑且保持冪等。
 
 1. **Landing**：原始 JSON 原文寫入 `raw_messages`（含來源、接收時間、內容雜湊）；嚴格 Append-only，不可修改或刪除。
